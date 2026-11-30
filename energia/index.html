@@ -1397,7 +1397,22 @@ function lCalc(r){
   o.i20.tot=o.i20.auto!=null&&o.i20.prel!=null?o.i20.auto+o.i20.prel:null;
   return o;
 }
-function lSub(r,k){const v=r.sub&&r.sub[k];if(typeof v!=="number")return null;const pr=lPrevRec(r),pv=pr&&pr.sub&&pr.sub[k];return typeof pv==="number"&&v>=pv?v-pv:null}
+/* contatori interni: si legge il valore ATTUALE, quindi il consumo di un mese si calcola alla data di lettura (interpolando a fine mese).
+   Senza data si assume la fine del mese; tra due letture lontane più di 45 giorni non si interpola. */
+const eomIso=(y,m)=>isoGg(Date.UTC(y,m,0)/864e5);
+function lSubVal(k,iso){
+  const pts=[];D.letture_fv.forEach(r=>{const v=r.sub&&r.sub[k];if(typeof v==="number")pts.push({d:r.data||eomIso(r.anno,r.mese),v})});
+  pts.sort((a,b)=>a.d.localeCompare(b.d)||a.v-b.v);
+  const t=gg(iso);
+  for(let i=0;i<pts.length-1;i++){const a=gg(pts[i].d),b=gg(pts[i+1].d);
+    if(t>=a&&t<=b){if(b-a>45||pts[i+1].v<pts[i].v)return null;return b===a?pts[i+1].v:pts[i].v+(pts[i+1].v-pts[i].v)*(t-a)/(b-a)}}
+  return null;
+}
+function lSub(r,k){
+  const v=r.sub&&r.sub[k];if(typeof v!=="number")return null;
+  const pm=r.anno*12+r.mese-2,a=lSubVal(k,eomIso(r.anno,r.mese)),b=lSubVal(k,eomIso(Math.floor(pm/12),pm%12+1));
+  return a!=null&&b!=null&&a>=b?a-b:null;
+}
 const lSubMese=(k,i)=>{const r=lMese(Math.floor(i/12),i%12+1);return r?lSub(r,k):null};
 /* confronto delle letture con i dati di E-Distribuzione e con le bollette */
 function lControlli(r){
@@ -1537,10 +1552,10 @@ function vLett(){
     const chk=ct.length?`<span class="down" title="${esc(ct.map(x=>x.nome+": letture "+NF(x.mis)+" kWh, "+x.fonte+" "+NF(x.rif,1)+" kWh").join("\n"))}">⚠ ${ct.length} scost.</span>`:(c.i20.prod!=null||c.i20.prel!=null?'<span class="up" style="color:var(--ok)">✓</span>':"");
     return`<tr><td class="l">${MESI[r.mese-1].slice(0,3)} ${r.anno}</td><td>${NF(c.i20.prod)}</td><td>${NF(c.i30.prod)}</td><td>${NF(c.i20.auto)}</td><td>${NF(c.i20.prel)}</td><td>${NF(c.i20.aus)} · ${NF(c.i30.aus)}</td><td>${NF(su[0])}</td><td>${NF(su[1])}</td><td>${NF(su[2])}</td><td class="l">${chk}</td><td><button class="btn lE" data-a="${r.anno}" data-m="${r.mese}" title="Correggi">✎</button> <button class="btn lX" data-a="${r.anno}" data-m="${r.mese}" title="Elimina">🗑</button></td></tr>`}).join("");
   return lAnomalie()+`<div class="card"><h2>Lettura del mese</h2>
-    <div class="alert warn"><b>Letture del periodo precedente.</b> I valori dei contatori di produzione, immissione e prelievo sono quelli del <b>periodo precedente</b> che il contatore memorizza a fine mese: non quelli del giorno in cui si legge. Per questo contano il <b>mese scelto</b> e non la data in cui si è letto (per novembre si legge a inizio dicembre, scegliendo sul display il periodo precedente).</div>
+    <div class="alert warn"><b>Letture del periodo precedente.</b> I valori dei contatori di produzione, immissione e prelievo sono quelli del <b>periodo precedente</b> che il contatore memorizza a fine mese: non quelli del giorno in cui si legge. Per questo contano il <b>mese scelto</b> e non la data in cui si è letto (per novembre si legge a inizio dicembre, scegliendo sul display il periodo precedente). I tre <b>contatori interni</b> (uffici, officina 1 e 2) si leggono invece con il <b>valore attuale</b>: per quelli conta la data di lettura, e il consumo di ogni mese è calcolato su quella data (interpolando a fine mese).</div>
     <p class="muted" style="margin-top:8px">Inserisci i valori assoluti letti sul display. La lettura del mese prima è già registrata e compare nei campi; i consumi del mese si calcolano da soli.</p>
     <div class="tools"><select id="lAnno">${ya.sort().reverse().map(y=>`<option ${y===A?"selected":""}>${y}</option>`).join("")}</select><select id="lMese">${MESI.map((n,i)=>`<option value="${i+1}" ${i+1===M?"selected":""}>${n}</option>`).join("")}</select>
-    <label class="f" style="display:inline-flex;gap:6px;align-items:center"><span>Letto il (data in cui si è guardato il contatore)</span><input id="l_data" type="date" value="${old.data||""}"></label></div>
+    <label class="f" style="display:inline-flex;gap:6px;align-items:center"><span>Letto il (data di lettura dei contatori interni)</span><input id="l_data" type="date" value="${old.data||""}"></label></div>
     ${blocchi}
     <h3 style="margin:12px 0 4px">Contatori interni</h3><div class="frm">${sub}</div>
     <div class="frm" style="margin-top:8px"><label class="f"><span>Note</span><input id="l_nota" value="${esc(old.nota||"")}" autocomplete="off"></label></div>
