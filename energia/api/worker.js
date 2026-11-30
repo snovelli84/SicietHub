@@ -159,6 +159,17 @@ function validaInvio(d){
       if(Object.keys(sub).length) valori.sub = sub;
     }
     if(!n) throw new Errore(400, "Inserisci almeno una lettura.");
+    // mese a cui si riferiscono i valori (lettura del «periodo precedente» del contatore)
+    let per = v.periodo;
+    if(per == null){
+      const d0 = new Date(data + "T00:00:00Z");
+      per = new Date(Date.UTC(d0.getUTCFullYear(), d0.getUTCMonth() - 1, 1)).toISOString().slice(0, 7);
+    }
+    if(typeof per !== "string" || !/^\d{4}-(0[1-9]|1[0-2])$/.test(per)) throw new Errore(400, "Mese di riferimento non valido.");
+    const oggi = new Date(), cur = oggi.getUTCFullYear() * 12 + oggi.getUTCMonth(), pm = Number(per.slice(0, 4)) * 12 + Number(per.slice(5, 7)) - 1;
+    if(pm > cur) throw new Errore(400, "Il mese di riferimento non può essere nel futuro.");
+    if(pm < cur - 4) throw new Errore(400, "Il mese di riferimento è troppo vecchio.");
+    valori.periodo = per;
   }else{
     valori.lettura = numero(v.lettura, 99999999, "lettura");
     if(!(valori.lettura > 0)) throw new Errore(400, "Inserisci la lettura del contatore.");
@@ -167,23 +178,29 @@ function validaInvio(d){
 }
 // ultimo valore noto per confronto: dalle letture già ricevute (non rifiutate) e da quelle già nei dati
 async function ultimoNoto(db, tipo){
-  const r = await db.prepare("SELECT data, valori FROM invii WHERE tipo = ?1 AND stato != 'rifiutata' ORDER BY data DESC, id DESC LIMIT 1").bind(tipo).all();
-  let best = r.results.length ? { data: r.results[0].data, valori: JSON.parse(r.results[0].valori) } : null;
+  let best = null;
   try{
     if(tipo === "fv"){
+      // le letture dell'elettricità sono del «periodo precedente» (valori a fine mese): si confrontano per mese di riferimento
+      const r = await db.prepare("SELECT data, valori FROM invii WHERE tipo = 'fv' AND stato != 'rifiutata' ORDER BY id DESC LIMIT 30").all();
+      r.results.forEach(x => {
+        const val = JSON.parse(x.valori), per = val.periodo || x.data.slice(0, 7);
+        if(!best || per > best.periodo) best = { data: x.data, periodo: per, valori: val };
+      });
       const x = await db.prepare("SELECT dati FROM voci WHERE tipo = 'base' AND chiave = 'letture_fv' AND eliminata = 0").all();
       if(x.results.length){
         const arr = (JSON.parse(x.results[0].dati) || {}).v || [];
         const u = arr.slice().sort((a, b) => a.anno * 12 + a.mese - b.anno * 12 - b.mese).pop();
         if(u){
-          const dt = u.data || (u.anno + "-" + String(u.mese).padStart(2, "0") + "-28");
-          const val = {};
+          const per = u.anno + "-" + String(u.mese).padStart(2, "0"), val = {};
           ["i20", "i30"].forEach(imp => { if(u[imp]){ val[imp] = {}; ["prod", "imm", "prel"].forEach(gr => { if(u[imp][gr] && u[imp][gr].a) val[imp][gr] = u[imp][gr].a; }); } });
           if(u.sub) val.sub = u.sub;
-          if(!best || dt >= best.data) best = { data: dt, valori: val, approssimata: !u.data };
+          if(!best || per >= best.periodo) best = { data: u.data || per + "-01", periodo: per, valori: val };
         }
       }
     }else{
+      const r = await db.prepare("SELECT data, valori FROM invii WHERE tipo = ?1 AND stato != 'rifiutata' ORDER BY data DESC, id DESC LIMIT 1").bind(tipo).all();
+      if(r.results.length) best = { data: r.results[0].data, valori: JSON.parse(r.results[0].valori) };
       const chiave = tipo === "acqua" ? "acqua_letture" : "gas_letture";
       const x = await db.prepare("SELECT dati FROM voci WHERE tipo = 'base' AND chiave = ?1 AND eliminata = 0").bind(chiave).all();
       if(x.results.length){
@@ -255,7 +272,7 @@ async function handle(request, env){
         const tipo = url.searchParams.get("tipo");
         if(["fv", "gas", "acqua"].indexOf(tipo) < 0) throw new Errore(400, "Tipo di lettura non valido.");
         const u = await ultimoNoto(db, tipo);
-        return json(env, 200, { ok: true, ultima: u ? { data: u.data, valori: u.valori, approssimata: !!u.approssimata } : null });
+        return json(env, 200, { ok: true, ultima: u ? { data: u.data, periodo: u.periodo || null, valori: u.valori } : null });
       }
       if(m === "GET") return json(env, 200, { ok: true });
       if(m === "POST") return await invio(request, env, db);
