@@ -48,6 +48,9 @@ Confronto con una Cronostoria: `python3 tools/leggi_cronostoria.py FILE.pdf --co
 
 Test: `python3 tests/test_sql.py` (prova la logica su un piccolo database SQLite che imita Mago).
 
+## ARIA (Open WebUI)
+A ogni aggiornamento SQL vengono scritti `dist/ia/commesse.json` e `dist/ia/dizionario.md`; lo strumento `servizio/aria/commesse_tool.py` (da installare in Open WebUI, vedi `AVVIO_MAC_MINI.md` sezione 5) li legge e risponde con numeri esatti (cerca commesse, dettaglio, riepilogo per capo, commesse critiche, freschezza dei dati).
+
 ## Caricamento dati dal browser (scheda «Carica dati»)
 
 Dalla pagina pubblicata (`hub.siciet.it/commesse/`, dopo la password) la scheda **Carica dati** permette di aggiornare i dati senza

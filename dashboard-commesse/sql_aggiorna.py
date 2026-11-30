@@ -9,7 +9,7 @@ from pathlib import Path
 
 R = Path(__file__).resolve().parent
 sys.path.insert(0, str(R))
-from pipeline import sorgente_sql, genera  # noqa: E402
+from pipeline import sorgente_sql, genera, esporta_ia  # noqa: E402
 
 
 def main(argv):
@@ -49,6 +49,8 @@ def main(argv):
     json.dump(dict(modalita="sql", estratto_il=adesso.isoformat(timespec="seconds"), verifiche=ver, freschezza=fre),
               open(R / "data/riconciliazione.json", "w", encoding="utf-8"), ensure_ascii=False, indent=1)
     genera.main(pubblica="--pubblica" in argv)
+    cartella = esporta_ia.esporta(commesse, cfg, adesso.isoformat(timespec="seconds"), fre, R / "dist/ia")
+    print(f"Dati per ARIA scritti in {cartella}")
 
 
 if __name__ == "__main__":

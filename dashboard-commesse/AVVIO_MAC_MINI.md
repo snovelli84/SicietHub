@@ -32,3 +32,10 @@ I valori attesi sono in `config/verifica_sql.local.json` (non versionato).
 4. Ricavi: controllare che le note di credito siano contate col segno giusto su qualche commessa con NC.
 5. Chiedere al consulente il **ricalcolo notturno** dell'analisi economica e di valutare il problema delle righe articolo senza bolla.
 6. Poi: job `launchd` ogni 30-60 minuti, pagina servita in rete (con password), uscita per ARIA (JSON + dizionario dati).
+
+## 5. ARIA (Open WebUI sul Mac mini)
+`sql_aggiorna.py` scrive a ogni aggiornamento `dist/ia/commesse.json` e `dist/ia/dizionario.md`. Lo strumento `servizio/aria/commesse_tool.py` li legge (sola lettura, nessuna rete).
+1. Open WebUI → **Area di lavoro → Strumenti → +** → incolla il contenuto di `servizio/aria/commesse_tool.py` → salva.
+2. Nelle impostazioni dello strumento (ingranaggio) controlla che `cartella_dati` punti a `.../dashboard-commesse/dist/ia`.
+3. **Accesso:** limita lo strumento al solo utente/gruppo autorizzato (margini e costi sono riservati): nell'elenco degli strumenti, «Accesso», non lasciarlo pubblico.
+4. In una chat attiva lo strumento sul modello (il modello deve supportare le chiamate a funzioni, es. Llama 3.1+ / Qwen 2.5+ con Ollama) e prova: «Com'è l'andamento delle commesse di Benni?», «Dettaglio della S1469», «Quali commesse sono in perdita?».
