@@ -129,6 +129,12 @@ class SqlTest(unittest.TestCase):
         self.assertAlmostEqual(c3["costi"], 800.0); self.assertAlmostEqual(c3["costi_riepilogo"], 100.0)
         self.assertIn("costi_diversi_dal_prospetto", c3["anomalie"])   # 700 € di costi in documenti che il Prospetto non ha
 
+    def test_costi_di_una_commessa_per_tipo(self):
+        conn = db()
+        righe = {(t, a): float(v) for t, a, v in S.costi_commessa_documenti(conn, "S1002")}
+        self.assertEqual(righe, {(6684685, 6291457): 200.0, (6684681, 6291458): 50.0})
+        self.assertAlmostEqual(sum(float(v or 0) for (v,) in S.costi_commessa_rapportini(conn, "S1002")), 70.0)
+
     def test_chiusura_senza_data_resta_senza_data(self):
         c = self.c["S1008"]
         self.assertIsNone(c["chiusura"]); self.assertIn("chiusa_senza_data", c["anomalie"])    # niente stima dalla consegna

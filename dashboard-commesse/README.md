@@ -44,6 +44,8 @@ data di chiusura = quella registrata in Mago (ultimo passaggio a «Chiusa» nell
 **Aggiornamento automatico** (Mac): un job `launchd` che lancia `python3 sql_aggiorna.py` ogni 30-60 minuti; la dashboard è un file statico (`dist/index.html`) servibile in intranet con `python3 -m http.server --directory dist`.
 La versione pubblica cifrata (`--pubblica`) è opzionale: senza quell'opzione non viene toccato nulla in `commesse/`.
 
+Confronto con una Cronostoria: `python3 tools/leggi_cronostoria.py FILE.pdf --confronta` (richiede `pip install pdfplumber`): costi per tipo di documento, PDF contro database.
+
 Test: `python3 tests/test_sql.py` (prova la logica su un piccolo database SQLite che imita Mago).
 
 ## Caricamento dati dal browser (scheda «Carica dati»)

@@ -39,6 +39,14 @@ Q = {
                          "+ d.VacationLeaveHours/3600.0*d.VacationLeaveCost + d.SickLeaveHours/3600.0*d.SickLeaveCost) "
                          "FROM IM_WorkingReportsDetails d JOIN IM_WorkingReports r ON r.WorkingReportId = d.WorkingReportId "
                          "WHERE d.IsOnJobEconomicAnalysis = 1 GROUP BY d.Job, r.WorkingReportDate"),
+    # strumento di confronto con le Cronostorie (tools/leggi_cronostoria.py): costi di UNA commessa per tipo documento
+    "costi_commessa_documenti": ("SELECT EnumTipoDocumento, ActionOnEconomicAnalysis, SUM(ImponibileAcq) "
+                                 "FROM Vw_EstrattoContoVariantiFATT WHERE Annullato = 0 AND CommessaAcq LIKE ? "
+                                 "GROUP BY EnumTipoDocumento, ActionOnEconomicAnalysis"),
+    "costi_commessa_rapportini": ("SELECT SUM(OrdinaryHours/3600.0*OrdinaryCost + OvertimeHours/3600.0*OvertimeCost "
+                                  "+ TravelHours/3600.0*TravelCost + VacationLeaveHours/3600.0*VacationLeaveCost "
+                                  "+ SickLeaveHours/3600.0*SickLeaveCost) FROM IM_WorkingReportsDetails "
+                                  "WHERE IsOnJobEconomicAnalysis = 1 AND Job LIKE ?"),
     "fresco_riepilogo": "SELECT MAX(TBModified) FROM IM_JobsCostsRevenuesSummary",
     "fresco_rapportini": "SELECT MAX(TBModified) FROM IM_WorkingReports",
     "fresco_doc_vendita": "SELECT MAX(TBModified) FROM MA_SaleDoc",
@@ -153,6 +161,14 @@ def leggi(conn, cfg, tentativi=3):
     raw["tentativi"] = n
     raw["modifiche"] = {k: _fresco(conn, k) for k in FRESCHEZZA}
     return raw
+
+
+def costi_commessa_documenti(conn, codice):
+    return _select(conn, "costi_commessa_documenti", (codice + "%",))
+
+
+def costi_commessa_rapportini(conn, codice):
+    return _select(conn, "costi_commessa_rapportini", (codice + "%",))
 
 
 def freschezza(raw, cfg, adesso=None):
