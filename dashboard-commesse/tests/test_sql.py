@@ -10,13 +10,14 @@ from pipeline import sorgente_sql as S  # noqa: E402
 
 CFG = json.load(open(R / "config/soglie.json", encoding="utf-8"))
 RIC, NC = CFG["sql"]["doc_ricavi_fatture"], CFG["sql"]["doc_ricavi_note_credito"]
+ACC, DOC_ACC = CFG["sql"]["doc_ricavi_acconti"], CFG["sql"]["doc_vendita_acconto"]
 NUOVA, INCORSO, SOSP, CHIUSA = 19595264, 19595265, 19595266, 19595267
 
 
 def db():
     c = sqlite3.connect(":memory:")
     c.executescript("""
-    CREATE TABLE MA_Jobs (Job, Description, Customer, CreationDate, DeliveryDate, IM_JobStatus, Disabled, JobType, ParentJob);
+    CREATE TABLE MA_Jobs (Job, Description, Customer, CreationDate, DeliveryDate, IM_JobStatus, Disabled, JobType, ParentJob, GroupCode);
     CREATE TABLE IM_JobsSummary (Job, Manager);
     CREATE TABLE IM_JobsHistoryStates (Job, Line, JobStatus, ChangeStatusDate);
     CREATE TABLE MA_CustSupp (CustSupp, CompanyName, CustSuppType);
@@ -24,10 +25,13 @@ def db():
     CREATE TABLE IM_WorkingReportsDetails (Job, WorkingReportId, TotalHours, OrdinaryHours, OrdinaryCost, OvertimeHours, OvertimeCost, TravelHours, TravelCost, VacationLeaveHours, VacationLeaveCost, SickLeaveHours, SickLeaveCost, IsOnJobEconomicAnalysis);
     CREATE TABLE IM_WorkingReports (WorkingReportId, WorkingReportDate, TBModified);
     CREATE TABLE Vw_EstrattoContoVariantiFATT (CommessaAcq, DtaDocAcq, EnumTipoDocumento, ActionOnEconomicAnalysis, Annullato, ImponibileAcq, NrDocAcq);
-    CREATE TABLE MA_SaleDoc (TBModified);
+    CREATE TABLE MA_SaleDoc (TBModified, SaleDocId, DocumentType, DocNo, DocumentDate, PymtSchedId);
+    CREATE TABLE MA_PyblsRcvbls (PymtSchedId, TotalAmount, Settled, CreditNote);
+    CREATE TABLE MA_PyblsRcvblsDetails (PymtSchedId, InstallmentType, InstallmentDate, Amount);
+    CREATE TABLE Vw_MA_PyblsRcvblsDetails (Job, CustSuppType, PymtSchedId, InstallmentType, DebitCreditSign, InstallmentDate, PayableAmountInBaseCurr, Notes, SumTotalAmount);
     CREATE TABLE MA_SaleOrd (SaleOrdId, OrderDate);
     CREATE TABLE MA_SaleOrdDetails (SaleOrdId, Job, TaxableAmount, ExpectedDeliveryDate, Cancelled);
-    CREATE TABLE MA_SaleDocDetail (Job, TaxableAmount, SaleOrdId);
+    CREATE TABLE MA_SaleDocDetail (Job, TaxableAmount, SaleOrdId, SaleDocId, Description);
     """)
     c.execute("INSERT INTO MA_CustSupp VALUES ('00356','RAI SPA',3211264),('00010','S.I.C.I.E.T. srl',3211264),('00356','FORNITORE X',3211265)")
     jobs = [  # codice, descr, cliente, creazione, consegna, stato, disabilitata, manager
@@ -41,9 +45,11 @@ def db():
         ("S1007", "Sospesa senza movimenti", "00356", "2012-01-01", "1799-12-31", SOSP, "1", "S0066"),
         ("SM0001", "Economia", "00356", "2024-01-01", "1799-12-31", INCORSO, "0", "S0066"),
         ("S1008", "Chiusa senza storico ne consegna", "00356", "2023-01-01", "1799-12-31", CHIUSA, "0", "S0066"),
+        ("S1009", "Aperta con acconto non stornato", "00356", "2026-09-01", "1799-12-31", INCORSO, "0", "S0066"),
+        ("S1010", "Chiusa con acconto stornato", "00356", "2025-04-01", "1799-12-31", CHIUSA, "0", "S0066"),
     ]
     for j, d, cl, cre, con, st, dis, man in jobs:
-        c.execute("INSERT INTO MA_Jobs VALUES (?,?,?,?,?,?,?,?,?)", (j, d, cl, cre, con, st, dis, 25034752, ""))
+        c.execute("INSERT INTO MA_Jobs VALUES (?,?,?,?,?,?,?,?,?,?)", (j, d, cl, cre, con, st, dis, 25034752, "", "QUADRIEL" if len(j) > 5 else "INSTALEL"))
         c.execute("INSERT INTO IM_JobsSummary VALUES (?,?)", (j, man))
     c.executemany("INSERT INTO IM_JobsHistoryStates VALUES (?,?,?,?)", [
         ("S1001", 1, NUOVA, "2021-03-18"), ("S1001", 2, CHIUSA, "2026-10-22"), ("S1001V01", 1, CHIUSA, "2022-01-05")])
@@ -54,7 +60,9 @@ def db():
         ("S1002", 2026, 11, RIC, 0, 500.0), ("S1002", 2026, 11, 111, 200.0, 0),            # mese corrente incluso
         ("S1003", 2026, 5, RIC, 0, 997.0), ("S1003", 2026, 5, 111, 100.0, 0),
         ("S1005", 2026, 5, RIC, 0, 10.0), ("S1008", 2024, 1, RIC, 0, 50.0), ("SM0001", 2026, 1, RIC, 0, 99.0),
-        ("S1006", 2026, 1, 111, 5.0, 0)])
+        ("S1006", 2026, 1, 111, 5.0, 0),
+        ("S1009", 2026, 9, ACC, 0, 1000.0),                                               # acconto 20% su ordine 5000
+        ("S1010", 2025, 4, ACC, 0, 200.0), ("S1010", 2025, 5, RIC, 0, 800.0)])            # finale 1000 con storno -200
     c.execute("UPDATE IM_JobsCostsRevenuesSummary SET TBModified = '2026-11-30 08:55:58'")
     # costi dai DOCUMENTI (vista della Cronostoria): bolla +400 e fattura +50 come nel riepilogo; due fatture con data impossibile
     D = "INSERT INTO Vw_EstrattoContoVariantiFATT (CommessaAcq, DtaDocAcq, EnumTipoDocumento, ActionOnEconomicAnalysis, Annullato, ImponibileAcq) VALUES (?,?,?,?,?,?)"
@@ -72,14 +80,35 @@ def db():
     c.execute("INSERT INTO IM_WorkingReports VALUES (1, '2026-11-20', '2026-11-30 09:05:23'), (2, '1820-01-01', NULL)")
     c.execute("INSERT INTO IM_WorkingReportsDetails VALUES ('S1002', 1, 7200, 7200, 30.0, 0, 0, 0, 0, 0, 0, 0, 0, 1)")   # 2 h x 30 = 60
     c.execute("INSERT INTO IM_WorkingReportsDetails VALUES ('S1002', 2, 3600, 3600, 10.0, 0, 0, 0, 0, 0, 0, 0, 0, 1)")   # rapportino con data impossibile: 10
-    c.execute("INSERT INTO MA_SaleDoc VALUES ('2026-11-29 10:00:00')")
-    c.execute("INSERT INTO MA_SaleOrd VALUES (1,'2025-01-20'),(2,'2025-02-20')")
+    c.execute("INSERT INTO MA_SaleDoc VALUES ('2026-11-29 10:00:00', NULL, NULL, NULL, NULL, 0)")
+    c.executemany("INSERT INTO MA_SaleDoc VALUES (NULL,?,?,?,?,?)", [
+        (10, DOC_ACC, "000448", "2026-09-28", 100), (11, DOC_ACC, "000187", "2025-04-11", 0), (12, 3407874, "000234", "2025-05-07", 101)])
+    RATA, INC = CFG["sql"]["partite_rata"], CFG["sql"]["partite_incasso"]
+    c.executemany("INSERT INTO MA_PyblsRcvbls VALUES (?,?,?,?)", [(100, 1220.0, "1", "0"), (101, 976.0, "0", "0")])
+    c.executemany("INSERT INTO MA_PyblsRcvblsDetails VALUES (?,?,?,?)", [
+        (100, RATA, "2026-10-31", 1220.0), (100, INC, "2026-11-25 00:00:01", 1220.0),   # acconto IVA compresa, incassato con 25 giorni di ritardo
+        (101, RATA, "2025-06-30", 976.0), (101, INC, "2025-07-10", 488.0)])             # finale: metà incassata, il resto scaduto
+    DARE, AVERE, CLI, FOR = 4980736, 4980737, 3211264, 3211265
+    c.executemany("INSERT INTO Vw_MA_PyblsRcvblsDetails (Job, CustSuppType, PymtSchedId, InstallmentType, DebitCreditSign, InstallmentDate, PayableAmountInBaseCurr, Notes) VALUES (?,?,?,?,?,?,?,?)", [
+        ("S1009", CLI, 100, RATA, DARE, "2026-10-31", 1220.0, None), ("S1009", CLI, 100, INC, AVERE, "2026-11-25 00:00:01", 1220.0, None),
+        ("S1010", CLI, 101, RATA, DARE, "2025-06-30", 976.0, None), ("S1010", CLI, 101, INC, AVERE, "2025-07-10", 488.0, None),
+        ("S1010", FOR, 200, RATA, AVERE, "2025-05-15", 500.0, None), ("S1010", FOR, 200, INC, DARE, "2025-06-15", 500.0, None),
+        ("S1010", CLI, 100, RATA, AVERE, "2025-05-20", 300.0, "Rapportino")])         # rapportino: stesso numero di una partita vera
+    # fattura fornitore da 900 su tre commesse: la vista ripete la rata intera (900) per ognuna; quote 600 / 200 / 100
+    c.executemany("INSERT INTO Vw_MA_PyblsRcvblsDetails VALUES (?,?,?,?,?,?,?,?,?)", [
+        (j, FOR, 300, t, sg, d, 900.0, None, q) for j, q in (("S1009", 600.0), ("S1009V01", 200.0), ("S1002", 100.0))
+        for t, sg, d in ((RATA, AVERE, "2026-10-10"), (INC, DARE, "2026-11-10"))])
+    c.execute("INSERT INTO MA_SaleOrd VALUES (1,'2025-01-20'),(2,'2025-02-20'),(3,'2026-09-07'),(4,'2025-04-01')")
     c.executemany("INSERT INTO MA_SaleOrdDetails VALUES (?,?,?,?,?)", [
         (1, "S1002", 1000.0, "2027-02-28", "0"), (1, "S1002", 300.0, "2027-02-28", "1"),   # riga annullata: ignorata
-        (2, "S1003", 1000.0, "2026-06-30", "0")])
-    c.executemany("INSERT INTO MA_SaleDocDetail VALUES (?,?,?)", [
+        (2, "S1003", 1000.0, "2026-06-30", "0"), (3, "S1009", 5000.0, "2027-06-30", "0"), (4, "S1010", 1000.0, "2025-05-30", "0")])
+    c.executemany("INSERT INTO MA_SaleDocDetail (Job, TaxableAmount, SaleOrdId) VALUES (?,?,?)", [
         ("S1002", 900.0, 1), ("S1002", 55.0, 0),                                          # senza ordine: ignorata
         ("S1003", 997.0, 2)])
+    c.executemany("INSERT INTO MA_SaleDocDetail VALUES (?,?,?,?,?)", [
+        ("", 0.0, 0, 10, "Ordine n. PE22506-040"), ("S1009", 1000.0, 0, 10, "Acconto 20%"),   # acconto: riga con la commessa
+        ("S1010", 200.0, 0, 11, "Acconto per fornitura quadro"),
+        ("S1010", 1000.0, 4, 12, "Fornitura quadro"), ("S1010", -200.0, 0, 12, "Acconto per fornitura quadro")])  # storno
     return c
 
 
@@ -105,6 +134,41 @@ class SqlTest(unittest.TestCase):
         self.assertEqual(c["apertura"], "2021-06-08")
         self.assertIn("chiusa_senza_data", self.c["S1008"]["anomalie"])
 
+    def test_fatture_di_acconto(self):
+        a = self.c["S1009"]                                # aperta: acconto fatturato, non ancora stornato
+        self.assertAlmostEqual(a["ricavi"], 1000.0)
+        self.assertEqual((a["ordine"], a["residuo"], a["acconti_da_stornare"]), (5000.0, 4000.0, 1000.0))
+        self.assertIn(["2026-09-28", "000448", "Fattura di acconto", 1000.0], a["fatture_emesse"])
+        b = self.c["S1010"]                                # chiusa: acconto + finale al netto dello storno = ordine, niente doppio conteggio
+        self.assertAlmostEqual(b["ricavi"], 1000.0)
+        self.assertEqual(b["acconti_da_stornare"], 0.0)
+        self.assertNotIn("acconto_non_stornato", b["anomalie"])
+
+    def test_tipologia(self):
+        c = self.c["S1001"]                                # principale INSTALEL, variante S1001V01 QUADRIEL
+        self.assertEqual((c["tipologia"], c["tipologia_descr"], c["tipologie_varianti"]), ("INSTALEL", "Installazioni elettriche", ["QUADRIEL"]))
+
+    def test_cash_flow(self):
+        cf = self.c["S1010"]["cash_flow"]
+        self.assertEqual((cf["incassi"], cf["pagamenti_fornitori"], cf["personale"]), (488.0, 500.0, 300.0))
+        self.assertEqual((cf["incassi_previsti"], cf["scaduto_clienti"], cf["saldo"], cf["saldo_previsto"]), (488.0, 488.0, -312.0, 176.0))
+        self.assertEqual(cf["mesi"]["2025-05"], [0.0, 0.0, 300.0, 0.0, 0.0])
+        self.assertEqual(cf["mesi"]["2026-11"][3], 488.0)                  # residuo scaduto: nel mese corrente
+        self.assertEqual(self.c["S1009"]["cash_flow"]["mesi"]["2026-11"][0], 1220.0)
+        self.assertEqual(self.c["S1009"]["cash_flow"]["pagamenti_fornitori"], 800.0)   # 600 + 200 delle due righe della stessa commessa, non 1800
+        self.assertEqual(self.c["S1002"]["cash_flow"]["pagamenti_fornitori"], 100.0)   # quota, non 900
+
+    def test_incassi(self):
+        a = self.c["S1009"]["fatture_incassi"][0]          # acconto 1000 + IVA, saldato il 25/11 (scadenza 31/10)
+        self.assertEqual((a["nr"], a["tipo"], a["saldata"], a["incassato"], a["residuo"], a["giorni_ritardo"]),
+                         ("000448", "Fattura di acconto", True, 1000.0, 0.0, 25))
+        self.assertEqual((self.c["S1009"]["incassato"], self.c["S1009"]["scaduto"]), (1000.0, 0.0))
+        b = self.c["S1010"]                                # finale imponibile 800 (1000 - storno 200), metà incassata, resto scaduto
+        f = b["fatture_incassi"][0]
+        self.assertEqual((f["imponibile"], f["incassato"], f["residuo"], f["scaduto"], f["scadenza"]), (800.0, 400.0, 400.0, 400.0, "2025-06-30"))
+        self.assertEqual((b["da_incassare"], b["scaduto"], b["fatture_scadute"]), (400.0, 400.0, 1))
+        self.assertEqual(f["giorni_ritardo"], (date(2026, 11, 30) - date(2025, 6, 30)).days)
+
     def test_residuo_e_da_chiudere(self):
         c = self.c["S1002"]
         self.assertEqual((c["ordine"], c["residuo"]), (1000.0, 100.0))     # riga annullata e fattura fuori ordine escluse
@@ -114,7 +178,7 @@ class SqlTest(unittest.TestCase):
 
     def test_senza_movimenti_e_esclusioni(self):
         c = self.c["S1004"]
-        self.assertTrue(c["in_avvio"] and "aperta_senza_ordini" in c["anomalie"] and c["capo"] == "DESSI' ALESSANDRO")
+        self.assertTrue(c["in_avvio"] and "aperta_senza_ordini" in c["anomalie"] and c["capo"] == "DESSÌ ALESSANDRO")
         self.assertNotIn("S1005", self.c); self.assertEqual(self.esc["capi_non_attivi"], ["S1005"])
         self.assertEqual(self.esc["interne"], ["S1006"]); self.assertEqual(self.esc["sospese"], ["S1007"])
         self.assertFalse([k for k in self.c if k.startswith("SM")])

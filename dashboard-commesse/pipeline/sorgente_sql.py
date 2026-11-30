@@ -5,20 +5,22 @@ dai file esportati. Le query usano solo SELECT (c'è un controllo che rifiuta tu
 SQL standard, così si possono provare anche su SQLite nei test.
 
 Regole verificate sui dati reali (Prospetto Margine Economico):
-  * ricavi  = IM_JobsCostsRevenuesSummary, tipo documento «fatture» MENO tipo «note di credito»
+  * ricavi  = IM_JobsCostsRevenuesSummary, tipo documento «fatture» PIÙ «fatture di acconto» MENO «note di credito»
+             (la fattura finale contiene una riga negativa «Acconto…» che storna l'acconto: niente doppio conteggio)
   * costi   = somma di TotalCosts
   * periodi = dal 2008 al mese corrente (righe con anni impossibili o futuri si escludono e si segnalano)
   * ordine  = TaxableAmount delle righe d'ordine non annullate
   * fatturato su ordini = TaxableAmount delle righe di fattura collegate a un ordine (SaleOrdId <> 0)
 """
 import re
+import unicodedata
 import subprocess
 import sys
 from collections import defaultdict
 from datetime import date, datetime
 
 Q = {
-    "commesse": "SELECT Job, Description, Customer, CreationDate, DeliveryDate, IM_JobStatus, Disabled, JobType, ParentJob FROM MA_Jobs",
+    "commesse": "SELECT Job, Description, Customer, CreationDate, DeliveryDate, IM_JobStatus, Disabled, JobType, ParentJob, GroupCode FROM MA_Jobs",
     "responsabili": "SELECT Job, Manager FROM IM_JobsSummary",
     "storico_stati": "SELECT Job, Line, JobStatus, ChangeStatusDate FROM IM_JobsHistoryStates",
     "clienti": "SELECT CustSupp, CompanyName FROM MA_CustSupp WHERE CustSuppType = ?",
@@ -59,6 +61,28 @@ Q = {
     "fresco_movimenti_magazzino": "SELECT MAX(TBModified) FROM MA_InventoryEntries",
     "fatturato_su_ordini": ("SELECT Job, SUM(TaxableAmount) FROM MA_SaleDocDetail "
                             "WHERE SaleOrdId IS NOT NULL AND SaleOrdId <> 0 GROUP BY Job"),
+    # Fatture di acconto (tipo documento di vendita dedicato): la commessa è sulla riga, non sempre in testata
+    "acconti_emessi": ("SELECT d.Job, h.DocumentDate, h.DocNo, SUM(d.TaxableAmount) FROM MA_SaleDocDetail d "
+                       "JOIN MA_SaleDoc h ON h.SaleDocId = d.SaleDocId WHERE h.DocumentType = ? "
+                       "AND d.Job IS NOT NULL AND d.Job <> '' GROUP BY d.Job, h.DocumentDate, h.DocNo"),
+    # Incassi (partite clienti): fattura -> partita (PymtSchedId) -> rate (scadenze) e incassi
+    "incassi_testate": ("SELECT h.SaleDocId, h.DocNo, h.DocumentDate, h.DocumentType, h.PymtSchedId, p.TotalAmount, p.Settled, p.CreditNote "
+                        "FROM MA_SaleDoc h JOIN MA_PyblsRcvbls p ON p.PymtSchedId = h.PymtSchedId WHERE h.PymtSchedId <> 0"),
+    "incassi_rate": ("SELECT d.PymtSchedId, d.InstallmentType, d.InstallmentDate, d.Amount FROM MA_PyblsRcvblsDetails d "
+                     "JOIN MA_SaleDoc h ON h.PymtSchedId = d.PymtSchedId WHERE h.PymtSchedId <> 0"),
+    "incassi_righe": ("SELECT d.SaleDocId, d.Job, SUM(d.TaxableAmount) FROM MA_SaleDocDetail d "
+                      "JOIN MA_SaleDoc h ON h.SaleDocId = d.SaleDocId WHERE h.PymtSchedId <> 0 GROUP BY d.SaleDocId, d.Job"),
+    # Cash flow di commessa (vista di Mago usata dal report «Cash Flow»): partite clienti e fornitori con la commessa
+    # sulla riga, più le ore dei rapportini come uscite (Notes = 'Rapportino', senza partita reale)
+    # ATTENZIONE: se un documento riguarda più commesse la vista ripete l'importo INTERO della rata su ognuna;
+    # SumTotalAmount è la quota della commessa sul totale del documento e serve a ripartire (vedi _cash_flow_per_gruppo)
+    "cashflow": ("SELECT Job, CustSuppType, PymtSchedId, InstallmentType, DebitCreditSign, InstallmentDate, PayableAmountInBaseCurr, "
+                 "CASE WHEN CAST(Notes AS NVARCHAR(50)) = 'Rapportino' THEN 1 ELSE 0 END, SumTotalAmount "
+                 "FROM Vw_MA_PyblsRcvblsDetails WHERE Job IS NOT NULL AND Job <> ''"),
+    # Storni degli acconti nelle fatture finali: righe negative la cui descrizione inizia con «Acconto»
+    "storni_acconto": ("SELECT d.Job, SUM(d.TaxableAmount) FROM MA_SaleDocDetail d "
+                       "JOIN MA_SaleDoc h ON h.SaleDocId = d.SaleDocId WHERE h.DocumentType <> ? "
+                       "AND d.TaxableAmount < 0 AND d.Description LIKE 'Acconto%' GROUP BY d.Job"),
 }
 
 
@@ -156,6 +180,12 @@ def _leggi_una_volta(conn, cfg):
         costi_documenti=_select(conn, "costi_documenti"),
         costi_rapportini=_select(conn, "costi_rapportini"),
         fatture_emesse=_select(conn, "fatture_emesse"),
+        acconti=_select(conn, "acconti_emessi", (s["doc_vendita_acconto"],)),
+        storni_acconto=_select(conn, "storni_acconto", (s["doc_vendita_acconto"],)),
+        incassi_testate=_select(conn, "incassi_testate"),
+        incassi_rate=_select(conn, "incassi_rate"),
+        incassi_righe=_select(conn, "incassi_righe"),
+        cashflow=_select(conn, "cashflow"),
     )
 
 
@@ -198,15 +228,174 @@ def freschezza(raw, cfg, adesso=None):
 
 
 # ---------------------------------------------------------------- regole
+def _incassi_per_gruppo(raw, s, oggi, pref, gruppo):
+    """Per ogni commessa (gruppo) l'elenco delle fatture con scadenza e incassi, in imponibile.
+    Le partite di Mago sono IVA compresa: incassato e scaduto si riportano sull'imponibile della commessa nella stessa
+    proporzione (fattura incassata al 40% -> 40% dell'imponibile). Fatture con più commesse: ripartite per imponibile di riga."""
+    rata_t, inc_t = s.get("partite_rata", 5505024), s.get("partite_incasso", 5505025)
+    tipi = {int(k): v for k, v in (s.get("tipi_doc_vendita") or {}).items()}
+    rate, incassi = defaultdict(list), defaultdict(list)
+    for pid, tipo, data, imp in raw.get("incassi_rate", []):
+        d = _data(data)
+        if tipo == rata_t:
+            rate[pid].append((d, _f(imp)))
+        elif tipo == inc_t:
+            incassi[pid].append((d, _f(imp)))
+    righe = defaultdict(dict)
+    for sid, job, imp in raw.get("incassi_righe", []):
+        if job:
+            righe[sid][job] = righe[sid].get(job, 0.0) + _f(imp)
+    oggi_s = oggi.isoformat()
+    giorni = lambda a, b: (date.fromisoformat(b) - date.fromisoformat(a)).days
+    out = defaultdict(list)
+    visti = set()
+    for sid, nr, data, tipo, pid, tot, saldata, nc in raw.get("incassi_testate", []):
+        if sid in visti or not righe.get(sid):
+            continue
+        visti.add(sid)
+        sgn = -1.0 if str(nc) == "1" else 1.0   # nota di credito: in negativo (compensa le fatture: incassato netto corretto)
+        R = sorted(x for x in rate.get(pid, []) if x[0])
+        tot_l = sum(v for _, v in R) or _f(tot)
+        if tot_l <= 0:
+            continue
+        pagato = sum(v for _, v in incassi.get(pid, []))
+        saldata = str(saldata) == "1"
+        inc_l = tot_l if saldata else min(pagato, tot_l)
+        res_l = round(tot_l - inc_l, 2)
+        cum, scadenza, scad_l = 0.0, None, 0.0
+        for d, v in R:                       # prima rata non coperta dagli incassi = prossima scadenza aperta
+            cum += v
+            if cum > inc_l + 0.005 and scadenza is None:
+                scadenza = d
+            if d < oggi_s:
+                scad_l = cum
+        scad_l = round(min(res_l, max(0.0, scad_l - inc_l)), 2) if res_l > 0.005 else 0.0
+        I = sorted(x for x in incassi.get(pid, []) if x[0])
+        d_inc = I[-1][0] if I else None
+        # ritardo: per ogni rata, giorni tra la scadenza e l'incasso che la copre (cumulato); rata non coperta e scaduta: fino a oggi
+        ritardo, cum_r, cum_i, it = 0, 0.0, 0.0, iter(I)
+        coperta_il = None
+        for d, v in R:
+            cum_r += v
+            while cum_i < cum_r - 0.005:
+                nxt = next(it, None)
+                if nxt is None:
+                    break
+                cum_i += nxt[1]; coperta_il = nxt[0]
+            if cum_i >= cum_r - 0.005 and coperta_il:
+                ritardo = max(ritardo, giorni(d, coperta_il))
+            elif not saldata and d < oggi_s:
+                ritardo = max(ritardo, giorni(d, oggi_s))
+        if res_l <= 0.005:
+            scadenza = R[0][0] if R else None
+        imp_tot = sum(righe[sid].values())
+        if abs(imp_tot) < 0.005:
+            continue
+        per_g = defaultdict(float)
+        for job, imp in righe[sid].items():
+            if not job.startswith(pref):
+                per_g[gruppo(job)] += imp
+        for g, imp in per_g.items():
+            q = imp / imp_tot
+            k = imp / tot_l                  # da IVA compresa a imponibile della commessa
+            nota = sgn < 0
+            out[g].append(dict(data=_data(data), nr=str(nr or "").strip(),
+                               tipo="Nota di credito" if nota else tipi.get(int(tipo or 0), "Fattura"),
+                               imponibile=round(sgn * abs(imp), 2), quota=round(q, 4), scadenza=scadenza,
+                               saldata=res_l <= 0.005, incassato=round(sgn * inc_l * abs(k), 2), residuo=round(sgn * res_l * abs(k), 2),
+                               scaduto=0.0 if nota else round(scad_l * k, 2), data_incasso=d_inc, giorni_ritardo=0 if nota else ritardo))
+    return out
+
+
+def _cash_flow_per_gruppo(raw, s, oggi, pref, gruppo):
+    """Cash flow per commessa e per mese: incassi da clienti, pagamenti a fornitori, personale (rapportini) già avvenuti;
+    incassi e pagamenti previsti (parte non ancora chiusa delle rate, alla data di scadenza; se scaduta, nel mese corrente).
+    Importi delle partite IVA compresa (sono flussi di cassa); il personale è al costo orario dei rapportini."""
+    cli_t = s["tipo_cliente_enum"]
+    rata_t, chi_t = s.get("partite_rata", 5505024), s.get("partite_incasso", 5505025)
+    dare, avere = s.get("segno_dare", 4980736), s.get("segno_avere", 4980737)
+    mese_oggi = oggi.strftime("%Y-%m")
+    out = defaultdict(lambda: dict(mesi=defaultdict(lambda: [0.0] * 5), scaduto_clienti=0.0, scaduto_fornitori=0.0, date_errate=0))
+    partite = defaultdict(lambda: dict(rate=[], chiuso=0.0, cli=True, g=None))
+    righe = raw.get("cashflow", [])
+    # quota di ogni commessa sul documento: la vista ripete la rata intera per ogni commessa del documento
+    quote = defaultdict(dict)
+    for job, tipo_cs, pid, tipo, segno, data, imp, rapp, *st in righe:
+        if job and int(rapp or 0) != 1:
+            quote[(pid, tipo_cs)][job] = abs(_f(st[0])) if st else 0.0
+    def quota(pid, tipo_cs, job):
+        q = quote[(pid, tipo_cs)]
+        if len(q) <= 1:
+            return 1.0
+        tot = sum(q.values())
+        return q[job] / tot if tot > 0 else 1.0 / len(q)
+    for job, tipo_cs, pid, tipo, segno, data, imp, rapp, *st in righe:
+        if not job or job.startswith(pref):
+            continue
+        g, d, v = gruppo(job), _data(data), _f(imp)
+        if int(rapp or 0) != 1:
+            v *= quota(pid, tipo_cs, job)
+        if not d:
+            out[g]["date_errate"] += 1
+            continue
+        if int(rapp or 0) == 1:                                    # ore dei rapportini: uscita alla data del rapportino
+            out[g]["mesi"][d[:7]][2] += v
+            continue
+        cli = tipo_cs == cli_t
+        normale = dare if cli else avere                            # segno «normale» della rata: credito verso cliente / debito verso fornitore
+        p = partite[(pid, tipo_cs, g)]                             # più varianti della stessa commessa: quote sommate
+        p["cli"], p["g"] = cli, g
+        if tipo == rata_t:
+            p["rate"].append((d, v if segno == normale else -v))
+        elif tipo == chi_t:
+            w = v if segno != normale else -v
+            p["chiuso"] += w
+            out[g]["mesi"][d[:7]][0 if cli else 1] += w            # incasso / pagamento avvenuto
+    for p in partite.values():
+        res = round(sum(v for _, v in p["rate"]) - p["chiuso"], 2)
+        if abs(res) < 0.01:
+            continue
+        o, col = out[p["g"]], 3 if p["cli"] else 4
+        if res < 0:                                                 # chiuso più del dovuto (abbuoni, note di credito): nel mese corrente
+            o["mesi"][mese_oggi][col] += res
+            continue
+        coperto = p["chiuso"]
+        for d, v in sorted(p["rate"]):                              # il residuo va sulle ultime rate non coperte
+            quota = max(0.0, min(v, v - coperto)) if v > 0 else 0.0
+            coperto = max(0.0, coperto - v)
+            if quota <= 0.005:
+                continue
+            if d[:7] < mese_oggi or d < oggi.isoformat():
+                o["scaduto_clienti" if p["cli"] else "scaduto_fornitori"] += quota
+            o["mesi"][max(d[:7], mese_oggi)][col] += quota
+    risultato = {}
+    for g, o in out.items():
+        mesi = {k: [round(x, 2) for x in v] for k, v in sorted(o["mesi"].items()) if any(abs(x) >= 0.005 for x in v)}
+        tot = [round(sum(v[i] for v in mesi.values()), 2) for i in range(5)]
+        risultato[g] = dict(mesi=mesi, incassi=tot[0], pagamenti_fornitori=tot[1], personale=tot[2],
+                            incassi_previsti=tot[3], pagamenti_previsti=tot[4], saldo=round(tot[0] - tot[1] - tot[2], 2),
+                            saldo_previsto=round(tot[0] - tot[1] - tot[2] + tot[3] - tot[4], 2),
+                            scaduto_clienti=round(o["scaduto_clienti"], 2), scaduto_fornitori=round(o["scaduto_fornitori"], 2),
+                            date_errate=o["date_errate"])
+    return risultato
+
+
+def _norm_nome(s):
+    """Maiuscolo, senza accenti né apostrofi: «Dessì», «DESSI'» e «DESSI» coincidono."""
+    s = unicodedata.normalize("NFKD", str(s)).encode("ascii", "ignore").decode()
+    return s.upper().replace("'", "").strip()
+
+
 def costruisci(raw, cfg, override=None, oggi=None):
     override = override or {}
     oggi = oggi or date.today()
     s = cfg["sql"]
     pref = tuple(cfg["prefissi_economia"])
-    attivi = [a.upper().replace("'", "") for a in cfg["perimetro"]["capi_attivi"]]
+    attivi = [_norm_nome(a) for a in cfg["perimetro"]["capi_attivi"]]
     interni = set(cfg.get("clienti_interni_codici", []))
     stati = s["stati"]
     ric_t, nc_t = s["doc_ricavi_fatture"], s["doc_ricavi_note_credito"]
+    acc_t = s.get("doc_ricavi_acconti")
     p_dal, p_al = s["periodo_dal"], oggi.year * 100 + oggi.month
     costi_da_doc = s.get("costi_da", "documenti") == "documenti"
     soglia = cfg["soglia_da_chiudere_euro"]
@@ -255,7 +444,7 @@ def costruisci(raw, cfg, override=None, oggi=None):
                 errate[g]["costi"] += _f(costi)
             per = p_dal if per < p_dal else p_al
             y, m = per // 100, per % 100
-        segno = 1.0 if dt == ric_t else (-1.0 if dt == nc_t else 0.0)
+        segno = 1.0 if dt in (ric_t, acc_t) else (-1.0 if dt == nc_t else 0.0)
         ric = segno * _f(ricavi)
         mj = mov_job[job]
         mj["ricavi"] += ric; mj["righe"] += 1
@@ -300,6 +489,17 @@ def costruisci(raw, cfg, override=None, oggi=None):
         v = -abs(v) if tipo == 6684678 else v                      # le note di credito si mostrano in negativo
         fatt_g[gruppo(job)].append([_data(dtf), str(nr or "").strip(), TIPI_FATTURA.get(tipo, str(tipo)), round(v, 2)])
 
+    inc_g = _incassi_per_gruppo(raw, s, oggi, pref, gruppo)
+    cf_g = _cash_flow_per_gruppo(raw, s, oggi, pref, gruppo)
+    acc_g, storni_g = defaultdict(list), defaultdict(float)
+    for job, dtf, nr, imp in raw.get("acconti", []):
+        if job and not job.startswith(pref):
+            r = [_data(dtf), str(nr or "").strip(), "Fattura di acconto", round(_f(imp), 2)]
+            acc_g[gruppo(job)].append(r); fatt_g[gruppo(job)].append(r)
+    for job, imp in raw.get("storni_acconto", []):
+        if job and not job.startswith(pref):
+            storni_g[gruppo(job)] += abs(_f(imp))
+
     ord_g = defaultdict(lambda: dict(ordine=0.0, righe=0, consegna=None, data=None))
     for job, tot, cons, dord, n in raw["ordini"]:
         if not job or job.startswith(pref):
@@ -315,11 +515,12 @@ def costruisci(raw, cfg, override=None, oggi=None):
             fat_ord[gruppo(job)] += _f(tot)
 
     jobs_g = defaultdict(list)
-    for job, descr, cli, cre, dele, st, dis, jt, padre in raw["commesse"]:
+    for job, descr, cli, cre, dele, st, dis, jt, padre, *resto in raw["commesse"]:
         if not job or job.startswith(pref):
             continue
         jobs_g[gruppo(job)].append(dict(job=job, descr=descr or "", cli=(cli or "").strip(), creazione=_data(cre),
-                                        consegna=_data(dele), stato=nome_stato(st), disabilitata=str(dis) == "1"))
+                                        consegna=_data(dele), stato=nome_stato(st), disabilitata=str(dis) == "1",
+                                        tipologia=(resto[0] or "").strip() if resto else ""))
 
     commesse, escluse = [], dict(interne=[], sospese=[], capi_non_attivi=[], chiuse_senza_movimenti=[])
     for g in sorted(jobs_g):
@@ -336,7 +537,7 @@ def costruisci(raw, cfg, override=None, oggi=None):
             escluse["sospese"].append(g); continue
         cod_resp = manager.get(base["job"]) or next((manager.get(j["job"]) for j in jobs if manager.get(j["job"])), "")
         capo = s["responsabili"].get(cod_resp, cod_resp) or "(non assegnato)"
-        if capo != "(non assegnato)" and not any(a in capo.upper().replace("'", "") for a in attivi):
+        if capo != "(non assegnato)" and not any(a in _norm_nome(capo) for a in attivi):
             escluse["capi_non_attivi"].append(g); continue
 
         aperta_prima = any(n != "Chiusa" for n in nomi_sta)
@@ -371,9 +572,24 @@ def costruisci(raw, cfg, override=None, oggi=None):
             fm=fm, fm_fonte="riepilogo", ordine_totale_sql=round(o["ordine"], 2) if o else 0.0,
             fatt_ordini_sql=round(fat_ord.get(g, 0.0), 2),
         )
+        acconti = sorted(acc_g.get(g, []), key=lambda r: (r[0] or "", r[1]))
+        da_stornare = round(max(0.0, sum(r[3] for r in acconti) - storni_g.get(g, 0.0)), 2) if acconti else 0.0
+        c["acconti"], c["acconti_da_stornare"] = acconti, da_stornare
+        c["cash_flow"] = cf_g.get(g)
+        tip_nomi = s.get("tipologie_commessa") or {}
+        c["tipologia"] = base.get("tipologia", "")                 # gruppo commessa di Mago (MA_Jobs.GroupCode) della principale
+        c["tipologia_descr"] = tip_nomi.get(c["tipologia"], c["tipologia"])
+        c["tipologie_varianti"] = sorted({j["tipologia"] for j in jobs if j["job"] != base["job"] and j.get("tipologia")})
+        fi = sorted(inc_g.get(g, []), key=lambda r: (r["data"] or "", r["nr"]))
+        c["fatture_incassi"] = fi
+        c["incassato"] = round(sum(r["incassato"] for r in fi), 2)
+        c["da_incassare"] = round(sum(r["residuo"] for r in fi), 2)
+        c["scaduto"] = round(sum(r["scaduto"] for r in fi), 2)
+        c["fatture_scadute"] = sum(1 for r in fi if r["scaduto"] > 0.005)
+        c["ritardo_max"] = max((r["giorni_ritardo"] for r in fi if r["scaduto"] > 0.005), default=0)
         if aperta:
             ordine = round(o["ordine"], 2) if o else 0.0
-            res = round(ordine - fat_ord.get(g, 0.0), 2)
+            res = round(ordine - fat_ord.get(g, 0.0) - da_stornare, 2)   # l'acconto non ancora stornato è già fatturato
             if o and abs(res) <= soglia:
                 c["da_chiudere"] = True                      # ordine = fatturato: ordine e residuo restano VUOTI
             else:
@@ -382,6 +598,8 @@ def costruisci(raw, cfg, override=None, oggi=None):
                 c["anomalie"].append("aperta_senza_ordini")
             if res < -soglia:
                 c["anomalie"].append("fatturato_oltre_ordini")
+        if not aperta and da_stornare > soglia:
+            c["anomalie"].append("acconto_non_stornato")         # commessa chiusa ma acconto mai stornato in una fattura finale
         if not aperta and not chiusura:
             c["anomalie"].append("chiusa_senza_data")
         if ricavi and costi / ricavi > 1:

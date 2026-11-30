@@ -27,7 +27,7 @@ I valori attesi sono in `config/verifica_sql.local.json` (non versionato).
 
 ## 4. Da verificare sul Mac (ordine consigliato)
 1. Esportare 3-4 Cronostorie (con «dalla data» molto indietro, es. 01/01/2000; PDF) e confrontarle con lo strumento `python3 tools/leggi_cronostoria.py FILE.pdf --confronta` (serve `pip install pdfplumber`: stampa i costi per tipo di documento, Cronostoria contro database, e segnala le differenze). Scegliere commesse di altri capi: una grande, una media, una piccola. Il confronto è la prova che i tipi documento inclusi (`sql` → query `costi_documenti`) sono giusti. Da decidere: **reso da cliente (6684703)** è escluso; **fatture acconto (6684707)** e **reso a fornitore (6684706)** sono inclusi senza prova (in S1469 non ci sono).
-2. Responsabili sconosciuti da mappare in `config/soglie.json` → `sql.responsabili`: S0250 (171 commesse), S0014, ALI01, S0002, S0287, S0342, S0356, S0124, I0090, SIMO. Il valore testuale `PICCIOLINI` è già mappato.
+2. Responsabili non mappati in `config/soglie.json` → `sql.responsabili` (S0250, S0014, ALI01, S0002, S0287, S0342, S0356, S0124, I0090, SIMO): confermato che non sono più in azienda, le loro commesse restano escluse. Il codice `PICCIOLINI` è Picciolini Vincenzo (non più in azienda, distinto dal figlio Giacomo `S0349`); `S0386` e `S0394` sono entrambi Moreschi Riccardo.
 3. Stato `19595268` (1 commessa): sconosciuto. Commesse «Chiusa» con `Disabled=1` (40): trattate come chiuse valide.
 4. Ricavi: controllare che le note di credito siano contate col segno giusto su qualche commessa con NC.
 5. Chiedere al consulente il **ricalcolo notturno** dell'analisi economica e di valutare il problema delle righe articolo senza bolla.

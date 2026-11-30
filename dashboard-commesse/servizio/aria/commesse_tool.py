@@ -3,9 +3,11 @@ title: SICIET Commesse
 author: SICIET
 description: Interroga i dati delle commesse (ricavi, costi, margini, ordini, fatture) letti da Mago4. Sola lettura.
 requirements:
-version: 0.1.0
+version: 0.4.0
 """
 import json
+import re
+import unicodedata
 from pathlib import Path
 
 try:
@@ -27,6 +29,26 @@ def _data(s):
     return "n.d." if not s else f"{s[8:10]}/{s[5:7]}/{s[:4]}"
 
 
+def _n(s):
+    """Minuscolo, senza accenti né apostrofi: «Dessì», «DESSI'» e «dessi» coincidono."""
+    return unicodedata.normalize("NFKD", str(s or "")).encode("ascii", "ignore").decode().lower().replace("'", "").strip()
+
+
+def _anni(testo):
+    """'' -> None; '2025' -> {2025}; '2025-2026' -> {2025, 2026}; '2024,2026' -> {2024, 2026}."""
+    testo = str(testo or "").strip()
+    if not testo:
+        return None
+    anni = set()
+    for parte in re.split(r"[,;\s]+", testo):
+        m = re.fullmatch(r"(\d{4})(?:\s*-\s*(\d{4}))?", parte)
+        if not m:
+            raise ValueError(f"Anno non valido: «{parte}». Usa ad esempio 2025, 2025-2026 o 2024,2026.")
+        a, b = int(m.group(1)), int(m.group(2) or m.group(1))
+        anni.update(range(min(a, b), max(a, b) + 1))
+    return anni
+
+
 class Tools:
     class Valves(BaseModel):
         cartella_dati: str = Field(default="/Users/siciet_ai/SicietHub/dashboard-commesse/dist/ia",
@@ -42,28 +64,77 @@ class Tools:
             raise FileNotFoundError("Dati non trovati: l'aggiornamento da Mago non è ancora stato eseguito.")
         return json.loads(f.read_text(encoding="utf-8"))
 
-    def _filtra(self, d, testo="", capo="", cliente="", stato=""):
-        out = []
+    def _filtra(self, d, testo="", capo="", cliente="", stato="", anno_apertura="", anno_chiusura=""):
+        """Restituisce (commesse, note): le note dicono quali filtri sono stati applicati e cosa è stato escluso."""
+        aa, ac = _anni(anno_apertura), _anni(anno_chiusura)
+        out, senza_ap, senza_ch = [], 0, 0
         for c in d["commesse"]:
-            if testo and testo.lower() not in f"{c['codice']} {c['descrizione']} {c['cliente']}".lower():
+            if testo and _n(testo) not in _n(f"{c['codice']} {c['descrizione']} {c['cliente']}"):
                 continue
-            if capo and capo.lower() not in c["capo"].lower():
+            if capo and _n(capo) not in _n(c["capo"]):
                 continue
-            if cliente and cliente.lower() not in c["cliente"].lower():
+            if cliente and _n(cliente) not in _n(c["cliente"]):
                 continue
             if stato and c["stato"].lower() != stato.lower():
                 continue
+            if aa is not None:
+                if not c.get("apertura"):
+                    senza_ap += 1; continue
+                if int(c["apertura"][:4]) not in aa:
+                    continue
+            if ac is not None:
+                if c["stato"] != "Chiusa":
+                    continue
+                if not c.get("chiusura"):
+                    senza_ch += 1; continue
+                if int(c["chiusura"][:4]) not in ac:
+                    continue
             out.append(c)
-        return out
+        filtri = [f"{k} {v}" for k, v in (("testo", testo), ("capo", capo), ("cliente", cliente), ("stato", stato),
+                                          ("anno di apertura", anno_apertura), ("anno di chiusura", anno_chiusura)) if v]
+        note = "Filtri applicati: " + (", ".join(filtri) if filtri else "nessuno") + "."
+        if capo:
+            capi = {}
+            for c in d["commesse"]:
+                if _n(capo) in _n(c["capo"]):
+                    capi.setdefault(c["capo"], [0, 0])[0 if c["stato"] == "Aperta" else 1] += 1
+            if len(capi) > 1:
+                elenco = "; ".join(f"{k} ({v[0]} aperte, {v[1]} chiuse)" for k, v in sorted(capi.items()))
+                note += (f" ATTENZIONE: il filtro capo «{capo}» corrisponde a {len(capi)} capi commessa diversi: {elenco}. "
+                         "I risultati li comprendono tutti: se l'utente ne intendeva uno solo, richiama lo strumento con il nome completo.")
+        if senza_ap:
+            note += f" Escluse {senza_ap} commesse senza data di apertura."
+        if senza_ch:
+            note += f" Escluse {senza_ch} commesse chiuse senza data di chiusura in Mago (non è possibile sapere in che anno sono state chiuse)."
+        return out, note
 
     def _riga(self, c):
         mp = _pct(c["mlc_pct"])
         return (f"{c['codice']} · {c['descrizione'][:60]} · {c['cliente']} · capo {c['capo']} · {c['stato']} · "
+                f"aperta {_data(c.get('apertura'))} · chiusa {_data(c.get('chiusura'))} · "
                 f"ricavi {_eur(c['ricavi'])} · costi {_eur(c['costi'])} · MLC {_eur(c['mlc'])} ({mp})")
 
     def _testata(self, d):
         f = d.get("freschezza") or {}
         return f"[Dati aggiornati al {_data(d['estratto_il'][:10])}; ricalcolo analisi economica di Mago: {_data((f.get('ricalcolo_il') or '')[:10])}]"
+
+    def _elenco(self, righe, totale, limite, cosa):
+        limite = max(1, int(limite or 1))
+        if totale > limite:
+            intro = (f"TOTALE {totale} {cosa}; ELENCO TRONCATO: mostrate le prime {limite}. "
+                     f"Dillo all'utente; per vederle tutte richiama lo strumento con limite={totale}.\n")
+        else:
+            intro = f"TOTALE {totale} {cosa} (elenco completo):\n"
+        return intro + "\n".join(righe[:limite])
+
+    def _incassi_tot(self, L):
+        if not any("incassato" in x for x in L):
+            return ""
+        i, r, s = (sum(x.get(k) or 0 for x in L) for k in ("incassato", "da_incassare", "scaduto"))
+        return f"Incassi: incassato {_eur(i)}, da incassare {_eur(r)}, di cui scaduto {_eur(s)} (imponibile)."
+
+    def _err(self, e):
+        return f"Richiesta non eseguibile: {e} Non rispondere con dati diversi da quelli richiesti."
 
     # ------------------------------------------------------------------ strumenti per il modello
     def dizionario(self) -> str:
@@ -77,30 +148,145 @@ class Tools:
                 f"({f.get('ritardo_ore', 'n.d.')} ore prima dell'estrazione; stato: {f.get('stato', 'n.d.')}). "
                 f"Documenti registrati dopo il ricalcolo: {', '.join(f.get('documenti_dopo_ricalcolo') or []) or 'nessuno'}.")
 
-    def riepilogo_azienda(self, stato: str = "", capo: str = "") -> str:
-        """Totali di ricavi, costi e margine delle commesse. Filtri facoltativi: stato ('Aperta' o 'Chiusa') e capo commessa (anche solo il cognome)."""
-        d = self._carica(); L = self._filtra(d, capo=capo, stato=stato)
+    def riepilogo_azienda(self, stato: str = "", capo: str = "", anno_apertura: str = "", anno_chiusura: str = "") -> str:
+        """
+        Totali di ricavi, costi e margine (MLC) di un insieme di commesse.
+        :param stato: 'Aperta' o 'Chiusa'; vuoto = tutte.
+        :param capo: capo commessa (basta il cognome); vuoto = tutti.
+        :param anno_apertura: anno di apertura, es. '2026', '2025-2026' o '2024,2026'; vuoto = qualsiasi.
+        :param anno_chiusura: anno di chiusura (solo commesse chiuse), es. '2025' o '2025-2026'; vuoto = qualsiasi.
+        """
+        d = self._carica()
+        try:
+            L, note = self._filtra(d, capo=capo, stato=stato, anno_apertura=anno_apertura, anno_chiusura=anno_chiusura)
+        except ValueError as e:
+            return self._err(e)
         r, c = sum(x["ricavi"] for x in L), sum(x["costi"] for x in L)
-        return (f"{self._testata(d)} {len(L)} commesse{(' ' + stato.lower()) if stato else ''}{(' di ' + capo) if capo else ''}: "
-                f"ricavi {_eur(r)}, costi {_eur(c)}, MLC {_eur(r - c)}" + (f" ({_pct((r - c) / r * 100)})" if r else "") + ".")
+        return (f"{self._testata(d)} {note}\nTOTALE {len(L)} commesse: ricavi {_eur(r)}, costi {_eur(c)}, MLC {_eur(r - c)}"
+                + (f" ({_pct((r - c) / r * 100)}, calcolato sui totali)" if r else "") + ". "
+                + self._incassi_tot(L))
 
-    def riepilogo_per_capo(self, stato: str = "") -> str:
-        """Ricavi, costi e margine per ogni capo commessa. Filtro facoltativo: stato ('Aperta' o 'Chiusa')."""
-        d = self._carica(); L = self._filtra(d, stato=stato); per = {}
+    def riepilogo_per_capo(self, stato: str = "", anno_apertura: str = "", anno_chiusura: str = "") -> str:
+        """
+        Ricavi, costi e margine (MLC) per ogni capo commessa.
+        :param stato: 'Aperta' o 'Chiusa'; vuoto = tutte.
+        :param anno_apertura: anno di apertura, es. '2026' o '2025-2026'; vuoto = qualsiasi.
+        :param anno_chiusura: anno di chiusura (solo commesse chiuse), es. '2025'; vuoto = qualsiasi.
+        """
+        d = self._carica()
+        try:
+            L, note = self._filtra(d, stato=stato, anno_apertura=anno_apertura, anno_chiusura=anno_chiusura)
+        except ValueError as e:
+            return self._err(e)
+        per = {}
         for x in L:
-            p = per.setdefault(x["capo"], [0, 0.0, 0.0]); p[0] += 1; p[1] += x["ricavi"]; p[2] += x["costi"]
+            p = per.setdefault(x["capo"], [0, 0.0, 0.0, []]); p[0] += 1; p[1] += x["ricavi"]; p[2] += x["costi"]; p[3].append(x)
         righe = [f"{k}: {v[0]} commesse, ricavi {_eur(v[1])}, costi {_eur(v[2])}, MLC {_eur(v[1] - v[2])}" + (f" ({_pct((v[1] - v[2]) / v[1] * 100)})" if v[1] else "")
+                 + " · " + self._incassi_tot(v[3])
                  for k, v in sorted(per.items(), key=lambda kv: -kv[1][1])]
-        return self._testata(d) + "\n" + "\n".join(righe)
+        return f"{self._testata(d)} {note}\nTOTALE {len(L)} commesse, {len(per)} capi commessa (elenco completo):\n" + "\n".join(righe)
 
-    def cerca_commesse(self, testo: str = "", capo: str = "", cliente: str = "", stato: str = "", limite: int = 15) -> str:
-        """Cerca commesse per codice, descrizione, cliente, capo commessa o stato ('Aperta'/'Chiusa'). Restituisce le prime per ricavi."""
-        d = self._carica(); L = sorted(self._filtra(d, testo, capo, cliente, stato), key=lambda x: -x["ricavi"])
-        return f"{self._testata(d)} {len(L)} commesse trovate" + (f", prime {limite}:\n" if len(L) > limite else ":\n") + "\n".join(self._riga(x) for x in L[:limite])
+    def cerca_commesse(self, testo: str = "", capo: str = "", cliente: str = "", stato: str = "",
+                       anno_apertura: str = "", anno_chiusura: str = "", limite: int = 30) -> str:
+        """
+        Elenca le singole commesse che rispettano i filtri, ordinate per ricavi decrescenti.
+        :param testo: parte del codice, della descrizione o del cliente.
+        :param capo: capo commessa (basta il cognome).
+        :param cliente: parte del nome del cliente.
+        :param stato: 'Aperta' o 'Chiusa'.
+        :param anno_apertura: anno di apertura, es. '2026' o '2025-2026'.
+        :param anno_chiusura: anno di chiusura (solo commesse chiuse), es. '2025'.
+        :param limite: numero massimo di commesse da elencare (il totale è sempre indicato).
+        """
+        d = self._carica()
+        try:
+            L, note = self._filtra(d, testo, capo, cliente, stato, anno_apertura, anno_chiusura)
+        except ValueError as e:
+            return self._err(e)
+        L.sort(key=lambda x: -x["ricavi"])
+        return f"{self._testata(d)} {note}\n" + self._elenco([self._riga(x) for x in L], len(L), limite, "commesse trovate")
 
-    def commesse_critiche(self, capo: str = "", limite: int = 15) -> str:
-        """Commesse aperte o recenti in perdita, sotto il margine minimo, aperte senza ordini o da chiudere."""
-        d = self._carica(); S = d["soglie"]; L = self._filtra(d, capo=capo); out = []
+    def commesse_in_perdita(self, capo: str = "", stato: str = "", anno_apertura: str = "", anno_chiusura: str = "",
+                            limite: int = 50) -> str:
+        """
+        Commesse in perdita (ricavi maggiori di zero e MLC negativo), dalla perdita maggiore.
+        :param capo: capo commessa (basta il cognome); vuoto = tutti.
+        :param stato: 'Aperta' o 'Chiusa'; vuoto = tutte.
+        :param anno_apertura: anno di apertura, es. '2026' o '2025-2026'.
+        :param anno_chiusura: anno di chiusura (solo commesse chiuse), es. '2025'.
+        :param limite: numero massimo di commesse da elencare (il totale è sempre indicato).
+        """
+        d = self._carica()
+        try:
+            L, note = self._filtra(d, capo=capo, stato=stato, anno_apertura=anno_apertura, anno_chiusura=anno_chiusura)
+        except ValueError as e:
+            return self._err(e)
+        P = sorted([x for x in L if x["ricavi"] > 0 and x["mlc"] < 0], key=lambda x: x["mlc"])
+        tot = sum(x["mlc"] for x in P)
+        return (f"{self._testata(d)} {note} Perdita complessiva: {_eur(tot)}.\n"
+                + self._elenco([self._riga(x) for x in P], len(P), limite, "commesse in perdita"))
+
+    def fatture_da_incassare(self, capo: str = "", cliente: str = "", codice: str = "", solo_scadute: bool = False,
+                             limite: int = 30) -> str:
+        """
+        Fatture non ancora incassate (in tutto o in parte), con scadenza e giorni di ritardo; dalla più scaduta.
+        :param capo: capo commessa (basta il cognome); vuoto = tutti.
+        :param cliente: parte del nome del cliente; vuoto = tutti.
+        :param codice: codice della commessa, es. S2040; vuoto = tutte.
+        :param solo_scadute: True per le sole fatture con rate già scadute e non incassate.
+        :param limite: numero massimo di fatture da elencare (il totale è sempre indicato).
+        """
+        d = self._carica()
+        L, note = self._filtra(d, testo=codice, capo=capo, cliente=cliente)
+        F = []
+        for c in L:
+            for f in c.get("fatture_incassi") or []:
+                if f["residuo"] > 0.005 and (not solo_scadute or f["scaduto"] > 0.005):
+                    F.append((c, f))
+        F.sort(key=lambda t: (-t[1]["scaduto"], -t[1]["giorni_ritardo"], -t[1]["residuo"]))
+        righe = [f"{c['codice']} · {c['cliente']} · capo {c['capo']} · {f['tipo']} {f['nr']} del {_data(f['data'])} · imponibile {_eur(f['imponibile'])} · "
+                 f"da incassare {_eur(f['residuo'])}" + (f" · SCADUTO {_eur(f['scaduto'])} da {f['giorni_ritardo']} giorni" if f["scaduto"] > 0.005 else "")
+                 + f" · scadenza {_data(f['scadenza'])}" for c, f in F]
+        tot_r, tot_s = sum(f["residuo"] for _, f in F), sum(f["scaduto"] for _, f in F)
+        return (f"{self._testata(d)} {note}{' Solo scadute.' if solo_scadute else ''} Da incassare {_eur(tot_r)}, di cui scaduto {_eur(tot_s)} "
+                "(imponibile, quota della commessa).\n" + self._elenco(righe, len(righe), limite, "fatture da incassare"))
+
+    def cash_flow(self, codice: str, periodo: str = "anno") -> str:
+        """
+        Cash flow di una commessa: incassi da clienti, pagamenti a fornitori, personale (rapportini), saldo di cassa progressivo
+        e flussi previsti (rate non ancora incassate o pagate).
+        :param codice: codice della commessa, es. S2040.
+        :param periodo: raggruppamento: 'mese', 'trimestre' o 'anno'.
+        """
+        d = self._carica(); c = next((x for x in d["commesse"] if x["codice"].lower() == codice.strip().lower()), None)
+        if not c: return f"Commessa {codice} non trovata tra quelle monitorate."
+        cf = c.get("cash_flow")
+        if not cf: return f"{self._testata(d)} Nessun movimento di cassa registrato per la commessa {c['codice']}."
+        per = periodo.strip().lower() if periodo.strip().lower() in ("mese", "trimestre", "anno") else "anno"
+        chiave = (lambda k: k) if per == "mese" else (lambda k: f"{k[:4]} T{(int(k[5:7]) - 1) // 3 + 1}") if per == "trimestre" else (lambda k: k[:4])
+        G = {}
+        for k, v in cf["mesi"].items():
+            a = G.setdefault(chiave(k), [0.0] * 5)
+            for i in range(5): a[i] += v[i]
+        prog, progp, righe = 0.0, 0.0, []
+        for k in sorted(G):
+            inc, forn, pers, ip, pp = G[k]; sm = inc - forn - pers; prog += sm; progp += sm + ip - pp
+            righe.append(f"  - {k}: incassi {_eur(inc)} · fornitori {_eur(forn)} · personale {_eur(pers)} · saldo periodo {_eur(sm)} · progressivo {_eur(prog)}"
+                         + (f" · previsti: incassi {_eur(ip)}, pagamenti {_eur(pp)}, progressivo previsto {_eur(progp)}" if (ip or pp) else ""))
+        return (f"{self._testata(d)}\nCash flow {c['codice']} · {c['descrizione']} (importi IVA compresa; personale al costo dei rapportini)\n"
+                f"Incassi {_eur(cf['incassi'])} · pagamenti a fornitori {_eur(cf['pagamenti_fornitori'])} · personale {_eur(cf['personale'])} · "
+                f"saldo di cassa {_eur(cf['saldo'])}\nPrevisti: da incassare {_eur(cf['incassi_previsti'])} (scaduto {_eur(cf['scaduto_clienti'])}) · "
+                f"da pagare {_eur(cf['pagamenti_previsti'])} (scaduto {_eur(cf['scaduto_fornitori'])}) · saldo finale previsto {_eur(cf['saldo_previsto'])}\n"
+                f"Per {per}:\n" + "\n".join(righe))
+
+    def commesse_critiche(self, capo: str = "", limite: int = 30) -> str:
+        """
+        Commesse da attenzionare per qualsiasi motivo: in perdita, sotto il margine minimo, aperte senza ordini o da chiudere.
+        Per le sole commesse in perdita usa commesse_in_perdita.
+        :param capo: capo commessa (basta il cognome); vuoto = tutti.
+        :param limite: numero massimo di commesse da elencare (il totale è sempre indicato).
+        """
+        d = self._carica(); S = d["soglie"]; L, note = self._filtra(d, capo=capo); out = []
         for x in L:
             motivi = []
             if x["ricavi"] > 0 and x["mlc"] < 0: motivi.append("in perdita")
@@ -109,10 +295,14 @@ class Tools:
             if x.get("da_chiudere"): motivi.append("da chiudere")
             if motivi: out.append((x, motivi))
         out.sort(key=lambda t: -t[0]["ricavi"])
-        return f"{self._testata(d)} {len(out)} commesse da attenzionare:\n" + "\n".join(f"{self._riga(x)} → {', '.join(m)}" for x, m in out[:limite])
+        return (f"{self._testata(d)} {note}\n"
+                + self._elenco([f"{self._riga(x)} → {', '.join(m)}" for x, m in out], len(out), limite, "commesse da attenzionare"))
 
     def dettaglio_commessa(self, codice: str) -> str:
-        """Tutti i dati di una commessa (codice come S1469): importi, costi per tipologia, ordini, fatture emesse, segnalazioni."""
+        """
+        Tutti i dati di una commessa: importi, costi per tipologia, ordini, fatture emesse, segnalazioni.
+        :param codice: codice della commessa, es. S1469.
+        """
         d = self._carica(); c = next((x for x in d["commesse"] if x["codice"].lower() == codice.strip().lower()), None)
         if not c: return f"Commessa {codice} non trovata tra quelle monitorate (potrebbe essere esclusa: economia, interna, sospesa o di un capo non più in azienda)."
         t = "\n".join(f"  - {k}: {_eur(v)}" for k, v in (c.get("costi_tipo") or {}).items()) or "  n.d."
@@ -121,6 +311,26 @@ class Tools:
         return (f"{self._testata(d)}\n{c['codice']} · {c['descrizione']}\nCliente {c['cliente']} · capo {c['capo']} · {c['stato']} · aperta il {_data(c['apertura'])} · chiusa il {_data(c['chiusura'])}\n"
                 f"Ricavi {_eur(c['ricavi'])} · costi {_eur(c['costi'])} · MLC {_eur(c['mlc'])} ({_pct(c['mlc_pct'])})\n"
                 f"Ordine cliente {_eur(c.get('ordine_totale_sql'))} · fatturato su ordini {_eur(c.get('fatt_ordini_sql'))} · residuo {_eur(c.get('residuo'))}"
-                f"{' (da chiudere)' if c.get('da_chiudere') else ''}\nOre lavorate: {c.get('ore_lavorate') or 0:.0f}\nCosti per tipologia:\n{t}\n"
-                f"Costi del Prospetto Margine Economico di Mago: {_eur(c.get('costi_riepilogo'))}\nFatture emesse ({len(f)}, ultime 12):\n{ff}\n"
-                f"Segnalazioni: {', '.join(c['anomalie']) or 'nessuna'}")
+                f"{' (da chiudere)' if c.get('da_chiudere') else ''}\n"
+                + (f"Fatture di acconto: {'; '.join(f'{_data(a[0])} {a[1]} {_eur(a[3])}' for a in c['acconti'])} · "
+                   f"acconti non ancora stornati in una fattura finale: {_eur(c.get('acconti_da_stornare'))}\n" if c.get("acconti") else "")
+                + f"Ore lavorate: {c.get('ore_lavorate') or 0:.0f}\nCosti per tipologia:\n{t}\n"
+                f"Costi del Prospetto Margine Economico di Mago: {_eur(c.get('costi_riepilogo'))}\nFatture emesse ({len(f)}"
+                + (", ultime 12" if len(f) > 12 else "") + f"):\n{ff}\n"
+                + self._incassi_dettaglio(c)
+                + f"Segnalazioni: {', '.join(c['anomalie']) or 'nessuna'}")
+
+    def _incassi_dettaglio(self, c):
+        fi = c.get("fatture_incassi")
+        if fi is None:
+            return ""
+        testa = (f"Incassi (imponibile): incassato {_eur(c.get('incassato'))} · da incassare {_eur(c.get('da_incassare'))} · "
+                 f"di cui scaduto {_eur(c.get('scaduto'))}" + (f" ({c.get('fatture_scadute')} fatture, ritardo massimo {c.get('ritardo_max')} giorni)" if c.get("scaduto") else "") + "\n")
+        def stato(f):
+            if f["saldata"]:
+                return ("saldata" + (f" con ritardo massimo di {f['giorni_ritardo']} giorni" if f["giorni_ritardo"] else " puntualmente")
+                        + f", ultimo incasso il {_data(f['data_incasso'])}")
+            s = f"da incassare {_eur(f['residuo'])}"
+            return s + (f", scaduto {_eur(f['scaduto'])} da {f['giorni_ritardo']} giorni" if f["scaduto"] > 0.005 else "")
+        righe = "\n".join(f"  - {f['tipo']} {f['nr']} del {_data(f['data'])}: {_eur(f['imponibile'])} · scadenza {_data(f['scadenza'])} · {stato(f)}" for f in fi[-12:])
+        return testa + (f"Scadenze e incassi per fattura ({len(fi)}" + (", ultime 12" if len(fi) > 12 else "") + f"):\n{righe}\n" if fi else "")

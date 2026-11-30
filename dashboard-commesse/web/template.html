@@ -105,13 +105,13 @@ details{margin:.5rem 0} summary{cursor:pointer;font-weight:600}
 
 /* ---------- finestra di dettaglio commessa ---------- */
 tbody tr[data-cod]{cursor:pointer} tbody tr[data-cod]:focus-visible{outline:2px solid var(--brand);outline-offset:-2px}
-#dett{width:min(1000px,96vw);max-height:92vh;padding:0;border:1px solid var(--line);border-radius:12px;background:var(--bg);color:var(--ink);overflow:auto}
-#dett::backdrop{background:rgba(10,15,22,.55)}
-#dett .dh{position:sticky;top:0;z-index:2;background:var(--card);border-bottom:1px solid var(--line);padding:.8rem 1.1rem;display:flex;gap:1rem;align-items:flex-start}
-#dett .dh h2{margin:0;font-size:1.15rem} #dett .dh .sub{color:var(--muted);font-size:.88rem;margin-top:.2rem}
-#dett .dh button{margin-left:auto;font-size:1rem;padding:.35rem .7rem;cursor:pointer}
-#dett .dc{padding:1rem 1.1rem;display:grid;gap:1rem;grid-template-columns:minmax(0,1fr)}
-#dett h3{margin:.1rem 0 .5rem;font-size:1rem}
+#dett,#cf{width:min(1000px,96vw);max-height:92vh;padding:0;border:1px solid var(--line);border-radius:12px;background:var(--bg);color:var(--ink);overflow:auto}
+#dett::backdrop,#cf::backdrop{background:rgba(10,15,22,.55)}
+#dett .dh,#cf .dh{position:sticky;top:0;z-index:2;background:var(--card);border-bottom:1px solid var(--line);padding:.8rem 1.1rem;display:flex;gap:1rem;align-items:flex-start}
+#dett .dh h2,#cf .dh h2{margin:0;font-size:1.15rem} #dett .dh .sub,#cf .dh .sub{color:var(--muted);font-size:.88rem;margin-top:.2rem}
+#dett .dh button,#cf .dh button{margin-left:auto;font-size:1rem;padding:.35rem .7rem;cursor:pointer}
+#dett .dc,#cf .dc{padding:1rem 1.1rem;display:grid;gap:1rem;grid-template-columns:minmax(0,1fr)}
+#dett h3,#cf h3{margin:.1rem 0 .5rem;font-size:1rem}
 .gauges{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(210px,100%),1fr));gap:.8rem}
 .gauge{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:.6rem .6rem .8rem;text-align:center}
 .gauge svg{width:100%;height:auto;max-width:260px}
@@ -125,9 +125,9 @@ tbody tr[data-cod]{cursor:pointer} tbody tr[data-cod]:focus-visible{outline:2px 
 .bar-r{display:grid;grid-template-columns:minmax(120px,1.2fr) 2fr auto;gap:.5rem;align-items:center;font-size:.86rem;margin:.35rem 0}
 .bar-r .tr{height:.8rem;background:var(--neutro-bg);border-radius:4px;overflow:hidden} .bar-r .tr i{display:block;height:100%;background:var(--serie)}
 .bar-r .am{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
-#dett .chart{height:230px}
+#dett .chart{height:230px} #cf .chart{height:320px} #cf .tab-wrap{max-height:340px} #cf tr.prev td{font-style:italic;color:var(--muted)} .cf-ctrl{display:flex;gap:1rem;flex-wrap:wrap;align-items:center}
 #dett .tab-wrap{max-height:300px}
-@media (max-width:640px){#dett{width:100%;max-width:100%;max-height:100vh;margin:0;border-radius:0}.bar-r{grid-template-columns:1fr auto}.bar-r .tr{grid-column:1/3;order:3}}
+@media (max-width:640px){#cf{width:100%;max-width:100%;max-height:100vh;margin:0;border-radius:0}#dett{width:100%;max-width:100%;max-height:100vh;margin:0;border-radius:0}.bar-r{grid-template-columns:1fr auto}.bar-r .tr{grid-column:1/3;order:3}}
 
 /* Stampa: una pagina A4 orizzontale con il solo cruscotto */
 @media print{
@@ -137,7 +137,7 @@ tbody tr[data-cod]{cursor:pointer} tbody tr[data-cod]:focus-visible{outline:2px 
   header{position:static;border:0}
   section{display:none!important}
   section#p-cruscotto{display:block!important}
-  #dett{display:none!important}
+  #dett,#cf{display:none!important}
   .card{break-inside:avoid;border-color:#bbb;padding:.5rem}
   .kpi .val{font-size:1.3rem}
   .chart{height:190px}
@@ -172,6 +172,7 @@ body.bloccato header,body.bloccato main,body.bloccato footer{display:none}
     <button role="tab" data-p="cruscotto" aria-selected="true">Cruscotto</button>
     <button role="tab" data-p="passato" aria-selected="false">Passato</button>
     <button role="tab" data-p="futuro" aria-selected="false">Futuro</button>
+    <button role="tab" data-p="incassi" aria-selected="false">Incassi</button>
     <button role="tab" data-p="capi" aria-selected="false">Capi commessa</button>
     <button role="tab" data-p="dettaglio" aria-selected="false">Dettaglio commesse</button>
     <button role="tab" data-p="qualita" aria-selected="false">Qualità dati</button>
@@ -235,6 +236,20 @@ body.bloccato header,body.bloccato main,body.bloccato footer{display:none}
   <div class="card" style="margin-top:1rem"><h3>Senza ordini o in avvio / senza movimenti</h3><div id="t-zero"></div></div>
 </section>
 
+<section id="p-incassi" hidden>
+  <h2>Incassi: fatture da incassare e scadute</h2>
+  <p class="nota" id="nota-incassi"></p>
+  <div class="griglia kpi5" id="kpi-incassi"></div>
+  <div class="griglia due" style="margin-top:1rem">
+    <div class="card"><h3>Scaduto per cliente (primi 12)</h3><div class="chart alto"><canvas id="ch-scad-cli" role="img" aria-label="Scaduto per cliente"></canvas></div></div>
+    <div class="card"><h3>Da incassare per capo commessa (di cui scaduto)</h3><div class="chart"><canvas id="ch-inc-capo" role="img" aria-label="Da incassare e scaduto per capo commessa"></canvas></div></div>
+  </div>
+  <div class="card" style="margin-top:1rem"><h3>Fatture da incassare</h3>
+    <label class="nota"><input type="checkbox" id="inc-solo-scad" checked> solo scadute</label>
+    <div id="t-fatt-inc"></div></div>
+  <div class="card" style="margin-top:1rem"><h3>Commesse con fatture scadute</h3><div id="t-comm-scad"></div></div>
+</section>
+
 <section id="p-capi" hidden>
   <h2>Capi commessa</h2>
   <p class="nota">Il confronto con la media aziendale riguarda il margine percentuale (differenza in punti percentuali).</p>
@@ -286,6 +301,7 @@ body.bloccato header,body.bloccato main,body.bloccato footer{display:none}
 </section>
 </main>
 <dialog id="dett" aria-labelledby="dett-t"><div class="dh"><div><h2 id="dett-t"></h2><div class="sub" id="dett-s"></div></div><button type="button" id="dett-x" aria-label="Chiudi il dettaglio">Chiudi ✕</button></div><div class="dc" id="dett-c"></div></dialog>
+<dialog id="cf" aria-labelledby="cf-t"><div class="dh"><div><h2 id="cf-t"></h2><div class="sub" id="cf-s"></div></div><button type="button" id="cf-x" aria-label="Chiudi il cash flow">Chiudi ✕</button></div><div class="dc" id="cf-c"></div></dialog>
 <footer class="nota" id="fonte" style="max-width:1400px;margin:0 auto;padding:1rem">Fonte: esportazioni Mago4 (Prospetto Margine Economico, Elenco Commesse, Ordini da cliente). Commesse in economia (SM, SL, SF) escluse. Costi diretti dal Prospetto Margine Economico.<br><strong>Versione __VERSIONE__</strong> · dati aggiornati al <span id="ver-agg"></span></footer>
 
 <script>/*CHART*/</script>
@@ -381,7 +397,7 @@ function intestazioneDati(fonte){ $("#agg").textContent = DATI.aggiornato_al; $(
 intestazioneDati("");
 
 /* ---------- navigazione ---------- */
-const sezioni = ["cruscotto","passato","futuro","capi","dettaglio","qualita","carica"];
+const sezioni = ["cruscotto","passato","futuro","incassi","capi","dettaglio","qualita","carica"];
 const visti=new Set();
 function vai(p){
   if(!sezioni.includes(p)) p="cruscotto";
@@ -419,7 +435,8 @@ const COL = {
   codice:["Commessa","t"], descrizione:["Descrizione","d"], capo:["Capo","t"], cliente:["Cliente","t"],
   apertura:["Apertura","dt"], chiusura:["Chiusura","dc"], stato:["Stato","st"],
   ricavi:["Ricavi","e"], costi:["Costi diretti","e"], mlc:["MLC","e"], mlc_pct:["MLC %","p"],
-  fatturato:["Fatturato","e"], scostamento:["Scostamento","e"], ordine:["Ordine cliente (atteso)","e"], residuo:["Residuo da fatturare","e"]
+  fatturato:["Fatturato","e"], scostamento:["Scostamento","e"], ordine:["Ordine cliente (atteso)","e"], residuo:["Residuo da fatturare","e"],
+  incassato:["Incassato","e"], da_incassare:["Da incassare","e"], scaduto:["Scaduto","e"], ritardo_max:["Ritardo max (giorni)","g"]
 };
 function stati(c){
   const t=[];
@@ -440,6 +457,7 @@ function cella(c,k,tipo){
     case "st": return `<td>${stati(c)}</td>`;
     case "e": return `<td class="n ${v<0&&k!=="scostamento"?"neg":""}">${eur(v)}</td>`;
     case "p": return `<td class="n ${v!=null&&v<S.margine_minimo_pct?"neg":""}">${v==null?"—":pct(v)}</td>`;
+    case "g": return `<td class="n ${v>0?"neg":""}">${v?nf0.format(v):"—"}</td>`;
   }
 }
 function tabella(el, righe, cols, opz={}){
@@ -448,7 +466,7 @@ function tabella(el, righe, cols, opz={}){
     let L=[...righe];
     if(ord.k) L.sort((a,b)=>{const x=a[ord.k],y=b[ord.k]; if(x==null) return 1; if(y==null) return -1; return (typeof x==="string"?x.localeCompare(y,"it"):x-y)*ord.dir;});
     if(opz.max) L=L.slice(0,opz.max);
-    el.innerHTML = `<table><thead><tr>${cols.map(k=>`<th scope="col" class="col-${k} ${["e","p"].includes(COL[k][1])?"n":""}" data-k="${k}" ${ord.k===k?`aria-sort="${ord.dir>0?"ascending":"descending"}"`:""}>${COL[k][0]}</th>`).join("")}</tr></thead>
+    el.innerHTML = `<table><thead><tr>${cols.map(k=>`<th scope="col" class="col-${k} ${["e","p","g"].includes(COL[k][1])?"n":""}" data-k="${k}" ${ord.k===k?`aria-sort="${ord.dir>0?"ascending":"descending"}"`:""}>${COL[k][0]}</th>`).join("")}</tr></thead>
       <tbody>${L.map(c=>`<tr data-cod="${esc(c.codice)}" tabindex="0" title="Apri il dettaglio di ${esc(c.codice)}">${cols.map(k=>cella(c,k,COL[k][1]).replace("<td",`<td data-c="${k}"`)).join("")}</tr>`).join("")||`<tr><td colspan="${cols.length}">Nessuna commessa.</td></tr>`}</tbody></table>`;
     el.querySelectorAll("th").forEach(th=>th.addEventListener("click",()=>{const k=th.dataset.k; ord.dir = ord.k===k ? -ord.dir : (typeof righe[0]?.[k]==="string"?1:-1); ord.k=k; draw();}));
   };
@@ -590,6 +608,36 @@ function futuro(){
   tab("t-res",[...aperte].filter(c=>c.residuo!=null),["codice","descrizione","cliente","capo","apertura","ordine","fatturato","residuo","stato"],{ordina:"residuo",dir:-1});
   tab("t-chiudere",dc,["codice","descrizione","cliente","capo","ricavi","fatturato"],{ordina:"ricavi"});
   tab("t-zero",zero,["codice","descrizione","cliente","capo","apertura","ordine","stato"],{ordina:"apertura"});
+}
+
+/* ---------- INCASSI ---------- */
+const statoPag = f => f.saldata ? (f.giorni_ritardo?["att","▲",`saldata con ${f.giorni_ritardo} gg di ritardo`]:["ok","●","saldata"])
+  : f.scaduto>0.005 ? ["crit","■",`scaduta da ${f.giorni_ritardo} gg`] : ["neutro","i","da incassare, non scaduta"];
+function incassi(){
+  const ha=TUTTE.some(c=>Array.isArray(c.fatture_incassi));
+  if(!ha){ $("#nota-incassi").textContent="Dati sugli incassi non disponibili in questa versione dei dati."; return; }
+  const L=TUTTE.filter(c=>!V.capo||c.capo===V.capo);
+  $("#nota-incassi").textContent=`Tutte le commesse${V.capo?" di "+V.capo:""}, aperte e chiuse di qualsiasi anno (una fattura non incassata conta anche se la commessa è chiusa). Importi in imponibile: le partite di Mago sono IVA compresa e sono riportate sull'imponibile della commessa in proporzione; le note di credito sono in negativo. Fatture con più commesse: incasso ripartito per imponibile delle righe.`;
+  const F=[]; L.forEach(c=>(c.fatture_incassi||[]).forEach(f=>{ if(f.residuo>0.005) F.push({...f,codice:c.codice,cliente:c.cliente,capo:c.capo,descrizione:c.descrizione}); }));
+  const scad=F.filter(f=>f.scaduto>0.005), vecchie=scad.filter(f=>f.giorni_ritardo>730);
+  kpi($("#kpi-incassi"),[
+    {et:"Da incassare",val:eur0(sum(L,"da_incassare")),sub:`${F.length} fatture aperte`,st:["neutro","i","Info"]},
+    {et:"Scaduto",val:eur0(sum(L,"scaduto")),sub:`${scad.length} fatture scadute`,st:scad.length?["crit","■","Da sollecitare"]:["ok","●","Nessuno"]},
+    {et:"Scaduto da oltre 2 anni",val:eur0(vecchie.reduce((a,f)=>a+f.scaduto,0)),sub:`${vecchie.length} fatture: probabili crediti da verificare con l'amministrazione`,st:vecchie.length?["att","▲","Da verificare"]:["ok","●","Nessuno"]},
+    {et:"Incassato",val:eur0(sum(L,"incassato")),sub:"totale storico delle commesse considerate",st:["neutro","i","Info"]},
+  ]);
+  const gl=raggruppa(scad,f=>f.cliente); const cl=Object.keys(gl).sort((a,b)=>sum(gl[b],"scaduto")-sum(gl[a],"scaduto")).slice(0,12);
+  barreOrizz("ch-scad-cli",cl,cl.map(k=>Math.round(sum(gl[k],"scaduto"))));
+  const gc=raggruppa(L.filter(c=>c.da_incassare>0.005),c=>c.capo); const capi=Object.keys(gc).sort((a,b)=>sum(gc[b],"da_incassare")-sum(gc[a],"da_incassare"));
+  barreOrizz("ch-inc-capo",capi,capi.map(k=>Math.round(sum(gc[k],"da_incassare"))),capi.map(k=>"di cui scaduto "+eur0(sum(gc[k],"scaduto"))));
+  const disegna=()=>{
+    const solo=$("#inc-solo-scad").checked, R=(solo?scad:F).sort((a,b)=>b.scaduto-a.scaduto||b.giorni_ritardo-a.giorni_ritardo||b.residuo-a.residuo);
+    $("#t-fatt-inc").innerHTML=`<div class="tab-wrap"><table><thead><tr><th scope="col">Commessa</th><th scope="col">Cliente</th><th scope="col">Capo</th><th scope="col">Fattura</th><th scope="col">Data</th><th scope="col">Scadenza</th><th scope="col" class="n">Imponibile</th><th scope="col" class="n">Da incassare</th><th scope="col" class="n">Scaduto</th><th scope="col">Stato</th></tr></thead>
+      <tbody>${R.map(f=>`<tr data-cod="${esc(f.codice)}" tabindex="0" title="Apri il dettaglio di ${esc(f.codice)}"><td>${esc(f.codice)}</td><td>${esc(f.cliente)}</td><td>${esc(f.capo)}</td><td>${esc(f.tipo)} ${esc(f.nr)}</td><td>${dt(f.data)}</td><td>${dt(f.scadenza)}</td><td class="n">${eur(f.imponibile)}</td><td class="n">${eur(f.residuo)}</td><td class="n ${f.scaduto>0.005?"neg":""}">${f.scaduto>0.005?eur(f.scaduto):"—"}</td><td>${badge(statoPag(f))}</td></tr>`).join("")||`<tr><td colspan="10">Nessuna fattura.</td></tr>`}</tbody>
+      <tfoot><tr><td colspan="7"><strong>Totale (${R.length} fatture)</strong></td><td class="n"><strong>${eur(R.reduce((a,f)=>a+f.residuo,0))}</strong></td><td class="n"><strong>${eur(R.reduce((a,f)=>a+f.scaduto,0))}</strong></td><td></td></tr></tfoot></table></div>`;
+  };
+  $("#inc-solo-scad").onchange=disegna; disegna();
+  tab("t-comm-scad",L.filter(c=>c.scaduto>0.005),["codice","descrizione","cliente","capo","stato","ricavi","incassato","da_incassare","scaduto","ritardo_max"],{ordina:"scaduto",dir:-1});
 }
 
 /* ---------- CAPI ---------- */
@@ -903,6 +951,8 @@ function apriDettaglio(cod){
       inc==null?"":inc>100?"costi oltre i ricavi":inc>soAtt?"critico":inc>soOk?"attenzione":"nei limiti", [soOk,soAtt,100]));
   const k=[["Ricavi",eur(c.ricavi)],["Costi diretti",eur(c.costi)],["MLC",eur(c.mlc)],["Ordine cliente",ot>0&&sql?eur(ot):(c.ordine!=null?eur(c.ordine):"—")],
     ["Fatturato su ordini",sql?eur(fo):eur(c.fatt_su_ordini)],["Residuo da fatturare",c.residuo!=null?eur(c.residuo):(c.da_chiudere?"da chiudere":"—")]];
+  if(Array.isArray(c.fatture_incassi)){ k.push(["Incassato",eur(c.incassato)],["Da incassare",eur(c.da_incassare)],
+    ["Scaduto",c.scaduto>0.005?`<span class="neg">${eur(c.scaduto)}</span> · ${c.ritardo_max} gg`:eur(0)]); }
   if(c.ore_lavorate) k.push(["Ore lavorate",nf0.format(Math.round(c.ore_lavorate))+" h"]);
   if(c.ricavi>0&&c.ore_lavorate>0) k.push(["Ricavi per ora",eur(c.ricavi/c.ore_lavorate)]);
   /* costi per tipologia */
@@ -920,14 +970,17 @@ function apriDettaglio(cod){
   let fatt="";
   if(Array.isArray(c.fatture_emesse)){
     const tot=c.fatture_emesse_totale, diff=tot-c.ricavi;
-    fatt=`<div class="dcard"><h3>Fatture emesse (${c.fatture_emesse.length})</h3>${c.fatture_emesse.length?`<div class="tab-wrap completa"><table><thead><tr><th scope="col">Data</th><th scope="col">Numero</th><th scope="col">Tipo</th><th scope="col" class="n">Importo</th></tr></thead>
-      <tbody>${c.fatture_emesse.map(r=>`<tr><td>${dt(r[0])}</td><td>${esc(r[1])}</td><td>${esc(r[2])}</td><td class="n ${r[3]<0?"neg":""}">${eur(r[3])}</td></tr>`).join("")}</tbody>
-      <tfoot><tr><td colspan="3"><strong>Totale elenco</strong></td><td class="n"><strong>${eur(tot)}</strong></td></tr></tfoot></table></div>`:`<p class="nota">Nessuna fattura emessa.</p>`}
+    const P={}; (c.fatture_incassi||[]).forEach(f=>{ P[f.data+"|"+f.nr]=f; }); const conP=Array.isArray(c.fatture_incassi);
+    const colP = r => { if(!conP) return ""; const f=P[r[0]+"|"+r[1]]; return f?`<td>${dt(f.scadenza)}</td><td>${f.tipo==="Nota di credito"?"—":badge(statoPag(f))}${f.saldata&&f.data_incasso?` <span class="nota">ultimo incasso ${dt(f.data_incasso)}</span>`:""}</td>`:`<td>—</td><td>—</td>`; };
+    fatt=`<div class="dcard"><h3>Fatture emesse (${c.fatture_emesse.length})</h3>${c.fatture_emesse.length?`<div class="tab-wrap completa"><table><thead><tr><th scope="col">Data</th><th scope="col">Numero</th><th scope="col">Tipo</th><th scope="col" class="n">Importo</th>${conP?`<th scope="col">Scadenza</th><th scope="col">Pagamento</th>`:""}</tr></thead>
+      <tbody>${c.fatture_emesse.map(r=>`<tr><td>${dt(r[0])}</td><td>${esc(r[1])}</td><td>${esc(r[2])}</td><td class="n ${r[3]<0?"neg":""}">${eur(r[3])}</td>${colP(r)}</tr>`).join("")}</tbody>
+      <tfoot><tr><td colspan="3"><strong>Totale elenco</strong></td><td class="n"><strong>${eur(tot)}</strong></td>${conP?`<td colspan="2"></td>`:""}</tr></tfoot></table></div>`:`<p class="nota">Nessuna fattura emessa.</p>`}
       ${Math.abs(diff)>1?`<p class="avviso">Il totale dell'elenco (${eur(tot)}) non coincide con i ricavi del riepilogo (${eur(c.ricavi)}): differenza ${eur(diff)}. Da controllare (note di credito, tipi di fattura o competenza).</p>`:`<p class="nota">${badge(["ok","●","Coincide"])} con i ricavi del riepilogo.</p>`}</div>`;
   } else if(c.fatture_totale!=null) fatt=`<div class="dcard"><h3>Fatture emesse</h3><p>Totale ${eur(c.fatture_totale)}${c.ultima_fattura?` · ultima fattura ${dt(c.ultima_fattura)}`:""}</p></div>`;
   const an=c.anomalie.filter(a=>ANOM[a]).map(a=>`<li><strong>${esc(ANOM[a][0])}.</strong> ${esc(ANOM[a][1])}</li>`).join("");
   $("#dett-c").innerHTML=`<div class="gauges">${g.join("")}</div><div class="dkpi">${k.map(([l,v])=>`<div><div class="l">${l}</div><div class="v">${v}</div></div>`).join("")}</div>
-    <div class="dcols">${costi}${andamento}</div>${fatt}${an?`<div class="dcard"><h3>Segnalazioni</h3><ul class="liste">${an}</ul></div>`:""}${c.note?`<p class="avviso">${esc(c.note)}</p>`:""}`;
+    <div class="dcols">${costi}${andamento}</div>${fatt}${an?`<div class="dcard"><h3>Segnalazioni</h3><ul class="liste">${an}</ul></div>`:""}${c.note?`<p class="avviso">${esc(c.note)}</p>`:""}
+    ${c.cash_flow?`<div class="dcard" style="display:flex;gap:1rem;align-items:center;flex-wrap:wrap"><div><h3 style="margin:0">Cash flow di commessa</h3><p class="nota" style="margin:.2rem 0 0">Incassi, pagamenti a fornitori e personale nel tempo, con il saldo di cassa progressivo e i flussi previsti.</p></div><button type="button" class="btn" style="margin-left:auto" data-cf="${esc(c.codice)}">📈 Mostra cash flow</button></div>`:""}`;
   const d=$("#dett"); if(!d.open) d.showModal(); d.scrollTop=0;
   if(mesi.length) grafico("ch-dett",{type:"bar",data:{labels:mesi.map(x=>x.slice(5)+"/"+x.slice(2,4)),datasets:[
       {label:"Ricavi",data:mesi.map(x=>(c.fm||{})[x]||0),backgroundColor:css("--serie")},
@@ -936,12 +989,60 @@ function apriDettaglio(cod){
 }
 document.addEventListener("click",e=>{ const tr=e.target.closest("tbody tr[data-cod]"); if(tr&&!e.target.closest("a")) apriDettaglio(tr.dataset.cod); });
 document.addEventListener("keydown",e=>{ if((e.key==="Enter"||e.key===" ")&&e.target.matches("tbody tr[data-cod]")){ e.preventDefault(); apriDettaglio(e.target.dataset.cod); } });
+/* ---------- CASH FLOW (finestra separata) ---------- */
+const nomeMese = k => ["gen","feb","mar","apr","mag","giu","lug","ago","set","ott","nov","dic"][+k.slice(5,7)-1]+" "+k.slice(2,4);
+function periodoDi(k, per){ if(per==="anno") return k.slice(0,4); if(per==="trimestre") return k.slice(0,4)+" T"+(Math.floor((+k.slice(5,7)-1)/3)+1); return k; }
+function apriCashFlow(cod){
+  const c=TUTTE.find(x=>x.codice===cod); if(!c||!c.cash_flow) return;
+  const cf=c.cash_flow, oggi=DATI.oggi.slice(0,7);
+  $("#cf-t").textContent="Cash flow · "+c.codice+" · "+c.descrizione;
+  $("#cf-s").innerHTML=`${esc(c.cliente)} · capo commessa: ${esc(c.capo)} · dati al ${esc(DATI.aggiornato_al)}`;
+  const disegna=(per)=>{
+    const G={}; Object.entries(cf.mesi).forEach(([k,v])=>{ const p=periodoDi(k,per); const a=(G[p]??=[0,0,0,0,0,k]); for(let i=0;i<5;i++) a[i]+=v[i]; if(k>a[5]) a[5]=k; });
+    const chiavi=Object.keys(G).sort(); let prog=0, progP=0;
+    const righe=chiavi.map(p=>{ const [inc,forn,pers,iP,pP,ult]=G[p]; const sm=inc-forn-pers; prog+=sm; progP+=sm+iP-pP;
+      return {p, inc, forn, pers, iP, pP, sm, prog, progP, prev:(iP||pP)&&!(inc||forn||pers)}; });
+    const etich=p=>per==="mese"?nomeMese(p):p;
+    $("#cf-c").innerHTML=`
+      <div class="dkpi">
+        <div><div class="l">Incassi da clienti</div><div class="v">${eur0(cf.incassi)}</div></div>
+        <div><div class="l">Pagamenti a fornitori</div><div class="v">${eur0(cf.pagamenti_fornitori)}</div></div>
+        <div><div class="l">Personale (rapportini)</div><div class="v">${eur0(cf.personale)}</div></div>
+        <div><div class="l">Saldo di cassa oggi</div><div class="v ${cf.saldo<0?"neg":""}">${eur0(cf.saldo)}</div></div>
+        <div><div class="l">Da incassare (previsto)</div><div class="v">${eur0(cf.incassi_previsti)}${cf.scaduto_clienti>0.5?` <span class="nota neg">di cui scaduto ${eur0(cf.scaduto_clienti)}</span>`:""}</div></div>
+        <div><div class="l">Da pagare (previsto)</div><div class="v">${eur0(cf.pagamenti_previsti)}${cf.scaduto_fornitori>0.5?` <span class="nota">di cui scaduto ${eur0(cf.scaduto_fornitori)}</span>`:""}</div></div>
+        <div><div class="l">Saldo finale previsto</div><div class="v ${cf.saldo_previsto<0?"neg":""}">${eur0(cf.saldo_previsto)}</div></div>
+      </div>
+      <div class="dcard"><div class="cf-ctrl"><h3 style="margin:0">Flussi per periodo</h3>
+        <label class="nota">raggruppa per <select id="cf-per" aria-label="Raggruppa per"><option value="mese">mese</option><option value="trimestre">trimestre</option><option value="anno">anno</option></select></label></div>
+        <div class="chart"><canvas id="ch-cf" role="img" aria-label="Incassi, uscite e saldo di cassa progressivo per periodo"></canvas></div></div>
+      <div class="dcard"><h3>Dettaglio per periodo</h3><div class="tab-wrap"><table><thead><tr><th scope="col">Periodo</th><th scope="col" class="n">Incassi</th><th scope="col" class="n">Fornitori</th><th scope="col" class="n">Personale</th><th scope="col" class="n">Saldo periodo</th><th scope="col" class="n">Saldo progressivo</th><th scope="col" class="n">Incassi previsti</th><th scope="col" class="n">Pagamenti previsti</th><th scope="col" class="n">Saldo progr. previsto</th></tr></thead>
+        <tbody>${righe.map(r=>`<tr class="${r.prev?"prev":""}"><td>${esc(etich(r.p))}</td><td class="n">${r.inc?eur(r.inc):"—"}</td><td class="n">${r.forn?eur(-r.forn):"—"}</td><td class="n">${r.pers?eur(-r.pers):"—"}</td><td class="n ${r.sm<0?"neg":""}">${eur(r.sm)}</td><td class="n ${r.prog<0?"neg":""}">${eur(r.prog)}</td><td class="n">${r.iP?eur(r.iP):"—"}</td><td class="n">${r.pP?eur(-r.pP):"—"}</td><td class="n ${r.progP<0?"neg":""}">${eur(r.progP)}</td></tr>`).join("")}</tbody></table></div>
+        <p class="nota">Incassi e pagamenti dalle partite di Mago (IVA compresa, come i flussi di cassa reali); personale al costo orario dei rapportini, alla data del rapportino. I flussi previsti sono le rate non ancora incassate o pagate, alla loro scadenza; quelle già scadute sono messe nel mese corrente. Stessi dati del report «Cash Flow» di Mago.${cf.date_errate?` ${cf.date_errate} righe con data non valida escluse.`:""}</p></div>`;
+    $("#cf-per").value=per; $("#cf-per").onchange=e=>disegna(e.target.value);
+    grafico("ch-cf",{data:{labels:righe.map(r=>etich(r.p)),datasets:[
+      {type:"bar",label:"Incassi",data:righe.map(r=>Math.round(r.inc)),backgroundColor:css("--ok"),stack:"f"},
+      {type:"bar",label:"Incassi previsti",data:righe.map(r=>Math.round(r.iP)),backgroundColor:css("--ok-bg"),borderColor:css("--ok"),borderWidth:1,stack:"f"},
+      {type:"bar",label:"Fornitori",data:righe.map(r=>-Math.round(r.forn)),backgroundColor:css("--crit"),stack:"f"},
+      {type:"bar",label:"Personale",data:righe.map(r=>-Math.round(r.pers)),backgroundColor:css("--att"),stack:"f"},
+      {type:"bar",label:"Pagamenti previsti",data:righe.map(r=>-Math.round(r.pP)),backgroundColor:css("--crit-bg"),borderColor:css("--crit"),borderWidth:1,stack:"f"},
+      {type:"line",label:"Saldo progressivo",data:righe.map(r=>Math.round(r.prog)),borderColor:css("--brand"),backgroundColor:css("--brand"),tension:.2,pointRadius:2},
+      {type:"line",label:"Saldo progressivo previsto",data:righe.map(r=>Math.round(r.progP)),borderColor:css("--brand"),borderDash:[5,4],pointRadius:0,tension:.2}]},
+      options:{maintainAspectRatio:false,interaction:{mode:"index",intersect:false},plugins:{tooltip:tipEur},scales:{x:{stacked:true},y:{stacked:true,...asseEur}}}});
+  };
+  disegna(Object.keys(cf.mesi).length>24?"trimestre":"mese");
+  const d=$("#cf"); if(!d.open) d.showModal(); d.scrollTop=0;
+}
+document.addEventListener("click",e=>{ const b=e.target.closest("[data-cf]"); if(b) apriCashFlow(b.dataset.cf); });
+$("#cf-x").addEventListener("click",()=>$("#cf").close());
+$("#cf").addEventListener("click",e=>{ if(e.target===$("#cf")) $("#cf").close(); });
+$("#cf").addEventListener("close",()=>{ if(charts["ch-cf"]){ charts["ch-cf"].destroy(); delete charts["ch-cf"]; } });
 $("#dett-x").addEventListener("click",()=>$("#dett").close());
 $("#dett").addEventListener("click",e=>{ if(e.target===$("#dett")) $("#dett").close(); });
 $("#dett").addEventListener("close",()=>{ if(charts["ch-dett"]){ charts["ch-dett"].destroy(); delete charts["ch-dett"]; } });
 
 /* ---------- avvio ---------- */
-const render={cruscotto,passato,futuro,capi,dettaglio,qualita,carica};
+const render={cruscotto,passato,futuro,incassi,capi,dettaglio,qualita,carica};
 if(!SORG){ const b=document.querySelector("nav button[data-p=carica]"); if(b) b.hidden=true; }
 if(DATI.riconciliazione.modalita==="sql"){ const f=document.querySelector("#fonte"); f.innerHTML=f.innerHTML.replace(/Fonte:[^<]*<br>/,"Fonte: database Mago4 (SQL Server), lettura diretta in sola lettura. Commesse in economia (SM, SL, SF) escluse. Ricavi dal riepilogo di Mago; costi dai documenti (come la Cronostoria).<br>"); }
 if(DATI.riconciliazione.modalita==="sql" && DATI.riconciliazione.freschezza){
