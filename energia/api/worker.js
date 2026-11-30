@@ -117,7 +117,7 @@ function voce(v){
 /* ---------- letture inviate da chi non ha la password ---------- */
 const MAX_INVII_ORA = 15;      // per indirizzo
 const MAX_INVII_NUOVI = 400;   // letture in attesa
-const LIM_FV = { i20: { prod: 6000, imm: 4000, prel: 9000 }, i30: { prod: 9000, imm: 9000, prel: 500 } };
+const LIM_FV = { i20: { prod: 6000, imm: 4000, prel: 9000, pprel: 500 }, i30: { prod: 9000, imm: 9000, prel: 500, pprel: 500 } };
 const LIM_SUB = 6000, LIM_GAS = 1500, LIM_ACQUA = 1000;
 const FASCE = [0, 1, 2];
 
@@ -144,7 +144,7 @@ function validaInvio(d){
     ["i20", "i30"].forEach(imp => {
       if(!v[imp]) return;
       const o = {};
-      ["prod", "imm", "prel"].forEach(gr => {
+      ["prod", "pprel", "imm", "prel"].forEach(gr => {
         const a = v[imp][gr];
         if(a == null) return;
         if(!Array.isArray(a) || a.length !== 3) throw new Errore(400, "Servono tutte e tre le fasce (F1, F2, F3).");
@@ -193,7 +193,7 @@ async function ultimoNoto(db, tipo){
         const u = arr.slice().sort((a, b) => a.anno * 12 + a.mese - b.anno * 12 - b.mese).pop();
         if(u){
           const per = u.anno + "-" + String(u.mese).padStart(2, "0"), val = {};
-          ["i20", "i30"].forEach(imp => { if(u[imp]){ val[imp] = {}; ["prod", "imm", "prel"].forEach(gr => { if(u[imp][gr] && u[imp][gr].a) val[imp][gr] = u[imp][gr].a; }); } });
+          ["i20", "i30"].forEach(imp => { if(u[imp]){ val[imp] = {}; ["prod", "pprel", "imm", "prel"].forEach(gr => { if(u[imp][gr] && u[imp][gr].a) val[imp][gr] = u[imp][gr].a; }); } });
           if(u.sub) val.sub = u.sub;
           if(!best || per >= best.periodo) best = { data: u.data || per + "-01", periodo: per, valori: val };
         }
@@ -218,10 +218,10 @@ function avvisiInvio(inv, prec){
   if(!prec) return av;
   const v = inv.valori, p = prec.valori;
   if(inv.tipo === "fv"){
-    ["i20", "i30"].forEach(imp => ["prod", "imm", "prel"].forEach(gr => {
+    ["i20", "i30"].forEach(imp => ["prod", "pprel", "imm", "prel"].forEach(gr => {
       if(!(v[imp] && v[imp][gr] && p[imp] && p[imp][gr])) return;
       const d = somma(v[imp][gr]) - somma(p[imp][gr]);
-      const nome = (imp === "i20" ? "Impianto 20 kW" : "Impianto 30 kW") + ", " + (gr === "prod" ? "produzione" : gr === "imm" ? "immissione" : "prelievo");
+      const nome = (imp === "i20" ? "Impianto 20 kW" : "Impianto 30 kW") + ", " + (gr === "prod" ? "produzione" : gr === "pprel" ? "prelievo del contatore di produzione" : gr === "imm" ? "immissione" : "prelievo del contatore di immissione");
       if(d < 0) av.push(nome + ": la lettura è più bassa dell'ultima ricevuta. Ricontrolla le cifre.");
       else if(d > LIM_FV[imp][gr]) av.push(nome + ": la lettura è molto più alta dell'ultima ricevuta. Ricontrolla le cifre.");
     }));
