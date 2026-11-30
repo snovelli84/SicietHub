@@ -1529,7 +1529,7 @@ function vLett(){
   const cy=new Date().getFullYear(),ya=[];for(let y=cy;y>=2023;y--)ya.push(y);if(!ya.includes(A))ya.push(A);
   const cella=(imp,g,k)=>{const a=old[imp]&&old[imp][g]&&old[imp][g].a,pb=pr&&pr[imp]&&pr[imp][g]&&pr[imp][g].a;
     return`<td><input class="lin" id="l_${imp}_${g}_${k}" inputmode="decimal" autocomplete="off" value="${a&&a[k]!=null?a[k]:""}" placeholder="${pb&&pb[k]!=null?"prec. "+pb[k]:""}" style="width:96px"></td>`};
-  const blocchi=LIMP.map(([imp,nm])=>`<h3 style="margin:12px 0 4px">${nm}</h3><div class="scroll"><table><thead><tr><th class="l">Contatore</th><th>A1</th><th>A2</th><th>A3</th></tr></thead><tbody>${LGRP.map(([g,gn])=>`<tr><td class="l">${gn}</td>${[0,1,2].map(k=>cella(imp,g,k)).join("")}</tr>`).join("")}</tbody></table></div>`).join("");
+  const blocchi=LIMP.map(([imp,nm])=>`<h3 style="margin:12px 0 4px">${nm}</h3><div class="scroll"><table><thead><tr><th class="l">Contatore</th><th>F1 (A1)</th><th>F2 (A2)</th><th>F3 (A3)</th></tr></thead><tbody>${LGRP.map(([g,gn])=>`<tr><td class="l">${gn}</td>${[0,1,2].map(k=>cella(imp,g,k)).join("")}</tr>`).join("")}</tbody></table></div>`).join("");
   const sub=LSUB.map(([k,nm])=>{const v=old.sub&&old.sub[k],pv=pr&&pr.sub&&pr.sub[k];return`<label class="f"><span>${nm}</span><input id="l_s_${k}" inputmode="decimal" autocomplete="off" value="${typeof v==="number"?v:""}" placeholder="${typeof pv==="number"?"prec. "+pv:""}"></label>`}).join("");
   const righe=L.slice().reverse().map(r=>{
     const c=lCalc(r),ct=lControlli(r),su=LSUB.map(([k])=>lSub(r,k));
@@ -1554,7 +1554,7 @@ function lDaForm(){
   LIMP.forEach(([imp,nm])=>{r[imp]={};LGRP.forEach(([gr,gn])=>{
     const a=[0,1,2].map(k=>pnum(g(`l_${imp}_${gr}_${k}`))),pb=pr&&pr[imp]&&pr[imp][gr]&&ok3(pr[imp][gr].a)?pr[imp][gr].a:null,op=old[imp]&&old[imp][gr]&&ok3(old[imp][gr].p)?old[imp][gr].p:null;
     if(a.every(x=>x==null))return;
-    if(a.some(x=>x==null))throw new Error(nm+" – "+gn+": inserisci tutte e tre le fasce (A1, A2, A3).");
+    if(a.some(x=>x==null))throw new Error(nm+" – "+gn+": inserisci tutte e tre le fasce (F1, F2, F3).");
     const p=pb||op;
     if(p&&a.some((x,k)=>x<p[k]))throw new Error(nm+" – "+gn+": una lettura è inferiore alla precedente ("+p.join(" / ")+"). Il contatore non può tornare indietro: controlla le cifre.");
     r[imp][gr]={a,p:p?p.slice():null};n++})});

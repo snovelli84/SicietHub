@@ -146,7 +146,7 @@ function validaInvio(d){
       ["prod", "imm", "prel"].forEach(gr => {
         const a = v[imp][gr];
         if(a == null) return;
-        if(!Array.isArray(a) || a.length !== 3) throw new Errore(400, "Servono tutte e tre le fasce (A1, A2, A3).");
+        if(!Array.isArray(a) || a.length !== 3) throw new Errore(400, "Servono tutte e tre le fasce (F1, F2, F3).");
         o[gr] = a.map((x, i) => numero(x, 99999999, imp + " " + gr + " A" + (i + 1)));
         n++;
       });
