@@ -105,6 +105,13 @@ def main(pubblica=True):
     web = RADICE / "web"
     html = (web / "template.html").read_text(encoding="utf-8")
     js = lambda f: (web / "lib" / f).read_text(encoding="utf-8").replace("</script", "<\\/script")
+    logo = web / "logo"
+    svg = (logo / "scritta.svg").read_text(encoding="utf-8").replace(' role="img" aria-label="Commesse"', ' aria-hidden="true" focusable="false"')
+    fav = base64.b64encode((logo / "favicon-32.png").read_bytes()).decode()
+    html = (html.replace("__LOGO_MARK__", (logo / "mark_120.b64").read_text().strip())
+            .replace("__LOGO_SVG_GATE__", svg.replace('id="g"', 'id="gg"').replace("url(#g)", "url(#gg)"))
+            .replace("__LOGO_SVG__", svg).replace("__FAVICON__", fav))
+
     def pagina(blocco):
         return (html.replace("__VERSIONE__", ver).replace("/*CHART*/", js("chart.umd.js")).replace("/*XLSX*/", js("xlsx.mini.min.js"))
                 .replace("/*MOTORE*/", (web / "js" / "motore.js").read_text(encoding="utf-8").replace("</script", "<\\/script"))

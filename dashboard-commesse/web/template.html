@@ -4,20 +4,21 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex,nofollow,noarchive">
-<title>SICIET · Andamento commesse</title>
+<title>SICIET Commesse</title>
+<link rel="icon" type="image/png" href="data:image/png;base64,__FAVICON__">
 <style>
 :root{
   --bg:#f4f6f9; --card:#fff; --ink:#1b2430; --muted:#5a6676; --line:#dde3ea;
   --brand:#1f4e8c; --serie:#2f6fb3; --serie2:#8aa9cf;
   --ok:#17794a; --ok-bg:#e3f4ea; --att:#9a5b00; --att-bg:#fdf0d5; --crit:#b3261e; --crit-bg:#fbe4e2;
-  --neutro:#4a5565; --neutro-bg:#eceff3;
+  --neutro:#4a5565; --neutro-bg:#eceff3; --logo-plate:transparent;
 }
 @media (prefers-color-scheme:dark){
   :root:not([data-theme="light"]){
     --bg:#10151c; --card:#1a212b; --ink:#e8edf3; --muted:#9aa7b8; --line:#2c3644;
     --brand:#7fb0ee; --serie:#6ea6e6; --serie2:#3d5f87;
     --ok:#5fd394; --ok-bg:#16301f; --att:#f0b44c; --att-bg:#33270f; --crit:#ff8a80; --crit-bg:#3a1a18;
-    --neutro:#aab6c6; --neutro-bg:#242d39;
+    --neutro:#aab6c6; --neutro-bg:#242d39; --logo-plate:#ffffff;
   }
 }
 *{box-sizing:border-box}
@@ -26,6 +27,12 @@ body{margin:0;background:var(--bg);color:var(--ink);font:1rem/1.45 system-ui,-ap
 header{background:var(--card);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:5}
 .top{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem 1.25rem;padding:.75rem 1rem;max-width:1400px;margin:0 auto}
 h1{font-size:1.2rem;margin:0;color:var(--brand)}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.lockup{display:inline-flex;align-items:center;gap:10px;background:var(--logo-plate);border-radius:8px;padding:4px 10px 4px 6px}
+.lockup img{height:32px;width:auto;display:block}
+.lockup .rule{width:2px;height:26px;border-radius:1px;background:linear-gradient(180deg,#1472B8 0%,#82BA3A 100%)}
+.lockup svg{height:15px;width:auto;display:block}
+@media (max-width:640px){.lockup img{height:26px}.lockup svg{height:12px}.lockup .rule{height:20px}}
 .agg{color:var(--muted);font-size:.9rem;margin-left:auto}
 .agg strong{color:var(--ink)}
 nav{display:flex;gap:.25rem;overflow-x:auto;padding:0 1rem;max-width:1400px;margin:0 auto}
@@ -147,7 +154,7 @@ body.bloccato header,body.bloccato main,body.bloccato footer{display:none}
 <body>
 <div id="gate" hidden>
   <div class="card">
-    <h1 style="margin-bottom:.5rem">SICIET · Andamento commesse</h1>
+    <h1 style="margin-bottom:.75rem"><span class="lockup"><img alt="" src="data:image/png;base64,__LOGO_MARK__"><span class="rule" aria-hidden="true"></span>__LOGO_SVG_GATE__</span><span class="sr">SICIET Commesse</span></h1>
     <p class="nota">Area riservata. Inserisci la password per vedere i dati.</p>
     <form id="gate-form"><label for="gate-pw" class="nota">Password</label>
       <input type="password" id="gate-pw" autocomplete="current-password" required autofocus>
@@ -157,7 +164,7 @@ body.bloccato header,body.bloccato main,body.bloccato footer{display:none}
 </div>
 <header>
   <div class="top">
-    <h1>SICIET · Andamento commesse</h1>
+    <h1><span class="lockup"><img alt="" src="data:image/png;base64,__LOGO_MARK__"><span class="rule" aria-hidden="true"></span>__LOGO_SVG__</span><span class="sr">SICIET Commesse · Andamento commesse</span></h1>
     <div class="agg">Dati aggiornati al <strong id="agg"></strong></div>
     <div class="toolbar"><button class="btn sec" id="btn-stampa" title="Stampa il cruscotto in una pagina (salva come PDF)">Stampa cruscotto (PDF)</button></div>
   </div>
