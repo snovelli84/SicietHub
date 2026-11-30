@@ -21,9 +21,9 @@ def db():
     CREATE TABLE IM_JobsHistoryStates (Job, Line, JobStatus, ChangeStatusDate);
     CREATE TABLE MA_CustSupp (CustSupp, CompanyName, CustSuppType);
     CREATE TABLE IM_JobsCostsRevenuesSummary (Job, PeriodYear, PeriodMonth, DocumentType, TotalCosts, TotalRevenues, ComponentType, TBModified);
-    CREATE TABLE IM_WorkingReportsDetails (Job, WorkingReportId, OrdinaryHours, OrdinaryCost, OvertimeHours, OvertimeCost, TravelHours, TravelCost, VacationLeaveHours, VacationLeaveCost, SickLeaveHours, SickLeaveCost, IsOnJobEconomicAnalysis);
+    CREATE TABLE IM_WorkingReportsDetails (Job, WorkingReportId, TotalHours, OrdinaryHours, OrdinaryCost, OvertimeHours, OvertimeCost, TravelHours, TravelCost, VacationLeaveHours, VacationLeaveCost, SickLeaveHours, SickLeaveCost, IsOnJobEconomicAnalysis);
     CREATE TABLE IM_WorkingReports (WorkingReportId, WorkingReportDate, TBModified);
-    CREATE TABLE Vw_EstrattoContoVariantiFATT (CommessaAcq, DtaDocAcq, EnumTipoDocumento, ActionOnEconomicAnalysis, Annullato, ImponibileAcq);
+    CREATE TABLE Vw_EstrattoContoVariantiFATT (CommessaAcq, DtaDocAcq, EnumTipoDocumento, ActionOnEconomicAnalysis, Annullato, ImponibileAcq, NrDocAcq);
     CREATE TABLE MA_SaleDoc (TBModified);
     CREATE TABLE MA_SaleOrd (SaleOrdId, OrderDate);
     CREATE TABLE MA_SaleOrdDetails (SaleOrdId, Job, TaxableAmount, ExpectedDeliveryDate, Cancelled);
@@ -57,18 +57,21 @@ def db():
         ("S1006", 2026, 1, 111, 5.0, 0)])
     c.execute("UPDATE IM_JobsCostsRevenuesSummary SET TBModified = '2026-11-30 08:55:58'")
     # costi dai DOCUMENTI (vista della Cronostoria): bolla +400 e fattura +50 come nel riepilogo; due fatture con data impossibile
-    D = "INSERT INTO Vw_EstrattoContoVariantiFATT VALUES (?,?,?,?,?,?)"
+    D = "INSERT INTO Vw_EstrattoContoVariantiFATT (CommessaAcq, DtaDocAcq, EnumTipoDocumento, ActionOnEconomicAnalysis, Annullato, ImponibileAcq) VALUES (?,?,?,?,?,?)"
     c.executemany(D, [
         ("S1001", "2021-06-10", 6684684, 6291457, 0, 400.0), ("S1001V01", "2021-08-20", 6684685, 6291457, 0, 50.0),
         ("S1001", "2028-03-10", 6684685, 6291457, 0, 155.2), ("S1001", "1820-05-02", 6684685, 6291457, 0, 520.8),
         ("S1001", "2021-06-12", 6684685, 6291457, 1, 9999.0),                      # annullata: ignorata
         ("S1001", "2021-06-13", 6684677, 6291457, 0, 7777.0),                      # fattura di vendita: non è un costo
+        ("S1001", "2022-02-01", 6684678, 6291457, 0, 100.0),                       # nota di credito
         ("S1002", "2026-11-05", 6684685, 6291457, 0, 200.0), ("S1002", "2026-11-06", 6684681, 6291458, 0, 50.0),   # DDT che sottrae
         ("S1003", "2026-05-10", 6684685, 6291457, 0, 100.0), ("S1003", "2026-05-11", 6684685, 6291457, 0, 700.0),  # 700 € oltre il riepilogo
     ])
+    c.execute("UPDATE Vw_EstrattoContoVariantiFATT SET NrDocAcq = 'F/12' WHERE EnumTipoDocumento = 6684677")
+    c.execute("UPDATE Vw_EstrattoContoVariantiFATT SET NrDocAcq = 'NC/3' WHERE EnumTipoDocumento = 6684678")
     c.execute("INSERT INTO IM_WorkingReports VALUES (1, '2026-11-20', '2026-11-30 09:05:23'), (2, '1820-01-01', NULL)")
-    c.execute("INSERT INTO IM_WorkingReportsDetails VALUES ('S1002', 1, 7200, 30.0, 0, 0, 0, 0, 0, 0, 0, 0, 1)")   # 2 h x 30 = 60
-    c.execute("INSERT INTO IM_WorkingReportsDetails VALUES ('S1002', 2, 3600, 10.0, 0, 0, 0, 0, 0, 0, 0, 0, 1)")   # rapportino con data impossibile: 10
+    c.execute("INSERT INTO IM_WorkingReportsDetails VALUES ('S1002', 1, 7200, 7200, 30.0, 0, 0, 0, 0, 0, 0, 0, 0, 1)")   # 2 h x 30 = 60
+    c.execute("INSERT INTO IM_WorkingReportsDetails VALUES ('S1002', 2, 3600, 3600, 10.0, 0, 0, 0, 0, 0, 0, 0, 0, 1)")   # rapportino con data impossibile: 10
     c.execute("INSERT INTO MA_SaleDoc VALUES ('2026-11-29 10:00:00')")
     c.execute("INSERT INTO MA_SaleOrd VALUES (1,'2025-01-20'),(2,'2025-02-20')")
     c.executemany("INSERT INTO MA_SaleOrdDetails VALUES (?,?,?,?,?)", [
@@ -134,6 +137,15 @@ class SqlTest(unittest.TestCase):
         righe = {(t, a): float(v) for t, a, v in S.costi_commessa_documenti(conn, "S1002")}
         self.assertEqual(righe, {(6684685, 6291457): 200.0, (6684681, 6291458): 50.0})
         self.assertAlmostEqual(sum(float(v or 0) for (v,) in S.costi_commessa_rapportini(conn, "S1002")), 70.0)
+
+    def test_dettaglio_commessa(self):
+        c = self.c["S1002"]
+        self.assertEqual(c["costi_tipo"], {"Fatture di acquisto": 200.0, "Ore dei rapportini": 70.0, "DDT (prelievi da magazzino)": -50.0})
+        self.assertAlmostEqual(c["ore_lavorate"], 3.0)                       # 2 h + 1 h
+        self.assertAlmostEqual(sum(c["fm_costi"].values()), c["costi"])      # la serie mensile somma ai costi
+        c1 = self.c["S1001"]
+        self.assertEqual(c1["fatture_emesse"], [["2021-06-13", "F/12", "Fattura", 7777.0], ["2022-02-01", "NC/3", "Nota di credito", -100.0]])
+        self.assertAlmostEqual(c1["fatture_emesse_totale"], 7677.0)
 
     def test_chiusura_senza_data_resta_senza_data(self):
         c = self.c["S1008"]

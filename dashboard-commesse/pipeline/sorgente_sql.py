@@ -36,9 +36,14 @@ Q = {
     # Ore dei rapportini: ore (in secondi) / 3600 x tariffa oraria registrata sul rapportino
     "costi_rapportini": ("SELECT d.Job, r.WorkingReportDate, SUM(d.OrdinaryHours/3600.0*d.OrdinaryCost "
                          "+ d.OvertimeHours/3600.0*d.OvertimeCost + d.TravelHours/3600.0*d.TravelCost "
-                         "+ d.VacationLeaveHours/3600.0*d.VacationLeaveCost + d.SickLeaveHours/3600.0*d.SickLeaveCost) "
+                         "+ d.VacationLeaveHours/3600.0*d.VacationLeaveCost + d.SickLeaveHours/3600.0*d.SickLeaveCost), "
+                         "SUM(d.TotalHours)/3600.0 "
                          "FROM IM_WorkingReportsDetails d JOIN IM_WorkingReports r ON r.WorkingReportId = d.WorkingReportId "
                          "WHERE d.IsOnJobEconomicAnalysis = 1 GROUP BY d.Job, r.WorkingReportDate"),
+    # Fatture emesse (vista della Cronostoria): fatture, note di credito, fatture accompagnatorie
+    "fatture_emesse": ("SELECT CommessaAcq, DtaDocAcq, NrDocAcq, EnumTipoDocumento, SUM(ImponibileAcq) "
+                       "FROM Vw_EstrattoContoVariantiFATT WHERE Annullato = 0 AND EnumTipoDocumento IN (6684677, 6684678, 6684679) "
+                       "GROUP BY CommessaAcq, DtaDocAcq, NrDocAcq, EnumTipoDocumento"),
     # strumento di confronto con le Cronostorie (tools/leggi_cronostoria.py): costi di UNA commessa per tipo documento
     "costi_commessa_documenti": ("SELECT EnumTipoDocumento, ActionOnEconomicAnalysis, SUM(ImponibileAcq) "
                                  "FROM Vw_EstrattoContoVariantiFATT WHERE Annullato = 0 AND CommessaAcq LIKE ? "
@@ -105,6 +110,11 @@ def connetti(cfg_sql):
     return conn
 
 
+TIPI_COSTO = {6684684: "Materiali (bolle di carico)", 6684685: "Fatture di acquisto", 6684707: "Fatture acconto",
+              6684681: "DDT (prelievi da magazzino)", 6684706: "Resi a fornitore"}
+TIPI_FATTURA = {6684677: "Fattura", 6684678: "Nota di credito", 6684679: "Fattura accompagnatoria"}
+
+
 # ---------------------------------------------------------------- lettura
 def _dt(x):
     if x is None:
@@ -145,6 +155,7 @@ def _leggi_una_volta(conn, cfg):
         fatt_ordini=_select(conn, "fatturato_su_ordini"),
         costi_documenti=_select(conn, "costi_documenti"),
         costi_rapportini=_select(conn, "costi_rapportini"),
+        fatture_emesse=_select(conn, "fatture_emesse"),
     )
 
 
@@ -213,6 +224,8 @@ def costruisci(raw, cfg, override=None, oggi=None):
     mensile = defaultdict(lambda: defaultdict(lambda: [0.0, 0.0]))        # gruppo -> 'aaaa-mm' -> [ricavi, costi]
     errate = defaultdict(lambda: dict(righe=0, costi=0.0))
     ultimo_per = {}
+    tipo_g = defaultdict(lambda: defaultdict(float))      # gruppo -> tipologia di costo -> importo
+    ore_g = defaultdict(float)
     riep_job = defaultdict(float)                 # costi del riepilogo di Mago (Prospetto): controllo incrociato
     avvisi = []
 
@@ -266,15 +279,26 @@ def costruisci(raw, cfg, override=None, oggi=None):
             y, m = periodo(g, _data(dtd), v)
             mov_job[job]["costi"] += v
             mensile[g][f"{y:04d}-{m:02d}"][1] += v
-        for job, dtr, v in raw["costi_rapportini"]:
+            tipo_g[g][TIPI_COSTO.get(tipo, f"tipo {tipo}")] += v
+        for job, dtr, v, ore in raw["costi_rapportini"]:
             if not job or job.startswith(pref):
                 continue
             g = gruppo(job)
             y, m = periodo(g, _data(dtr), _f(v))
             mov_job[job]["costi"] += _f(v)
             mensile[g][f"{y:04d}-{m:02d}"][1] += _f(v)
+            tipo_g[g]["Ore dei rapportini"] += _f(v)
+            ore_g[g] += _f(ore)
 
     soglia_costi, soglia_pct = s.get("soglia_costi_euro", 500), s.get("soglia_costi_pct", 5)
+
+    fatt_g = defaultdict(list)
+    for job, dtf, nr, tipo, imp in raw.get("fatture_emesse", []):
+        if not job or job.startswith(pref):
+            continue
+        v = _f(imp)
+        v = -abs(v) if tipo == 6684678 else v                      # le note di credito si mostrano in negativo
+        fatt_g[gruppo(job)].append([_data(dtf), str(nr or "").strip(), TIPI_FATTURA.get(tipo, str(tipo)), round(v, 2)])
 
     ord_g = defaultdict(lambda: dict(ordine=0.0, righe=0, consegna=None, data=None))
     for job, tot, cons, dord, n in raw["ordini"]:
@@ -362,6 +386,12 @@ def costruisci(raw, cfg, override=None, oggi=None):
             c["anomalie"].append("chiusa_senza_data")
         if ricavi and costi / ricavi > 1:
             c["anomalie"].append("in_perdita")
+        c["costi_tipo"] = {k: round(v, 2) for k, v in sorted(tipo_g[g].items(), key=lambda kv: -abs(kv[1])) if abs(v) >= 0.005} if costi_da_doc else {}
+        c["ore_lavorate"] = round(ore_g.get(g, 0.0), 2)
+        c["fm_costi"] = {k: round(v[1], 2) for k, v in sorted(mensile[g].items()) if v[1]} if (costi_da_doc and g in mensile) else {}
+        fe = sorted(fatt_g.get(g, []), key=lambda r: (r[0] or "", r[1]))
+        c["fatture_emesse"] = fe
+        c["fatture_emesse_totale"] = round(sum(r[3] for r in fe), 2)
         riep = round(sum(riep_job.get(j["job"], 0.0) for j in jobs), 2)
         c["costi_riepilogo"] = riep
         if costi_da_doc and abs(costi - riep) > max(soglia_costi, soglia_pct / 100 * max(costi, riep)):
