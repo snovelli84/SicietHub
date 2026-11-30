@@ -251,7 +251,7 @@ body.bloccato header,body.bloccato main,body.bloccato footer{display:none}
   </div>
 </section>
 </main>
-<footer class="nota" style="max-width:1400px;margin:0 auto;padding:1rem">Fonte: esportazioni Mago4 (Prospetto Margine Economico, Elenco Commesse, Ordini da cliente). Commesse in economia (SM, SL, SF) escluse. Costi diretti dal Prospetto Margine Economico.<br><strong>Versione __VERSIONE__</strong> · dati aggiornati al <span id="ver-agg"></span></footer>
+<footer class="nota" id="fonte" style="max-width:1400px;margin:0 auto;padding:1rem">Fonte: esportazioni Mago4 (Prospetto Margine Economico, Elenco Commesse, Ordini da cliente). Commesse in economia (SM, SL, SF) escluse. Costi diretti dal Prospetto Margine Economico.<br><strong>Versione __VERSIONE__</strong> · dati aggiornati al <span id="ver-agg"></span></footer>
 
 <script>/*CHART*/</script>
 <script>/*XLSX*/</script>
@@ -611,13 +611,25 @@ function esporta(){
 const ANOM = {
   chiusa_senza_data:["Chiuse senza data di chiusura","Mago4 non riporta la data: non sono escluse, compaiono come «n.d.» (con una stima dalla data dell'ultima fattura emessa o, in mancanza, dell'ultimo ordine)."],
   in_perdita:["In perdita","Costi diretti maggiori dei ricavi."],
-  aperta_senza_ordini:["Aperte senza ordini cliente","Nessun ordine nel file «Ordini da cliente»: residuo non calcolabile."],
+  aperta_senza_ordini:["Aperte senza ordini cliente","Nessun ordine cliente registrato per la commessa: residuo non calcolabile."],
   fatturato_oltre_ordini:["Fatturato oltre gli ordini","Fatturato registrato sugli ordini maggiore del totale ordinato (oltre la soglia): può essere legittimo se ci sono fatture non coperte da ordine."],
   fatture_discordanti:["Fatturato del Prospetto diverso dalle fatture emesse in lista","La «Lista fatture emesse» contiene solo le fatture immediate: differenze possono dipendere da altri tipi di fattura, note di credito o fatture registrate su altre commesse. Non è necessariamente un errore."],
+  documenti_data_errata:["Documenti con data impossibile","Rapportini o altri documenti con una data fuori scala (es. 1820 o 2105) o prima del 2008: non sono conteggiati nei periodi. Correggendo la data in Mago rientrano da soli."],
+  costi_diversi_dal_prospetto:["Costi dai documenti diversi dal Prospetto di Mago","I costi della dashboard vengono dai documenti (come la Cronostoria). Il riepilogo che alimenta il Prospetto Margine Economico non coincide, oltre la tolleranza: di solito perché non conta le righe di fattura di acquisto di tipo articolo registrate senza bolla di carico, oppure non è stato ricalcolato. Il Prospetto, in questi casi, mostra un margine più alto."],
   dato_da_verificare:["Dato da verificare","Segnalato a mano in config/override.json."],
 };
+function fmtDT(iso){ return iso? iso.slice(8,10)+"/"+iso.slice(5,7)+"/"+iso.slice(0,4)+" "+iso.slice(11,16) : "n.d."; }
 function qualita(){
   const r=DATI.riconciliazione; const out=[];
+  if(r.modalita==="sql"){
+    const okn=r.verifiche.filter(v=>v.ok).length, fr=r.freschezza;
+    if(fr) out.push(`<div class="card"><h3>Aggiornamento del riepilogo di Mago</h3><ul class="liste">
+      <li>${fr.stato==="ok"?badge(["ok","●","Aggiornato"]):badge(["crit","■",fr.stato==="scaduto"?"Non ricalcolato":"Sconosciuto"])} Ultimo ricalcolo dell'analisi economica: <strong>${esc(fmtDT(fr.ricalcolo_il))}</strong>${fr.ritardo_ore!=null?` (${fr.ritardo_ore.toLocaleString("it-IT")} ore fa; allarme oltre ${fr.soglia_ore} ore)`:""}. I ricavi della dashboard (e tutto il Prospetto Margine Economico) leggono questo riepilogo; i costi vengono dai documenti.</li>
+      <li>${fr.documenti_dopo_ricalcolo.length?badge(["att","▲","Documenti nuovi"]):badge(["ok","●","Nessuno"])} Documenti registrati dopo il ricalcolo: ${fr.documenti_dopo_ricalcolo.length?esc(fr.documenti_dopo_ricalcolo.join(", "))+" (normale durante la giornata: entrano al prossimo ricalcolo)":"nessuno"}.</li>
+      <li>${fr.lettura_coerente?badge(["ok","●","Coerente"]):badge(["crit","■","Incoerente"])} Lettura: ${fr.lettura_coerente?"il riepilogo non è cambiato durante l'estrazione":"il riepilogo è cambiato mentre veniva letto: rilanciare l'aggiornamento"}.</li></ul></div>`);
+    out.push(`<div class="card"><h3>Dati letti direttamente da Mago</h3><p class="nota">Estrazione del ${esc(r.estratto_il.slice(8,10)+"/"+r.estratto_il.slice(5,7)+"/"+r.estratto_il.slice(0,4)+" "+r.estratto_il.slice(11,16))}, sola lettura. Controllo automatico su valori noti (Cronostoria e Prospetto Margine Economico): ${badge(okn===r.verifiche.length?["ok","●","Quadra"]:["crit","■","Differenze"])} ${okn}/${r.verifiche.length} corretti.</p>
+      <details><summary>Dettaglio dei controlli</summary><div class="tab-wrap completa"><table><thead><tr><th>Commessa</th><th>Voce</th><th class="n">Atteso</th><th class="n">Ottenuto</th><th>Esito</th></tr></thead><tbody>${r.verifiche.map(v=>`<tr><td>${esc(v.commessa)}</td><td>${esc(v.voce)}</td><td class="n">${eur(v.atteso)}</td><td class="n">${v.ottenuto==null?"—":eur(v.ottenuto)}</td><td>${v.ok?"OK":"<strong class=\"neg\">DIFF</strong>"}</td></tr>`).join("")}</tbody></table></div></details></div>`);
+  } else
   out.push(`<div class="card"><h3>Riconciliazione dei totali</h3><ul class="liste">
     <li>${r.prospetti_diff.length?badge(["crit","■","Differenze"]):badge(["ok","●","Quadra"])} Prospetti: ${r.prospetti_ok}/${r.prospetti_tot} controlli (ricavi, costi, fatturato per capo commessa) coincidono con le intestazioni dei prospetti.</li>
     <li>${r.ordini_diff.length?badge(["crit","■","Differenze"]):badge(["ok","●","Quadra"])} Ordini: ${r.ordini_totali} righe «Totale Commessa» controllate contro la somma delle righe d'ordine${r.ordini_diff.length?`: ${r.ordini_diff.length} differenze (${r.ordini_diff.map(d=>esc(d.codice)).join(", ")})`:""}. ${r.ordini_senza_importi} totali sono stampati senza importi e valgono zero.</li>
@@ -630,7 +642,7 @@ function qualita(){
   });
   const dv=C.filter(c=>c.dato_da_verificare||c.note);
   out.push(`<div class="card"><h3>Note sui dati</h3><ul class="liste">
-    <li><strong>Costi:</strong> derivano sempre dal Prospetto Margine Economico, non dalla Cronostoria.</li>
+    <li><strong>Costi:</strong> ${r.modalita==="sql"?"calcolati dai documenti di Mago (bolle di carico, fatture di acquisto, DDT, ore dei rapportini), come la Cronostoria; il Prospetto Margine Economico può dare costi più bassi.":"derivano sempre dal Prospetto Margine Economico, non dalla Cronostoria."}</li>
     ${dv.map(c=>`<li><strong>${esc(c.codice)}</strong> (${esc(c.cliente)}): ${esc(c.note)}</li>`).join("")}
     <li><strong>Fatture fuori ordine:</strong> lo scostamento tra ricavi e ordini può essere legittimo.</li>
     <li><strong>Escluse dalla dashboard:</strong> ${DATI.escluse.interne||0} commesse interne, ${DATI.escluse.sospese||0} sospese senza movimenti e ${DATI.escluse.capi_non_attivi||0} senza movimenti di capi commessa non più in azienda; commesse in economia (SM, SL, SF) sempre escluse.</li></ul></div>`);
@@ -820,6 +832,14 @@ async function pubblica(){
 
 /* ---------- avvio ---------- */
 const render={cruscotto,passato,futuro,capi,dettaglio,qualita,carica};
+if(!SORG){ const b=document.querySelector("nav button[data-p=carica]"); if(b) b.hidden=true; }
+if(DATI.riconciliazione.modalita==="sql"){ const f=document.querySelector("#fonte"); f.innerHTML=f.innerHTML.replace(/Fonte:[^<]*<br>/,"Fonte: database Mago4 (SQL Server), lettura diretta in sola lettura. Commesse in economia (SM, SL, SF) escluse. Ricavi dal riepilogo di Mago; costi dai documenti (come la Cronostoria).<br>"); }
+if(DATI.riconciliazione.modalita==="sql" && DATI.riconciliazione.freschezza){
+  const fr=DATI.riconciliazione.freschezza;
+  document.querySelector("#ver-agg").insertAdjacentHTML("afterend"," · riepilogo di Mago ricalcolato il "+esc(fmtDT(fr.ricalcolo_il)));
+  if(fr.stato!=="ok" || !fr.lettura_coerente)
+    document.querySelector("header").insertAdjacentHTML("afterend",`<div role="alert" class="nota" style="max-width:1400px;margin:.5rem auto;padding:.7rem 1rem;border:2px solid var(--crit,#b00020);border-radius:8px"><strong>■ Dati da non considerare aggiornati.</strong> ${fr.stato==="scaduto"?"L'analisi economica di Mago non viene ricalcolata dal "+esc(fmtDT(fr.ricalcolo_il))+" (soglia: "+fr.soglia_ore+" ore).":fr.stato==="sconosciuto"?"Non risulta la data dell'ultimo ricalcolo dell'analisi economica.":"Il riepilogo è cambiato durante la lettura."} I ricavi potrebbero non includere i movimenti recenti.</div>`);
+}
 initVista(); applica();
 vai((location.hash||"#cruscotto").slice(1));
 caricaRemoto();

@@ -22,6 +22,30 @@ Poi si apre `dist/index.html` (anche con doppio clic o da cartella di rete). In 
 
 La data «aggiornato al» è presa da una data `gg_mm_aa` nel nome di un file di `input/`, altrimenti dalla data dei file.
 
+## Modalità SQL: dati letti direttamente da Mago4 (consigliata)
+
+Invece dei file esportati, `sql_aggiorna.py` legge le tabelle di Mago in **sola lettura** e rigenera la dashboard.
+**Ricavi** dal riepilogo di Mago (`IM_JobsCostsRevenuesSummary`: fatture − note di credito, coincide con il Prospetto). **Costi dai documenti**, come la Cronostoria (vista `Vw_EstrattoContoVariantiFATT`: bolle di carico, fatture di acquisto, fatture acconto, DDT e resi a fornitore, con il segno dato da `ActionOnEconomicAnalysis`; più le ore dei rapportini: ore ÷ 3600 × tariffa). Il Prospetto di Mago perde le righe di fattura di tipo articolo senza bolla di carico: dove i due non coincidono la commessa è segnalata in Qualità dati. Costi: `config/soglie.json` → `sql.costi_da` (`documenti` o `riepilogo`).
+
+```bash
+pip install pyodbc                       # e il driver: brew install msodbcsql18 (Mac)
+python3 sql_aggiorna.py --verifica       # estrae e controlla i valori noti, senza scrivere nulla
+python3 sql_aggiorna.py                  # estrae e rigenera dist/index.html
+```
+
+**Impostazioni** (`config/sql.json`, non versionato): `{"server": "...", "database": "...", "utente": "..."}`; gli altri valori sono già in `config/soglie.json` (voce `sql`).
+**Password:** mai nei file. Variabile d'ambiente `SICIET_SQL_PASSWORD` oppure Portachiavi di macOS:
+`security add-generic-password -s siciet-sql -a siciet -w` (poi la inserisci quando richiesto).
+**Utente SQL:** dedicato e di sola lettura (SELECT sulle tabelle `MA_Jobs`, `MA_CustSupp`, `MA_SaleOrd`, `MA_SaleOrdDetails`, `MA_SaleDocDetail`, `IM_JobsSummary`, `IM_JobsHistoryStates`, `IM_JobsCostsRevenuesSummary`, `IM_WorkingReports`, `IM_WorkingReportsDetails`, `MA_SaleDoc`, `MA_PurchaseDoc`, `MA_InventoryEntries` e la vista `Vw_EstrattoContoVariantiFATT`). Il programma accetta solo query `SELECT`.
+
+Regole usate: ricavi = fatture − note di credito; documenti con data vuota o impossibile restano nei totali, vanno al mese valido più vicino e sono segnalati in Qualità dati;
+data di chiusura = quella registrata in Mago (ultimo passaggio a «Chiusa» nello storico stati; senza data → «n.d.», nessuna stima); ordine = righe d'ordine non annullate; fatturato sugli ordini = righe di fattura collegate all'ordine.
+
+**Aggiornamento automatico** (Mac): un job `launchd` che lancia `python3 sql_aggiorna.py` ogni 30-60 minuti; la dashboard è un file statico (`dist/index.html`) servibile in intranet con `python3 -m http.server --directory dist`.
+La versione pubblica cifrata (`--pubblica`) è opzionale: senza quell'opzione non viene toccato nulla in `commesse/`.
+
+Test: `python3 tests/test_sql.py` (prova la logica su un piccolo database SQLite che imita Mago).
+
 ## Caricamento dati dal browser (scheda «Carica dati»)
 
 Dalla pagina pubblicata (`hub.siciet.it/commesse/`, dopo la password) la scheda **Carica dati** permette di aggiornare i dati senza
@@ -52,7 +76,7 @@ In fondo compare anche la fonte dei dati («caricamento del …» se arrivano da
 
 ## Regole
 Economia (SM, SL, SF) esclusa; padre + varianti accorpati per `codice[:5]`; aperta se almeno una riga non è Chiusa;
-residuo = ordini − fatturato sugli ordini, vuoto e «da chiudere» se entro 5 €. I costi vengono dal Prospetto.
+residuo = ordini − fatturato sugli ordini, vuoto e «da chiudere» se entro 5 €. Costi: dal Prospetto in modalità file, dai documenti in modalità SQL.
 
 ## Riconciliazione
 `data/riconciliazione.txt` e la pagina «Qualità dati». I test (`python3 -m unittest discover -s tests`) falliscono se

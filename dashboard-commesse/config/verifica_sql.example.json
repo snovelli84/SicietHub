@@ -1,0 +1,9 @@
+{
+  "_nota": "Esempio con valori inventati. Copia questo file in verifica_sql.local.json (non versionato) e mettici i valori veri delle commesse di riferimento.",
+  "S0001": {
+    "costi": 1000.0,
+    "ricavi": 1500.0,
+    "ordine_totale": 1500.0,
+    "fatt_ordini": 1500.0
+  }
+}

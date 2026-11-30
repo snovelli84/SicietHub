@@ -1,0 +1,155 @@
+"""Prova dell'estrattore SQL su un piccolo database SQLite che imita le tabelle di Mago.
+(La logica è la stessa che gira su SQL Server: le query sono SQL standard.)"""
+import json, sqlite3, sys, unittest
+from datetime import date, datetime
+from pathlib import Path
+
+R = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(R))
+from pipeline import sorgente_sql as S  # noqa: E402
+
+CFG = json.load(open(R / "config/soglie.json", encoding="utf-8"))
+RIC, NC = CFG["sql"]["doc_ricavi_fatture"], CFG["sql"]["doc_ricavi_note_credito"]
+NUOVA, INCORSO, SOSP, CHIUSA = 19595264, 19595265, 19595266, 19595267
+
+
+def db():
+    c = sqlite3.connect(":memory:")
+    c.executescript("""
+    CREATE TABLE MA_Jobs (Job, Description, Customer, CreationDate, DeliveryDate, IM_JobStatus, Disabled, JobType, ParentJob);
+    CREATE TABLE IM_JobsSummary (Job, Manager);
+    CREATE TABLE IM_JobsHistoryStates (Job, Line, JobStatus, ChangeStatusDate);
+    CREATE TABLE MA_CustSupp (CustSupp, CompanyName, CustSuppType);
+    CREATE TABLE IM_JobsCostsRevenuesSummary (Job, PeriodYear, PeriodMonth, DocumentType, TotalCosts, TotalRevenues, ComponentType, TBModified);
+    CREATE TABLE IM_WorkingReportsDetails (Job, WorkingReportId, OrdinaryHours, OrdinaryCost, OvertimeHours, OvertimeCost, TravelHours, TravelCost, VacationLeaveHours, VacationLeaveCost, SickLeaveHours, SickLeaveCost, IsOnJobEconomicAnalysis);
+    CREATE TABLE IM_WorkingReports (WorkingReportId, WorkingReportDate, TBModified);
+    CREATE TABLE Vw_EstrattoContoVariantiFATT (CommessaAcq, DtaDocAcq, EnumTipoDocumento, ActionOnEconomicAnalysis, Annullato, ImponibileAcq);
+    CREATE TABLE MA_SaleDoc (TBModified);
+    CREATE TABLE MA_SaleOrd (SaleOrdId, OrderDate);
+    CREATE TABLE MA_SaleOrdDetails (SaleOrdId, Job, TaxableAmount, ExpectedDeliveryDate, Cancelled);
+    CREATE TABLE MA_SaleDocDetail (Job, TaxableAmount, SaleOrdId);
+    """)
+    c.execute("INSERT INTO MA_CustSupp VALUES ('00356','RAI SPA',3211264),('00010','S.I.C.I.E.T. srl',3211264),('00356','FORNITORE X',3211265)")
+    jobs = [  # codice, descr, cliente, creazione, consegna, stato, disabilitata, manager
+        ("S1001", "Chiusa con nota di credito", "00356", "2021-06-08", "2022-12-31", CHIUSA, "0", "S0066"),
+        ("S1001V01", "Variante", "00356", "2021-07-01", "1799-12-31", CHIUSA, "0", "S0066"),
+        ("S1002", "Aperta con residuo", "00356", "2025-01-10", "1799-12-31", INCORSO, "0", "S0011"),
+        ("S1003", "Aperta da chiudere", "00356", "2025-02-10", "1799-12-31", INCORSO, "0", "S0011"),
+        ("S1004", "Aperta senza movimenti", "00356", "2026-11-17", "1799-12-31", INCORSO, "0", "S0399"),
+        ("S1005", "Capo non piu in azienda", "00356", "2024-01-01", "1799-12-31", INCORSO, "0", "S0183"),
+        ("S1006", "Interna", "00010", "2024-01-01", "1799-12-31", INCORSO, "0", "S0066"),
+        ("S1007", "Sospesa senza movimenti", "00356", "2012-01-01", "1799-12-31", SOSP, "1", "S0066"),
+        ("SM0001", "Economia", "00356", "2024-01-01", "1799-12-31", INCORSO, "0", "S0066"),
+        ("S1008", "Chiusa senza storico ne consegna", "00356", "2023-01-01", "1799-12-31", CHIUSA, "0", "S0066"),
+    ]
+    for j, d, cl, cre, con, st, dis, man in jobs:
+        c.execute("INSERT INTO MA_Jobs VALUES (?,?,?,?,?,?,?,?,?)", (j, d, cl, cre, con, st, dis, 25034752, ""))
+        c.execute("INSERT INTO IM_JobsSummary VALUES (?,?)", (j, man))
+    c.executemany("INSERT INTO IM_JobsHistoryStates VALUES (?,?,?,?)", [
+        ("S1001", 1, NUOVA, "2021-03-18"), ("S1001", 2, CHIUSA, "2026-10-22"), ("S1001V01", 1, CHIUSA, "2022-01-05")])
+    c.executemany("INSERT INTO IM_JobsCostsRevenuesSummary (Job,PeriodYear,PeriodMonth,DocumentType,TotalCosts,TotalRevenues) VALUES (?,?,?,?,?,?)", [
+        ("S1001", 2021, 6, RIC, 0, 1000.0), ("S1001", 2022, 2, NC, 0, 100.0),          # ricavi = 1000 - 100
+        ("S1001", 2021, 6, 111, 400.0, 0), ("S1001V01", 2021, 8, 111, 50.0, 0),          # costi 450
+        ("S1001", 2028, 3, 111, 155.2, 0), ("S1001", 1820, 5, 111, 520.8, 0),             # periodi impossibili: esclusi
+        ("S1002", 2026, 11, RIC, 0, 500.0), ("S1002", 2026, 11, 111, 200.0, 0),            # mese corrente incluso
+        ("S1003", 2026, 5, RIC, 0, 997.0), ("S1003", 2026, 5, 111, 100.0, 0),
+        ("S1005", 2026, 5, RIC, 0, 10.0), ("S1008", 2024, 1, RIC, 0, 50.0), ("SM0001", 2026, 1, RIC, 0, 99.0),
+        ("S1006", 2026, 1, 111, 5.0, 0)])
+    c.execute("UPDATE IM_JobsCostsRevenuesSummary SET TBModified = '2026-11-30 08:55:58'")
+    # costi dai DOCUMENTI (vista della Cronostoria): bolla +400 e fattura +50 come nel riepilogo; due fatture con data impossibile
+    D = "INSERT INTO Vw_EstrattoContoVariantiFATT VALUES (?,?,?,?,?,?)"
+    c.executemany(D, [
+        ("S1001", "2021-06-10", 6684684, 6291457, 0, 400.0), ("S1001V01", "2021-08-20", 6684685, 6291457, 0, 50.0),
+        ("S1001", "2028-03-10", 6684685, 6291457, 0, 155.2), ("S1001", "1820-05-02", 6684685, 6291457, 0, 520.8),
+        ("S1001", "2021-06-12", 6684685, 6291457, 1, 9999.0),                      # annullata: ignorata
+        ("S1001", "2021-06-13", 6684677, 6291457, 0, 7777.0),                      # fattura di vendita: non è un costo
+        ("S1002", "2026-11-05", 6684685, 6291457, 0, 200.0), ("S1002", "2026-11-06", 6684681, 6291458, 0, 50.0),   # DDT che sottrae
+        ("S1003", "2026-05-10", 6684685, 6291457, 0, 100.0), ("S1003", "2026-05-11", 6684685, 6291457, 0, 700.0),  # 700 € oltre il riepilogo
+    ])
+    c.execute("INSERT INTO IM_WorkingReports VALUES (1, '2026-11-20', '2026-11-30 09:05:23'), (2, '1820-01-01', NULL)")
+    c.execute("INSERT INTO IM_WorkingReportsDetails VALUES ('S1002', 1, 7200, 30.0, 0, 0, 0, 0, 0, 0, 0, 0, 1)")   # 2 h x 30 = 60
+    c.execute("INSERT INTO IM_WorkingReportsDetails VALUES ('S1002', 2, 3600, 10.0, 0, 0, 0, 0, 0, 0, 0, 0, 1)")   # rapportino con data impossibile: 10
+    c.execute("INSERT INTO MA_SaleDoc VALUES ('2026-11-29 10:00:00')")
+    c.execute("INSERT INTO MA_SaleOrd VALUES (1,'2025-01-20'),(2,'2025-02-20')")
+    c.executemany("INSERT INTO MA_SaleOrdDetails VALUES (?,?,?,?,?)", [
+        (1, "S1002", 1000.0, "2027-02-28", "0"), (1, "S1002", 300.0, "2027-02-28", "1"),   # riga annullata: ignorata
+        (2, "S1003", 1000.0, "2026-06-30", "0")])
+    c.executemany("INSERT INTO MA_SaleDocDetail VALUES (?,?,?)", [
+        ("S1002", 900.0, 1), ("S1002", 55.0, 0),                                          # senza ordine: ignorata
+        ("S1003", 997.0, 2)])
+    return c
+
+
+class SqlTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        raw = cls.raw = S.leggi(db(), CFG)
+        cls.com, cls.esc = S.costruisci(raw, CFG, {"S1001": {"dato_da_verificare": True, "nota": "x"}}, oggi=date(2026, 11, 30))
+        cls.c = {x["codice"]: x for x in cls.com}
+
+    def test_ricavi_note_credito_e_costi_con_periodi(self):
+        c = self.c["S1001"]
+        self.assertAlmostEqual(c["ricavi"], 900.0)         # 1000 - 100
+        self.assertAlmostEqual(c["costi"], 1126.0)         # i periodi fuori range restano nel totale (come il Prospetto) e sono segnalati
+        self.assertIn("documenti_data_errata", c["anomalie"])
+        self.assertEqual(c["data_errata"]["righe"], 2)
+        self.assertEqual(c["fm"], {"2021-06": 1000.0, "2022-02": -100.0})
+        self.assertEqual(c["cliente"], "RAI SPA")          # il cliente, non il fornitore con lo stesso codice
+
+    def test_chiusura_da_storico_e_stato(self):
+        c = self.c["S1001"]
+        self.assertEqual((c["stato"], c["chiusura"], c["chiusura_origine"]), ("Chiusa", "2026-10-22", "storico stati"))
+        self.assertEqual(c["apertura"], "2021-06-08")
+        self.assertIn("chiusa_senza_data", self.c["S1008"]["anomalie"])
+
+    def test_residuo_e_da_chiudere(self):
+        c = self.c["S1002"]
+        self.assertEqual((c["ordine"], c["residuo"]), (1000.0, 100.0))     # riga annullata e fattura fuori ordine escluse
+        self.assertEqual(c["ultima_attivita"], "2027-02-28")
+        d = self.c["S1003"]
+        self.assertTrue(d["da_chiudere"] and d["ordine"] is None and d["residuo"] is None)
+
+    def test_senza_movimenti_e_esclusioni(self):
+        c = self.c["S1004"]
+        self.assertTrue(c["in_avvio"] and "aperta_senza_ordini" in c["anomalie"] and c["capo"] == "DESSI' ALESSANDRO")
+        self.assertNotIn("S1005", self.c); self.assertEqual(self.esc["capi_non_attivi"], ["S1005"])
+        self.assertEqual(self.esc["interne"], ["S1006"]); self.assertEqual(self.esc["sospese"], ["S1007"])
+        self.assertFalse([k for k in self.c if k.startswith("SM")])
+        self.assertTrue(self.c["S1001"]["dato_da_verificare"])
+
+    def test_costi_dai_documenti(self):
+        c1 = self.c["S1001"]
+        self.assertAlmostEqual(c1["costi"], 1126.0)             # 400+50+155,2+520,8; annullata e fattura di vendita escluse
+        self.assertAlmostEqual(c1["costi_riepilogo"], 1126.0)   # il riepilogo coincide: nessuna anomalia
+        self.assertNotIn("costi_diversi_dal_prospetto", c1["anomalie"])
+        c2 = self.c["S1002"]
+        self.assertAlmostEqual(c2["costi"], 200 - 50 + 60 + 10)  # fattura + DDT che sottrae + ore (anche col rapportino datato 1820)
+        self.assertEqual(c2["data_errata"]["righe"], 1)
+        c3 = self.c["S1003"]
+        self.assertAlmostEqual(c3["costi"], 800.0); self.assertAlmostEqual(c3["costi_riepilogo"], 100.0)
+        self.assertIn("costi_diversi_dal_prospetto", c3["anomalie"])   # 700 € di costi in documenti che il Prospetto non ha
+
+    def test_chiusura_senza_data_resta_senza_data(self):
+        c = self.c["S1008"]
+        self.assertIsNone(c["chiusura"]); self.assertIn("chiusa_senza_data", c["anomalie"])    # niente stima dalla consegna
+
+    def test_freschezza(self):
+        f = S.freschezza(self.raw, CFG, datetime(2026, 11, 30, 12, 0))
+        self.assertEqual((f["stato"], f["ricalcolo_il"]), ("ok", "2026-11-30T08:55:58"))
+        self.assertEqual(f["documenti_dopo_ricalcolo"], ["rapportini"])            # la fattura di ieri è precedente
+        self.assertIsNone(f["ultime_modifiche"]["doc_acquisto"])                   # tabella assente: ignorata, non blocca
+        self.assertTrue(f["lettura_coerente"])
+        self.assertEqual(S.freschezza(self.raw, CFG, datetime(2026, 12, 3, 9, 0))["stato"], "scaduto")
+
+    def test_solo_select(self):
+        old = S.Q["commesse"]
+        S.Q["commesse"] = "DELETE FROM MA_Jobs"
+        try:
+            with self.assertRaises(RuntimeError):
+                S._select(db(), "commesse")
+        finally:
+            S.Q["commesse"] = old
+
+
+if __name__ == "__main__":
+    unittest.main()

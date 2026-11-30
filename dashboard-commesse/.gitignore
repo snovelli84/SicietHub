@@ -7,3 +7,6 @@ __pycache__/
 config/password.txt
 node_modules/
 package-lock.json
+config/sql.json
+config/verifica_sql.local.json
+config/note_verifiche.local.md

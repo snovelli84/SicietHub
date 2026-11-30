@@ -41,5 +41,55 @@
     "SF"
   ],
   "tolleranza_riconciliazione_euro": 0.05,
-  "api_url": "https://commesse.amministrazione-c44.workers.dev"
+  "api_url": "https://commesse.amministrazione-c44.workers.dev",
+  "sql": {
+    "_nota": "Estrazione diretta da Mago4 (SQL Server), sola lettura. Le credenziali NON stanno qui.",
+    "server": "NOME-SERVER\\ISTANZA",
+    "database": "NOME_DB_MAGO",
+    "utente": "utente_sola_lettura",
+    "driver": "ODBC Driver 18 for SQL Server",
+    "cifratura": true,
+    "fidati_certificato": true,
+    "password_env": "SICIET_SQL_PASSWORD",
+    "keychain_servizio": "siciet-sql",
+    "tipo_cliente_enum": 3211264,
+    "doc_ricavi_fatture": 27066387,
+    "doc_ricavi_note_credito": 27066389,
+    "periodo_dal": 200801,
+    "costi_da": "documenti",
+    "azione_somma": 6291457,
+    "azione_sottrae": 6291458,
+    "ricalcolo_max_ore": 36,
+    "soglia_costi_euro": 500,
+    "soglia_costi_pct": 5,
+    "stati": {
+      "19595264": "Nuova",
+      "19595265": "In Progress",
+      "19595266": "Sospesa",
+      "19595267": "Chiusa",
+      "19595268": "In Contenzioso"
+    },
+    "responsabili": {
+      "S0066": "BENNI ROBERTO",
+      "S0011": "CENSINI PAOLO",
+      "S0399": "DESSI' ALESSANDRO",
+      "S0214": "PENNISI GIUSEPPE",
+      "S0349": "PICCIOLINI GIACOMO",
+      "PICCIOLINI": "PICCIOLINI GIACOMO",
+      "S0055": "DEL VECCHIO ANTONIO",
+      "S0370": "BENEDETTI LORENZO",
+      "S0310": "ORSINI ALESSANDRO",
+      "S0386": "MORESCHI RICCARDO",
+      "S0394": "MORESCHI RICCARDO",
+      "S0100": "GALATOLO ANDREA",
+      "S0428": "MOTTOLA ALDO",
+      "S0183": "MIMIRI RICCARDO",
+      "S0033": "PAOLINI EDOARDO M.",
+      "S0016": "PASTORELLI ANTONIO",
+      "S0012": "TENUTA FRANCESCO",
+      "S0229": "VIOLA IACOPO",
+      "S0337": "RUSSO SIMONE",
+      "I0057": "FABBRINI FAB..."
+    }
+  }
 }

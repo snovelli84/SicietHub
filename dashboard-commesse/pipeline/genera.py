@@ -75,26 +75,31 @@ def _versione():
     return f"{v['major']}.{v['minor']}.{v['build']} · generata il {datetime.now().strftime('%d/%m/%Y %H:%M')}"
 
 
-def main():
+def main(pubblica=True):
     cfg = json.load(open(RADICE / "config/soglie.json", encoding="utf-8"))
     d = json.load(open(RADICE / "data/commesse.json", encoding="utf-8"))
     rec = json.load(open(RADICE / "data/riconciliazione.json", encoding="utf-8"))
-    agg = _aggiornato_al(RADICE / "input")
-    oggi = max(agg, date.today()) if False else agg
+    sql = d.get("modalita") == "sql"
+    if sql:      # dati estratti direttamente da Mago (sql_aggiorna.py)
+        agg = date.fromisoformat(d["estratto_il"][:10])
+        rec_sint = dict(modalita="sql", verifiche=rec["verifiche"], estratto_il=d["estratto_il"], freschezza=rec.get("freschezza"))
+    else:
+        agg = _aggiornato_al(RADICE / "input")
+        rec_sint = dict(
+            prospetti_ok=sum(1 for x in rec["prospetti"] if x["ok"]), prospetti_tot=len(rec["prospetti"]),
+            prospetti_diff=[x for x in rec["prospetti"] if not x["ok"]],
+            ordini_diff=rec["ordini"]["differenze"], ordini_senza_importi=len(rec["ordini"]["avvisi"]),
+            ordini_totali=rec["ordini"]["n_totali"], v6=rec["v6"],
+            capi_senza_prospetto=rec.get("capi_senza_prospetto", []), responsabili=rec.get("responsabili"))
+    oggi = agg
     commesse = d["commesse"]
-    rec_sint = dict(
-        prospetti_ok=sum(1 for x in rec["prospetti"] if x["ok"]), prospetti_tot=len(rec["prospetti"]),
-        prospetti_diff=[x for x in rec["prospetti"] if not x["ok"]],
-        ordini_diff=rec["ordini"]["differenze"], ordini_senza_importi=len(rec["ordini"]["avvisi"]),
-        ordini_totali=rec["ordini"]["n_totali"], v6=rec["v6"],
-        capi_senza_prospetto=rec.get("capi_senza_prospetto", []), responsabili=rec.get("responsabili"))
     dati = dict(aggiornato_al=agg.strftime("%d/%m/%Y"), oggi=oggi.isoformat(), soglie=cfg, commesse=commesse,
                 riconciliazione=rec_sint, escluse={k: len(v) for k, v in d.get("escluse", {}).items()})
     ver = _versione()
     dati["versione"] = ver
     ov = {k: v for k, v in json.load(open(RADICE / "config/override.json", encoding="utf-8")).items() if not k.startswith("_")}
     dati["override"] = ov
-    sorgenti = json.load(open(RADICE / "data/sorgenti.json", encoding="utf-8"))
+    sorgenti = None if sql else json.load(open(RADICE / "data/sorgenti.json", encoding="utf-8"))
     from datetime import datetime as _dt
     payload = dict(dati=dati, sorgenti=sorgenti, generato=_dt.now().isoformat(timespec="seconds"))
     web = RADICE / "web"
@@ -113,7 +118,9 @@ def main():
     pw = os.environ.get("SICIET_DASHBOARD_PASSWORD") or (
         (RADICE / "config/password.txt").read_text(encoding="utf-8").strip() if (RADICE / "config/password.txt").exists() else "")
     cartella = cfg.get("pubblicazione", {}).get("cartella")
-    if pw and cartella:
+    if not pubblica:
+        print("Versione pubblica non generata (usa --pubblica per generarla).")
+    elif pw and cartella:
         dest = (RADICE / cartella).resolve()
         dest.mkdir(parents=True, exist_ok=True)
         (dest / "index.html").write_text(pagina("const DATI_CIFRATI = " + json.dumps(cifra(raw, pw, comprimi=True)) + ";"), encoding="utf-8")
