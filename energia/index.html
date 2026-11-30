@@ -134,7 +134,7 @@ const SCADENZE=[
   {txt:"Offerta gas «Anno Sicuro Gas» (0,70 €/Smc materia prima)",data:"2026-11-30"},
   {txt:"Condizioni contratto elettrico (prezzo fisso F1/F2/F3)",data:"2027-01-31"}
 ];
-const TABS=[["pan","Panoramica"],["conf","Confronto"],["el","Elettricità"],["gas","Gas"],["acq","Acqua"],["carb","Carburanti"],["emi","Emissioni"],["fv","Fotovoltaico"],["let","Letture contatori"],["flotta","Flotta"],["mon","Monitoraggio"],["ins","＋ Inserisci mese"],["dati","Dati"],["rif","Riferimenti"],["note","Note e dubbi"]];
+const TABS=[["pan","Panoramica"],["conf","Confronto"],["el","Elettricità"],["gas","Gas"],["acq","Acqua"],["carb","Carburanti"],["emi","Emissioni"],["fv","Fotovoltaico"],["let","Letture contatori"],["inv","Letture ricevute"],["flotta","Flotta"],["mon","Monitoraggio"],["ins","＋ Inserisci mese"],["dati","Dati"],["rif","Riferimenti"],["note","Note e dubbi"]];
 
 /* ---------- archivio e sincronizzazione ---------- */
 var ENERGIA_CONFIG={
@@ -147,13 +147,13 @@ var ENERGIA_CONFIG={
 };
 const CFG=ENERGIA_CONFIG;
 // Versione della pagina: va aumentata a ogni modifica, così in fondo si vede quale è in uso.
-const VERSIONE="2.7",DATA_VERSIONE="25/11/2026";
+const VERSIONE="2.8",DATA_VERSIONE="30/11/2026";
 const KEY="siciet_energia_data_v1",KP="siciet_energia_pwd",KN="siciet_energia_nome",KQ="siciet_energia_coda";
 const ls={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{localStorage.setItem(k,v);return true}catch(e){return false}},del(k){try{localStorage.removeItem(k)}catch(e){}}};
 const ARR={mensile:"mensili",el:"elettrico_dettaglio",gas:"gas_dettaglio",fv:"fv",fv30:"fv30",acqua:"acqua_fatture",carbtx:"carb_tx",km:"km_mensili",scheda:"monitoraggio"};
 const KEYOF={mensile:r=>`${r.anno}|${r.mese}|${r.vettore}`,el:r=>`${r.anno}|${r.mese}`,gas:r=>`${r.anno}|${r.mese}`,fv:r=>`${r.anno}|${r.mese}`,fv30:r=>`${r.anno}|${r.mese}`,acqua:r=>r.numero,carbtx:r=>`${r.anno}|${r.mese}|${r.fonte}`,km:r=>`${r.anno}|${r.mese}`,scheda:r=>`${r.pos}|${r.anno}`};
-const BASE=["siti","flotta","carburanti_per_mezzo_mese","note","fv_storico","fv_simulazione","fv_impianti","fv_ricavi","interventi","riferimenti","gse_pagamenti","km_gps","acqua_letture","letture_fv","fv_riferimento","gradi_giorno","fattori_emissione","pod_misure"];
-function vuoto(){return{siti:[],mensili:[],fv:[],elettrico_dettaglio:[],gas_dettaglio:[],km_mensili:[],monitoraggio:[],fv30:[],acqua_fatture:[],carb_tx:[],fv_storico:[],fv_simulazione:{},fv_impianti:[],fv_ricavi:[],interventi:[],riferimenti:[],gse_pagamenti:[],km_gps:[],acqua_letture:[],letture_fv:[],fv_riferimento:{},gradi_giorno:[],fattori_emissione:{},pod_misure:[],flotta:[],carburanti_per_mezzo_mese:[],note:{}}}
+const BASE=["siti","flotta","carburanti_per_mezzo_mese","note","fv_storico","fv_simulazione","fv_impianti","fv_ricavi","interventi","riferimenti","gse_pagamenti","km_gps","acqua_letture","letture_fv","fv_riferimento","gradi_giorno","fattori_emissione","pod_misure","gas_letture"];
+function vuoto(){return{siti:[],mensili:[],fv:[],elettrico_dettaglio:[],gas_dettaglio:[],km_mensili:[],monitoraggio:[],fv30:[],acqua_fatture:[],carb_tx:[],fv_storico:[],fv_simulazione:{},fv_impianti:[],fv_ricavi:[],interventi:[],riferimenti:[],gse_pagamenti:[],km_gps:[],acqua_letture:[],letture_fv:[],fv_riferimento:{},gradi_giorno:[],fattori_emissione:{},pod_misure:[],gas_letture:[],flotta:[],carburanti_per_mezzo_mese:[],note:{}}}
 function norm(o){const v=vuoto(),d=Object.assign({},o);for(const k in v)if(d[k]==null)d[k]=v[k];return d}
 function applyVoce(v){
   if(v.tipo==="base"){if(!v.dati)return false;const a=JSON.stringify(D[v.chiave]);D[v.chiave]=v.dati.v;return a!==JSON.stringify(v.dati.v)}
@@ -170,6 +170,7 @@ function vociDa(o){
   BASE.forEach(k=>{if(o[k]!=null)out.push({tipo:"base",chiave:k,dati:{v:o[k]}})});
   return out;
 }
+let INVII=[],inviiErr="";
 let D=null,tab="pan",charts=[],ultimo=0,timer=null,coda=[],stato="";
 try{coda=JSON.parse(ls.get(KQ)||"[]")}catch(e){}
 const operatore=()=>ls.get(KN)||"";
@@ -218,7 +219,8 @@ async function sincronizza(){
     const j=await api("/dati?da="+ultimo,"GET");
     let cambiato=false;j.voci.forEach(v=>{if(applyVoce(v))cambiato=true});
     ultimo=Math.max(0,j.ora-5000);stato="";sortD();mostraStato();
-    if(cambiato&&tab!=="ins")render();else if(cambiato)aggiornaMancanti();
+    if(cambiato&&tab!=="ins"&&tab!=="inv")render();else if(cambiato&&tab==="ins")aggiornaMancanti();
+    caricaInvii();
   }catch(e){
     if(e.auth){clearInterval(timer);avvia()}else{stato="⚠ "+e.message;mostraStato()}
   }
@@ -241,7 +243,7 @@ async function avvia(){
     const j=await api("/dati?da=0","GET");
     D=vuoto();j.voci.forEach(applyVoce);sortD();ultimo=Math.max(0,j.ora-5000);
     if(coda.length)coda.forEach(applyVoce);
-    show();
+    show();caricaInvii();
     timer=setInterval(sincronizza,Math.max(10,CFG.secondi||30)*1000);
   }catch(e){
     if(e.auth)mostraAccesso(e.message);
@@ -268,7 +270,7 @@ function importa(obj){
   if(patch||CFG.api){
     if(!patch&&D&&D.mensili.length&&!confirm("I dati del file sostituiranno quelli già presenti per gli stessi mesi. Continuare?"))return;
     // le letture dei contatori e i km GPS si uniscono a quelli già presenti
-    [["km_gps",r=>r.anno+"|"+r.mese+"|"+r.targa],["acqua_letture",r=>r.data],["letture_fv",r=>r.anno+"|"+r.mese],["gradi_giorno",r=>r.anno+"|"+r.mese],["pod_misure",r=>r.pod+"|"+r.anno+"|"+r.mese]].forEach(([k,kf])=>{
+    [["km_gps",r=>r.anno+"|"+r.mese+"|"+r.targa],["acqua_letture",r=>r.data],["letture_fv",r=>r.anno+"|"+r.mese],["gradi_giorno",r=>r.anno+"|"+r.mese],["pod_misure",r=>r.pod+"|"+r.anno+"|"+r.mese],["gas_letture",r=>r.data]].forEach(([k,kf])=>{
       if(patch&&Array.isArray(obj[k])){const m=new Map(((D&&D[k])||[]).map(r=>[kf(r),r]));obj[k].forEach(r=>m.set(kf(r),r));obj=Object.assign({},obj,{[k]:[...m.values()]})}
     });
     const v=vociDa(obj);saveVoci(v);
@@ -314,7 +316,7 @@ document.getElementById("loginForm").addEventListener("submit",async e=>{
 });
 function buildTabs(){
   const n=document.getElementById("tabs");
-  n.innerHTML=TABS.map(([k,t])=>`<button data-k="${k}" class="${k===tab?"on":""}">${t}</button>`).join("");
+  n.innerHTML=TABS.map(([k,t])=>`<button data-k="${k}" class="${k===tab?"on":""}">${t}${k==="inv"&&INVII.length?" ("+INVII.length+")":""}</button>`).join("");
   n.onclick=e=>{const k=e.target.dataset.k;if(k){tab=k;buildTabs();render()}};
 }
 
@@ -412,10 +414,11 @@ function dEl(){altriPodChart();
 }
 function vGas(){
   return`<div class="grid wide">${box("g1","Consumo mensile per anno (Smc)")}${box("g2","Consumo annuo (Smc)")}${box("g3","Costo annuo (€)")}${box("g4","Costo medio €/Smc")}</div>
+  ${gasLett()}
   ${gasGG()}
   <p class="muted" style="margin-top:10px">Uso: riscaldamento uffici e acqua calda sanitaria. Il 2024 proviene dalla Diagnosi energetica (nessuna fattura nel progetto).</p>`;
 }
-function dGas(){gasGGChart();yearLines("g1","gas","Smc");annualBars("g2","gas","Smc");costBars("g3","gas");unitCost("g4","gas","Smc")}
+function dGas(){gasLettDom();gasGGChart();yearLines("g1","gas","Smc");annualBars("g2","gas","Smc");costBars("g3","gas");unitCost("g4","gas","Smc")}
 const CARB=["gasolio","benzina","HVO","AdBlue"];
 function vCarb(){
   const lm=lastMonth("gasolio");
@@ -1414,6 +1417,102 @@ function lRiempi(r){
   if(c.i30.prod!=null&&(!f3||f3.produzione_kwh==null))out.push({tipo:"fv30",chiave:`${r.anno}|${r.mese}`,dati:Object.assign({importo_vendita:null,importo_incentivo:null},f3||{},{anno:r.anno,mese:r.mese,produzione_kwh:c.i30.prod,note:nt})});
   return out;
 }
+/* letture ricevute dalla pagina «Registro letture» (chi le inserisce non ha accesso ai dati) */
+async function caricaInvii(){
+  if(!CFG.api||!D)return;
+  try{
+    const j=await api("/invii?stato=nuova","GET"),cambiato=JSON.stringify(j.invii)!==JSON.stringify(INVII);
+    INVII=j.invii;inviiErr="";
+    if(cambiato){buildTabs();if(tab==="inv")render()}
+  }catch(e){inviiErr=e.message}
+}
+const paginaLetture=()=>new URL("../letture/",location.href).href;
+const tipoInv={fv:"⚡ Energia elettrica / Fotovoltaico",gas:"🔥 Gas",acqua:"💧 Acqua"};
+function meseDi(d){const y=+d.slice(0,4),m=+d.slice(5,7);return +d.slice(8,10)>=20?{y,m}:{y:m===1?y-1:y,m:m===1?12:m-1}}
+function lDaInvio(inv,A,M){
+  const old=lMese(A,M)||{},r=JSON.parse(JSON.stringify(old));Object.assign(r,{anno:A,mese:M,data:inv.data,inserita_da:inv.nome});r.sub=r.sub||{};
+  const pr=lPrevRec(r);
+  LIMP.forEach(([imp,nm])=>{r[imp]=r[imp]||{};LGRP.forEach(([gr,gn])=>{
+    const a=inv.valori[imp]&&inv.valori[imp][gr];if(!a)return;
+    const pb=pr&&pr[imp]&&pr[imp][gr]&&ok3(pr[imp][gr].a)?pr[imp][gr].a:null,op=old[imp]&&old[imp][gr]&&ok3(old[imp][gr].p)?old[imp][gr].p:null,p=pb||op;
+    if(p&&a.some((x,k)=>x<p[k]))throw new Error(nm+" – "+gn+": una lettura è inferiore alla precedente ("+p.join(" / ")+"). Rifiuta la lettura o correggi il mese scelto.");
+    r[imp][gr]={a:a.slice(),p:p?p.slice():null}})});
+  LSUB.forEach(([k,nm])=>{const v=inv.valori.sub&&inv.valori.sub[k];if(typeof v!=="number")return;const pv=pr&&pr.sub&&pr.sub[k];
+    if(typeof pv==="number"&&v<pv)throw new Error(nm+": la lettura è inferiore alla precedente ("+pv+"). Rifiuta la lettura o correggi il mese scelto.");
+    r.sub[k]=v});
+  if(inv.nota)r.nota=((old.nota?old.nota+" · ":"")+inv.nota).slice(0,300);
+  return r;
+}
+function vInv(){
+  const link=paginaLetture();
+  const top=`<div class="card"><h2>Pagina per chi inserisce le letture</h2>
+    <p class="muted">Chi legge i contatori usa una pagina a parte, senza password e senza accesso ai dati: sceglie che lettura inserire e scrive il proprio nome. Le letture arrivano qui e diventano dati solo quando le accetti. La pagina non è collegata al portale né a questa dashboard.</p>
+    <div class="tools"><input id="invLink" readonly value="${esc(link)}" style="flex:1;min-width:240px;padding:8px 10px;border-radius:8px;border:1px solid var(--border);background:var(--card);color:var(--text)"><button class="btn" id="invCopia">Copia</button><a class="btn" href="${esc(link)}" target="_blank" rel="noopener">Apri</a></div></div>`;
+  if(!CFG.api)return top+`<div class="alert warn" style="margin-top:12px">Le letture inviate dalla pagina dedicata arrivano solo con il servizio condiviso: in modalità locale non ci sono.</div>`;
+  const err=inviiErr?`<div class="alert warn" style="margin-top:12px">Non riesco a leggere le letture ricevute: ${esc(inviiErr)}. Se il messaggio dice «Richiesta sconosciuta», il servizio su Cloudflare va aggiornato con l'ultima versione di <code>api/worker.js</code>.</div>`:"";
+  if(!INVII.length)return top+err+`<div class="card" style="margin-top:14px"><p class="muted">Nessuna lettura in attesa.</p></div>`;
+  const cy=new Date().getFullYear(),ya=[cy,cy-1,cy-2];
+  const card=inv=>{
+    const dt=inv.data,{y,m}=meseDi(dt);
+    const av=inv.avvisi?`<div class="alert warn">Avvisi al momento dell'invio: ${esc(inv.avvisi)}</div>`:"";
+    let corpo="",mese="";
+    if(inv.tipo==="fv"){
+      mese=`<div class="tools"><span class="muted">Mese di competenza</span><select id="invA${inv.id}">${ya.concat(ya.includes(y)?[]:[y]).sort().reverse().map(a=>`<option ${a===y?"selected":""}>${a}</option>`).join("")}</select><select id="invM${inv.id}">${MESI.map((n,i)=>`<option value="${i+1}" ${i+1===m?"selected":""}>${n}</option>`).join("")}</select></div>`;
+      let r=null,er="";try{r=lDaInvio(inv,y,m)}catch(e){er=e.message}
+      if(r){const c=lCalc(r),su=LSUB.map(([k,nm])=>[nm,lSub(r,k)]);
+        const pz=[];LIMP.forEach(([imp,nm])=>{const x=c[imp];if(x.prod!=null||x.imm!=null||x.prel!=null)pz.push(`<b>${nm}</b>: produzione ${NF(x.prod)} · immissione ${NF(x.imm)} · autoconsumo ${NF(x.auto)} · prelievo ${NF(x.prel)} kWh`)});
+        if(su.some(x=>x[1]!=null))pz.push("Contatori interni: "+su.map(x=>x[0]+" "+NF(x[1])+" kWh").join(" · "));
+        const ct=lControlli(r);
+        corpo=(pz.length?`<p>${pz.join("<br>")}</p>`:`<p class="muted">Consumi non calcolabili: manca la lettura del mese prima (si registra comunque).</p>`)+ct.map(x=>`<div class="alert warn">${x.nome}: la lettura dà ${NF(x.mis)} kWh, ${x.fonte} ${NF(x.rif,1)} kWh.</div>`).join("")}
+      else corpo=`<div class="alert err">${esc(er)}</div>`;
+    }else{
+      const l=inv.valori.lettura;
+      if(inv.tipo==="acqua"){const pv=aqAnchors().filter(p=>p.d<dt).pop();corpo=`<p>Lettura <b>${NF(l,3)} m³</b>${pv?` · dal ${itd(pv.d)} (${NF(pv.v,3)}): <b>${NF(l-pv.v,1)} m³</b> in ${gg(dt)-gg(pv.d)} giorni (${NF((l-pv.v)/Math.max(1,gg(dt)-gg(pv.d)),2)} m³ al giorno)`:""}</p>`}
+      else{const pv=D.gas_letture.filter(r=>r.data<dt).slice(-1)[0];corpo=`<p>Lettura <b>${NF(l,3)} m³</b>${pv?` · dal ${itd(pv.data)} (${NF(pv.lettura,3)}): <b>${NF(l-pv.lettura,1)} m³</b> in ${gg(dt)-gg(pv.data)} giorni`:""}</p>`}
+    }
+    return`<div class="card" style="margin-top:14px"><h2>${tipoInv[inv.tipo]}</h2>
+      <p class="muted">Lettura del ${itd(dt)} · inviata da <b>${esc(inv.nome)}</b> il ${esc(String(inv.quando).slice(0,16).replace("T"," "))}${inv.nota?" · nota: "+esc(inv.nota):""}</p>${av}${mese}${corpo}
+      <div class="tools" style="margin-top:8px"><button class="btn primary invOk" data-id="${inv.id}">Accetta</button><button class="btn invNo" data-id="${inv.id}">Rifiuta</button></div></div>`};
+  return top+err+INVII.map(card).join("");
+}
+async function invEsito(id,stato){
+  await api("/invii/esito","POST",{id,stato,operatore:operatore()});
+  INVII=INVII.filter(x=>x.id!==id);buildTabs();render();
+}
+async function invAccetta(id){
+  const inv=INVII.find(x=>x.id===id);if(!inv)return;
+  try{
+    if(inv.tipo==="fv"){
+      const A=+document.getElementById("invA"+id).value,M=+document.getElementById("invM"+id).value,r=lDaInvio(inv,A,M);
+      const parz=!!r.data&&+r.data.slice(8,10)<new Date(A,M,0).getDate()-2;
+      if(parz&&!confirm("La lettura è del "+itd(r.data)+", prima della fine del mese: la salvo, ma i consumi del mese saranno parziali e non completo i dati del fotovoltaico. Continuare?"))return;
+      lApplica(r,parz,true);
+    }else if(inv.tipo==="acqua"){
+      const an=aqAnchors().filter(p=>p.d!==inv.data),pr=an.filter(p=>p.d<inv.data).pop(),nx=an.find(p=>p.d>inv.data),v=inv.valori.lettura;
+      if((pr&&v<pr.v)||(nx&&v>nx.v))throw new Error("La lettura non è coerente con le altre: il contatore non può tornare indietro. Rifiutala o correggila a mano nella scheda Acqua.");
+      const nota=("inserita da "+inv.nome+(inv.nota?" – "+inv.nota:"")).slice(0,120);
+      const arr=D.acqua_letture.filter(r=>r.data!==inv.data).concat([{data:inv.data,lettura:v,nota}]).sort((a,b)=>a.data.localeCompare(b.data));
+      saveVoci([{tipo:"base",chiave:"acqua_letture",dati:{v:arr}}]);toast("Lettura dell'acqua registrata");
+    }else{
+      const pr=D.gas_letture.filter(r=>r.data<inv.data).slice(-1)[0],nx=D.gas_letture.find(r=>r.data>inv.data),v=inv.valori.lettura;
+      if((pr&&v<pr.lettura)||(nx&&v>nx.lettura))throw new Error("La lettura non è coerente con le altre: il contatore non può tornare indietro. Rifiutala o correggila a mano nella scheda Gas.");
+      const arr=D.gas_letture.filter(r=>r.data!==inv.data).concat([{data:inv.data,lettura:v,nota:inv.nota||undefined,da:inv.nome}]).sort((a,b)=>a.data.localeCompare(b.data));
+      saveVoci([{tipo:"base",chiave:"gas_letture",dati:{v:arr}}]);toast("Lettura del gas registrata");
+    }
+    await invEsito(id,"accettata");
+  }catch(e){alert(e.message)}
+}
+function dInv(){
+  const cp=document.getElementById("invCopia");
+  if(cp)cp.onclick=()=>{const i=document.getElementById("invLink");i.select();try{navigator.clipboard.writeText(i.value)}catch(e){document.execCommand("copy")}toast("Indirizzo copiato")};
+  document.querySelectorAll(".invOk").forEach(b=>b.onclick=()=>invAccetta(+b.dataset.id));
+  document.querySelectorAll(".invNo").forEach(b=>b.onclick=async()=>{if(!confirm("Rifiutare questa lettura? Non verrà registrata."))return;try{await invEsito(+b.dataset.id,"rifiutata")}catch(e){alert(e.message)}});
+  CFG.api&&INVII.length&&INVII.filter(x=>x.tipo==="fv").forEach(inv=>{
+    const sa=document.getElementById("invA"+inv.id),sm=document.getElementById("invM"+inv.id);
+    if(sa)sa.onchange=sm.onchange=()=>{const c=sa.closest(".card"),nx=document.createElement("div");
+      let r=null,er="";try{r=lDaInvio(inv,+sa.value,+sm.value)}catch(e){er=e.message}
+      const old=c.querySelector(".alert.err");if(er){if(!old){const a=document.createElement("div");a.className="alert err";a.textContent=er;sm.closest(".tools").after(a)}else old.textContent=er}else if(old)old.remove()}});
+}
 let lA=null,lM=null;
 const pnum=t=>{t=String(t==null?"":t).trim();if(!t)return null;const v=parseFloat(t.replace(/\./g,"").replace(",","."));return isNaN(v)?null:v};
 function lAnomalie(){
@@ -1486,11 +1585,14 @@ function lSalva(){
   // lettura fatta prima della fine del mese: il mese non è completo, quindi non si toccano i dati del fotovoltaico
   const parz=!!r.data&&+r.data.slice(8,10)<new Date(r.anno,r.mese,0).getDate()-2;
   if(parz&&!confirm("La lettura è del "+itd(r.data)+", prima della fine del mese: la salvo, ma i consumi del mese saranno parziali e non completo i dati del fotovoltaico. Continuare?"))return;
+  lApplica(r,parz);
+}
+function lApplica(r,parz,senzaRender){
   const arr=D.letture_fv.filter(x=>!(x.anno===r.anno&&x.mese===r.mese)).concat([r]).sort((a,b)=>a.anno-b.anno||a.mese-b.mese);
   saveVoci([{tipo:"base",chiave:"letture_fv",dati:{v:arr}}]);
   const ex=parz?[]:lRiempi(r);if(ex.length)saveVoci(ex);
   toast("Lettura di "+MESI[r.mese-1].toLowerCase()+" "+r.anno+" salvata"+(ex.length?" e dati del fotovoltaico completati":""));
-  const i=r.anno*12+r.mese;lA=Math.floor(i/12);lM=i%12+1;render();
+  const i=r.anno*12+r.mese;lA=Math.floor(i/12);lM=i%12+1;if(!senzaRender)render();
 }
 function dLett(){
   const sA=document.getElementById("lAnno"),sM=document.getElementById("lMese");
@@ -1622,7 +1724,26 @@ function altriPodChart(){
   const c=COL();podSiti().forEach((x,i)=>{if(!document.getElementById("pp"+i))return;
     chart("pp"+i,{type:"bar",data:{labels:x.r.map(r=>MESI[r.mese-1].slice(0,3)+" "+String(r.anno).slice(2)+(r.parziale?"*":"")),datasets:["F1","F2","F3"].map((k,j)=>({label:k,data:x.r.map(r=>r.prel_kwh[j]),backgroundColor:c[j]}))},options:{scales:{x:{stacked:true,ticks:{maxTicksLimit:12}},y:{stacked:true,title:{display:true,text:"kWh"}}}}})});
 }
-const VIEWS={pan:[vPan,dPan],conf:[vConf,dConf],el:[vEl,dEl],gas:[vGas,dGas],acq:[vAcq,dAcq],carb:[vCarb,dCarb],fv:[vFv,dFv],let:[vLett,dLett],emi:[vEmi,dEmi],flotta:[vFlotta,()=>{}],mon:[vMon,dMon],ins:[vIns,dIns],dati:[vDati,dDati],rif:[vRif,dRif],note:[vNote,()=>{}]};
+
+/* ---------- letture del contatore del gas ---------- */
+function gasLett(){
+  const L=D.gas_letture,righe=L.map((r,i)=>{const p=L[i-1],g=p?gg(r.data)-gg(p.data):null,c=p?r.lettura-p.lettura:null;
+    return`<tr><td class="l">${itd(r.data)}</td><td>${NF(r.lettura,3)}</td><td>${c!=null?NF(c,1):""}</td><td>${g?NF(c/g,2):""}</td><td class="l" style="color:var(--muted)">${esc(r.da?"da "+r.da:"")}${r.nota?" · "+esc(r.nota):""}</td><td><button class="btn gLX" data-d="${r.data}" title="Elimina">🗑</button></td></tr>`}).reverse().join("");
+  return`<div class="card" style="margin-top:14px"><h2>Letture del contatore del gas</h2>
+    ${L.length?`<div class="scroll"><table><thead><tr><th class="l">Data</th><th>Lettura m³</th><th>Consumo dalla lettura prima (m³)</th><th>m³ al giorno</th><th class="l">Inserita da</th><th></th></tr></thead><tbody>${righe}</tbody></table></div>`:'<p class="muted">Nessuna lettura registrata.</p>'}
+    <div class="tools" style="margin-top:10px"><label class="f"><span>Data lettura</span><input id="gl_d" type="date" value="${new Date().toISOString().slice(0,10)}"></label><label class="f"><span>Lettura m³</span><input id="gl_v" inputmode="decimal" placeholder="es. 1250,5"></label><button class="btn primary" id="gl_salva">Salva la lettura</button></div>
+    <p class="muted" style="margin-top:6px">Le letture possono arrivare anche dalla pagina per chi legge i contatori (scheda Letture ricevute).</p></div>`;
+}
+function gasLettDom(){
+  const sv=document.getElementById("gl_salva");
+  if(sv)sv.onclick=()=>{const d=document.getElementById("gl_d").value,v=pnum(document.getElementById("gl_v").value);
+    if(!d||!(v>0))return alert("Indica la data e la lettura del contatore.");
+    const pr=D.gas_letture.filter(r=>r.data<d).slice(-1)[0],nx=D.gas_letture.find(r=>r.data>d);
+    if((pr&&v<pr.lettura)||(nx&&v>nx.lettura))return alert("La lettura non è coerente con le altre: il contatore non può tornare indietro.");
+    saveVoci([{tipo:"base",chiave:"gas_letture",dati:{v:D.gas_letture.filter(r=>r.data!==d).concat([{data:d,lettura:v}]).sort((a,b)=>a.data.localeCompare(b.data))}}]);toast("Lettura salvata");render()};
+  document.querySelectorAll(".gLX").forEach(b=>b.onclick=()=>{if(confirm("Eliminare questa lettura?")){saveVoci([{tipo:"base",chiave:"gas_letture",dati:{v:D.gas_letture.filter(r=>r.data!==b.dataset.d)}}]);render()}});
+}
+const VIEWS={pan:[vPan,dPan],conf:[vConf,dConf],el:[vEl,dEl],gas:[vGas,dGas],acq:[vAcq,dAcq],carb:[vCarb,dCarb],fv:[vFv,dFv],let:[vLett,dLett],inv:[vInv,dInv],emi:[vEmi,dEmi],flotta:[vFlotta,()=>{}],mon:[vMon,dMon],ins:[vIns,dIns],dati:[vDati,dDati],rif:[vRif,dRif],note:[vNote,()=>{}]};
 function render(){
   charts.forEach(c=>c.destroy());charts=[];
   const [v,d]=VIEWS[tab];

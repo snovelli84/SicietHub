@@ -33,6 +33,14 @@
  *   scheda    valore dell'indicatore nella scheda di monitoraggio (chiave posizione|anno)
  *   base      dati fissi (siti, flotta, note…) caricati con l'importazione del file
  * Se due dispositivi salvano la stessa voce vale l'ultima arrivata.
+ *
+ * Letture inviate da chi non ha la password (pagina /letture/, senza accesso ai dati):
+ *   POST  /invio           (senza password) { tipo: fv | gas | acqua, nome, data, valori, nota, conferma }
+ *                          salva la lettura come «nuova» in una tabella a parte, senza toccare i dati.
+ *                          Risponde solo ok oppure avvisi; non restituisce nessun dato.
+ *   GET   /invii?stato=    (con password) elenco delle letture ricevute (nuova | accettata | rifiutata)
+ *   POST  /invii/esito     (con password) { id, stato: accettata | rifiutata }
+ * Le letture ricevute diventano dati solo quando qualcuno le accetta dalla pagina SICIET Energia.
  */
 
 const MB = 1024 * 1024;
@@ -85,6 +93,8 @@ let tabellePronte = false;
 async function tabelle(db){
   if(tabellePronte) return;
   await db.batch([
+    db.prepare("CREATE TABLE IF NOT EXISTS invii (id INTEGER PRIMARY KEY AUTOINCREMENT, tipo TEXT NOT NULL, nome TEXT NOT NULL, data TEXT NOT NULL, valori TEXT NOT NULL, nota TEXT NOT NULL DEFAULT '', avvisi TEXT NOT NULL DEFAULT '', stato TEXT NOT NULL DEFAULT 'nuova', ip TEXT NOT NULL DEFAULT '', quando TEXT NOT NULL, esito_quando TEXT NOT NULL DEFAULT '', esito_da TEXT NOT NULL DEFAULT '')"),
+    db.prepare("CREATE INDEX IF NOT EXISTS invii_stato ON invii (stato, id)"),
     db.prepare("CREATE TABLE IF NOT EXISTS voci (tipo TEXT NOT NULL, chiave TEXT NOT NULL, dati TEXT NOT NULL, eliminata INTEGER NOT NULL DEFAULT 0, operatore TEXT NOT NULL DEFAULT '', quando TEXT NOT NULL, agg INTEGER NOT NULL, PRIMARY KEY (tipo, chiave))"),
     db.prepare("CREATE INDEX IF NOT EXISTS voci_agg ON voci (agg)")
   ]);
@@ -103,17 +113,165 @@ function voce(v){
   return { tipo: v.tipo, chiave, dati, eliminata: 0 };
 }
 
+/* ---------- letture inviate da chi non ha la password ---------- */
+const MAX_INVII_ORA = 15;      // per indirizzo
+const MAX_INVII_NUOVI = 400;   // letture in attesa
+const LIM_FV = { i20: { prod: 6000, imm: 4000, prel: 9000 }, i30: { prod: 9000, imm: 9000, prel: 500 } };
+const LIM_SUB = 6000, LIM_GAS = 1500, LIM_ACQUA = 1000;
+const FASCE = [0, 1, 2];
+
+function numero(v, max, nome){
+  if(typeof v !== "number" || !isFinite(v) || v < 0 || v > max) throw new Errore(400, "Valore non valido: " + nome + ".");
+  return Math.round(v * 1000) / 1000;
+}
+function validaInvio(d){
+  const tipo = d.tipo;
+  if(["fv", "gas", "acqua"].indexOf(tipo) < 0) throw new Errore(400, "Tipo di lettura non valido.");
+  const nome = testo(d.nome, 60).replace(/\s+/g, " ");
+  if(nome.length < 3) throw new Errore(400, "Scrivi il tuo nome e cognome.");
+  const data = testo(d.data, 10);
+  if(!/^\d{4}-\d\d-\d\d$/.test(data) || isNaN(Date.parse(data + "T00:00:00Z"))) throw new Errore(400, "Data non valida.");
+  const g = (Date.parse(data + "T00:00:00Z") - Date.now()) / 864e5;
+  if(g > 1) throw new Errore(400, "La data non può essere nel futuro.");
+  if(g < -45) throw new Errore(400, "La data è troppo vecchia (oltre 45 giorni).");
+  const nota = testo(d.nota, 200);
+  const v = d.valori;
+  if(!v || typeof v !== "object") throw new Errore(400, "Mancano i valori della lettura.");
+  const valori = {};
+  if(tipo === "fv"){
+    let n = 0;
+    ["i20", "i30"].forEach(imp => {
+      if(!v[imp]) return;
+      const o = {};
+      ["prod", "imm", "prel"].forEach(gr => {
+        const a = v[imp][gr];
+        if(a == null) return;
+        if(!Array.isArray(a) || a.length !== 3) throw new Errore(400, "Servono tutte e tre le fasce (A1, A2, A3).");
+        o[gr] = a.map((x, i) => numero(x, 99999999, imp + " " + gr + " A" + (i + 1)));
+        n++;
+      });
+      if(Object.keys(o).length) valori[imp] = o;
+    });
+    if(v.sub){
+      const sub = {};
+      ["uffici", "off1", "off2"].forEach(k => { if(v.sub[k] != null){ sub[k] = numero(v.sub[k], 99999999, k); n++; } });
+      if(Object.keys(sub).length) valori.sub = sub;
+    }
+    if(!n) throw new Errore(400, "Inserisci almeno una lettura.");
+  }else{
+    valori.lettura = numero(v.lettura, 99999999, "lettura");
+    if(!(valori.lettura > 0)) throw new Errore(400, "Inserisci la lettura del contatore.");
+  }
+  return { tipo, nome, data, nota, valori };
+}
+// ultimo valore noto per confronto: dalle letture già ricevute (non rifiutate) e da quelle già nei dati
+async function ultimoNoto(db, tipo){
+  const r = await db.prepare("SELECT data, valori FROM invii WHERE tipo = ?1 AND stato != 'rifiutata' ORDER BY data DESC, id DESC LIMIT 1").bind(tipo).all();
+  let best = r.results.length ? { data: r.results[0].data, valori: JSON.parse(r.results[0].valori) } : null;
+  try{
+    if(tipo === "fv"){
+      const x = await db.prepare("SELECT dati FROM voci WHERE tipo = 'base' AND chiave = 'letture_fv' AND eliminata = 0").all();
+      if(x.results.length){
+        const arr = (JSON.parse(x.results[0].dati) || {}).v || [];
+        const u = arr.slice().sort((a, b) => a.anno * 12 + a.mese - b.anno * 12 - b.mese).pop();
+        if(u){
+          const dt = u.data || (u.anno + "-" + String(u.mese).padStart(2, "0") + "-28");
+          const val = {};
+          ["i20", "i30"].forEach(imp => { if(u[imp]){ val[imp] = {}; ["prod", "imm", "prel"].forEach(gr => { if(u[imp][gr] && u[imp][gr].a) val[imp][gr] = u[imp][gr].a; }); } });
+          if(u.sub) val.sub = u.sub;
+          if(!best || dt >= best.data) best = { data: dt, valori: val };
+        }
+      }
+    }else{
+      const chiave = tipo === "acqua" ? "acqua_letture" : "gas_letture";
+      const x = await db.prepare("SELECT dati FROM voci WHERE tipo = 'base' AND chiave = ?1 AND eliminata = 0").bind(chiave).all();
+      if(x.results.length){
+        const arr = (JSON.parse(x.results[0].dati) || {}).v || [];
+        const u = arr.slice().sort((a, b) => a.data.localeCompare(b.data)).pop();
+        if(u && (!best || u.data >= best.data)) best = { data: u.data, valori: { lettura: u.lettura } };
+      }
+    }
+  }catch(_){ /* il confronto è solo un aiuto: se i dati non si leggono si va avanti */ }
+  return best;
+}
+const somma = a => a.reduce((x, y) => x + y, 0);
+function avvisiInvio(inv, prec){
+  const av = [];
+  if(!prec) return av;
+  const v = inv.valori, p = prec.valori;
+  if(inv.tipo === "fv"){
+    ["i20", "i30"].forEach(imp => ["prod", "imm", "prel"].forEach(gr => {
+      if(!(v[imp] && v[imp][gr] && p[imp] && p[imp][gr])) return;
+      const d = somma(v[imp][gr]) - somma(p[imp][gr]);
+      const nome = (imp === "i20" ? "Impianto 20 kW" : "Impianto 30 kW") + ", " + (gr === "prod" ? "produzione" : gr === "imm" ? "immissione" : "prelievo");
+      if(d < 0) av.push(nome + ": la lettura è più bassa dell'ultima ricevuta. Ricontrolla le cifre.");
+      else if(d > LIM_FV[imp][gr]) av.push(nome + ": la lettura è molto più alta dell'ultima ricevuta. Ricontrolla le cifre.");
+    }));
+    const nomi = { uffici: "Contatore uffici", off1: "Contatore officina 1", off2: "Contatore officina 2" };
+    if(v.sub && p.sub) Object.keys(v.sub).forEach(k => {
+      if(typeof p.sub[k] !== "number") return;
+      const d = v.sub[k] - p.sub[k];
+      if(d < 0) av.push(nomi[k] + ": la lettura è più bassa dell'ultima ricevuta. Ricontrolla le cifre.");
+      else if(d > LIM_SUB) av.push(nomi[k] + ": la lettura è molto più alta dell'ultima ricevuta. Ricontrolla le cifre.");
+    });
+  }else if(typeof p.lettura === "number"){
+    const d = v.lettura - p.lettura, lim = inv.tipo === "gas" ? LIM_GAS : LIM_ACQUA;
+    if(d < 0) av.push("La lettura è più bassa dell'ultima ricevuta. Ricontrolla le cifre.");
+    else if(d > lim) av.push("La lettura è molto più alta dell'ultima ricevuta. Ricontrolla le cifre (virgola dei decimali?).");
+  }
+  return av;
+}
+async function invio(request, env, db){
+  const d = await corpo(request, 20 * 1024);
+  if(!d || typeof d !== "object") throw new Errore(400, "Dati non validi.");
+  if(d.sito) return json(env, 200, { ok: true });          // campo trappola per i programmi automatici
+  const inv = validaInvio(d);
+  const ip = (request.headers.get("CF-Connecting-IP") || "").slice(0, 64);
+  const da = new Date(Date.now() - 3600 * 1000).toISOString();
+  const c = await db.prepare("SELECT COUNT(*) AS n FROM invii WHERE ip = ?1 AND quando > ?2").bind(ip, da).all();
+  if(c.results[0].n >= MAX_INVII_ORA) throw new Errore(429, "Troppi invii: riprova più tardi.");
+  const t = await db.prepare("SELECT COUNT(*) AS n FROM invii WHERE stato = 'nuova'").all();
+  if(t.results[0].n >= MAX_INVII_NUOVI) throw new Errore(429, "Ci sono troppe letture in attesa: avvisa chi gestisce i dati.");
+  const avvisi = avvisiInvio(inv, await ultimoNoto(db, inv.tipo));
+  if(avvisi.length && d.conferma !== true) return json(env, 200, { ok: false, avvisi });
+  await db.prepare("INSERT INTO invii (tipo, nome, data, valori, nota, avvisi, ip, quando) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)")
+    .bind(inv.tipo, inv.nome, inv.data, JSON.stringify(inv.valori), inv.nota, avvisi.join(" "), ip, new Date().toISOString()).run();
+  return json(env, 200, { ok: true });
+}
+
 async function handle(request, env){
   if(request.method === "OPTIONS") return new Response(null, { status: 204, headers: cors(env) });
   try{
     if(!env.DB || !env.PASSWORD) throw new Errore(500, "Servizio non configurato: mancano il database (DB) o la password (PASSWORD).");
-    if(!uguale(request.headers.get("X-Password"), env.PASSWORD)) throw new Errore(401, "Password non corretta.");
     const url = new URL(request.url), db = env.DB, m = request.method;
     const p = url.pathname.replace(/^\/+|\/+$/g, "").split("/");
     if(p[0] === "api") p.shift();
+    // unica rotta senza password: l'invio di una lettura (finisce in una coda, non nei dati)
+    if(p[0] === "invio"){
+      await tabelle(db);
+      if(m === "GET") return json(env, 200, { ok: true });
+      if(m === "POST") return await invio(request, env, db);
+      throw new Errore(404, "Richiesta sconosciuta.");
+    }
+    if(!uguale(request.headers.get("X-Password"), env.PASSWORD)) throw new Errore(401, "Password non corretta.");
     await tabelle(db);
 
     if(p[0] === "ping" && m === "GET") return json(env, 200, { ok: true });
+    if(p[0] === "invii"){
+      if(m === "GET"){
+        const st = ["nuova", "accettata", "rifiutata"].indexOf(url.searchParams.get("stato")) >= 0 ? url.searchParams.get("stato") : "nuova";
+        const r = await db.prepare("SELECT id, tipo, nome, data, valori, nota, avvisi, stato, quando FROM invii WHERE stato = ?1 ORDER BY id DESC LIMIT 200").bind(st).all();
+        return json(env, 200, { invii: r.results.map(x => Object.assign({}, x, { valori: JSON.parse(x.valori) })) });
+      }
+      if(m === "POST" && p[1] === "esito"){
+        const d = await corpo(request, 4 * 1024);
+        const id = Number(d && d.id), stato = d && d.stato;
+        if(!Number.isInteger(id) || ["accettata", "rifiutata"].indexOf(stato) < 0) throw new Errore(400, "Esito non valido.");
+        await db.prepare("UPDATE invii SET stato = ?1, esito_quando = ?2, esito_da = ?3 WHERE id = ?4").bind(stato, new Date().toISOString(), testo(d.operatore, 100), id).run();
+        return json(env, 200, { ok: true });
+      }
+      throw new Errore(404, "Richiesta sconosciuta.");
+    }
     if(p[0] !== "dati") throw new Errore(404, "Richiesta sconosciuta.");
 
     if(m === "GET"){

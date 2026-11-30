@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#1472b8">
+<title>Registro letture</title>
+<style>
+:root{--bg:#f2f5f9;--card:#fff;--text:#1b2733;--muted:#5d6b7a;--border:#d5dde6;--pri:#1472b8;--pri-t:#fff;--ok:#1e7d3c;--ok-bg:#e3f4e8;--warn:#7a5600;--warn-bg:#fff4d6;--err:#b3261e;--err-bg:#fbe4e2;--in:#fff}
+@media (prefers-color-scheme:dark){:root{--bg:#10171e;--card:#18222c;--text:#e6edf3;--muted:#9aa8b6;--border:#2b3946;--pri:#3b9be0;--pri-t:#08121b;--ok:#7fd59a;--ok-bg:#16301f;--warn:#f1d38a;--warn-bg:#3a3018;--err:#f2b8b5;--err-bg:#3a1d1b;--in:#101820}}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--text);font:17px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:640px;margin:0 auto;padding:18px 16px 40px}
+h1{font-size:1.45rem;margin:6px 0 4px}
+h2{font-size:1.15rem;margin:0 0 10px}
+h3{font-size:1rem;margin:16px 0 6px}
+p{margin:0 0 10px}
+.muted{color:var(--muted);font-size:.93rem}
+.card{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:16px;margin-top:14px}
+label{display:block;font-weight:600;margin:0 0 4px}
+input{width:100%;font:inherit;padding:12px;border-radius:10px;border:1px solid var(--border);background:var(--in);color:var(--text)}
+input:focus{outline:2px solid var(--pri);outline-offset:1px}
+.big{display:flex;align-items:center;gap:14px;width:100%;text-align:left;font:inherit;font-weight:600;font-size:1.1rem;padding:18px 16px;margin-top:10px;border-radius:12px;border:1px solid var(--border);background:var(--card);color:var(--text);cursor:pointer}
+.big:active{background:var(--bg)}
+.big .ico{font-size:1.7rem;width:2.2rem;text-align:center}
+.big small{display:block;font-weight:400;color:var(--muted);font-size:.88rem}
+.btn{font:inherit;font-weight:600;padding:13px 18px;border-radius:10px;border:1px solid var(--border);background:var(--card);color:var(--text);cursor:pointer}
+.btn.pri{background:var(--pri);color:var(--pri-t);border-color:var(--pri)}
+.btn[disabled]{opacity:.55}
+.row{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}
+.row .btn{flex:1;min-width:140px}
+.alert{border-radius:10px;padding:10px 12px;margin-top:12px;font-size:.95rem}
+.alert.err{background:var(--err-bg);color:var(--err)}
+.alert.warn{background:var(--warn-bg);color:var(--warn)}
+.alert.ok{background:var(--ok-bg);color:var(--ok)}
+table{width:100%;border-collapse:collapse;margin-top:4px}
+th{font-weight:600;font-size:.82rem;color:var(--muted);text-align:center;padding:2px 3px}
+th:first-child{text-align:left}
+td{padding:3px}
+td.n{font-size:.92rem;padding-right:8px;width:34%}
+td input{padding:10px 6px;text-align:right}
+.rr{padding:8px 0;border-bottom:1px solid var(--border)}
+.rr:last-child{border-bottom:0}
+.rl{font-size:.9rem;color:var(--muted)}
+.rv{font-weight:600;font-variant-numeric:tabular-nums}
+.top{display:flex;align-items:center;gap:10px}
+.back{font:inherit;background:none;border:0;color:var(--pri);font-weight:600;padding:6px 0;cursor:pointer}
+.hp{position:absolute;left:-9999px;width:1px;height:1px;opacity:0}
+.foot{margin-top:24px;text-align:center}
+.big-ok{font-size:2.6rem;text-align:center;margin:6px 0}
+</style>
+</head>
+<body>
+<main id="app"></main>
+<script>
+/* Registro letture: inserimento delle letture dei contatori senza accesso ai dati.
+   Le letture vanno in una coda e diventano dati solo quando qualcuno le accetta. */
+var API="https://siciet-energia.amministrazione-c44.workers.dev/api";
+const ls={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
+const $=id=>document.getElementById(id),app=$("app");
+const esc=s=>String(s==null?"":s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const oggi=()=>{const d=new Date(),z=n=>String(n).padStart(2,"0");return d.getFullYear()+"-"+z(d.getMonth()+1)+"-"+z(d.getDate())};
+const itd=s=>s.slice(8,10)+"/"+s.slice(5,7)+"/"+s.slice(0,4);
+const NF=(n,d)=>Number(n).toLocaleString("it-IT",{minimumFractionDigits:d||0,maximumFractionDigits:d||0});
+/* numeri all'italiana: «1.627,172» e «1627,172» sono 1627,172; senza virgola i punti sono migliaia («71.200») */
+function pnum(t){t=String(t==null?"":t).trim().replace(/\s/g,"");if(!t)return null;
+  if(!/^[0-9.,]+$/.test(t))return NaN;
+  if(t.indexOf(",")>=0){if(t.split(",").length>2)return NaN;t=t.replace(/\./g,"").replace(",",".")}
+  else if(/^\d+\.\d{1,2}$/.test(t)){/* 12.5: decimale scritto col punto */}
+  else t=t.replace(/\./g,"");
+  const v=parseFloat(t);return isNaN(v)?NaN:v}
+let nome=(ls.get("registro_nome")||"").trim(),vista="inizio",bozza=null;
+
+const GRUPPI=[
+ {imp:"i20",titolo:"Impianto 20 kW",sub:"capannone sopra",righe:[["prod","PRODUZIONE","Contatore di produzione"],["prel","Prelievo","Contatore di immissione"],["imm","Immissione","Contatore di immissione"]]},
+ {imp:"i30",titolo:"Impianto 30 kW",sub:"capannone sotto",righe:[["prod","PRODUZIONE","Contatore di produzione"],["prel","Prelievo","Contatore di immissione"],["imm","Immissione","Contatore di immissione"]]}
+];
+const SUB=[["uffici","Capannone uffici"],["off1","Officina elettrica 1"],["off2","Officina elettrica 2"]];
+const NOMI={fv:"Energia elettrica / Fotovoltaico",gas:"Gas",acqua:"Acqua"};
+
+function mostra(v){vista=v;window.scrollTo(0,0);({inizio,fv:formFv,gas:()=>formUno("gas"),acqua:()=>formUno("acqua"),riepilogo,grazie})[v]()}
+
+function inizio(){
+  app.innerHTML=`<h1>Registro letture</h1><p class="muted">Inserisci qui le letture dei contatori. Le letture vengono controllate prima di essere registrate.</p>
+  <div class="card"><label for="nome">Il tuo nome e cognome</label><input id="nome" autocomplete="name" placeholder="es. Mario Rossi" value="${esc(nome)}">
+  <div id="err"></div></div>
+  <h3>Che lettura devi inserire?</h3>
+  <button class="big" data-v="fv"><span class="ico">⚡</span><span>Energia elettrica / Fotovoltaico<small>Contatori dei due impianti e contatori interni</small></span></button>
+  <button class="big" data-v="gas"><span class="ico">🔥</span><span>Gas<small>Contatore del gas</small></span></button>
+  <button class="big" data-v="acqua"><span class="ico">💧</span><span>Acqua<small>Contatore dell'acqua</small></span></button>`;
+  document.querySelectorAll(".big").forEach(b=>b.onclick=()=>{
+    const n=$("nome").value.replace(/\s+/g," ").trim();
+    if(n.length<3){$("err").innerHTML='<div class="alert err">Scrivi il tuo nome e cognome per continuare.</div>';$("nome").focus();return}
+    nome=n;ls.set("registro_nome",nome);mostra(b.dataset.v)});
+}
+function testa(titolo){return`<div class="top"><button class="back" id="indietro">← Indietro</button></div><h1>${titolo}</h1><p class="muted">${esc(nome)}</p>`}
+function formFv(){
+  const b=bozza&&bozza.tipo==="fv"?bozza:null,val=(i,g,k)=>b&&b.campi[`${i}_${g}_${k}`]||"";
+  const gr=GRUPPI.map(g=>`<div class="card"><h2>${g.titolo} <span class="muted">· ${g.sub}</span></h2>
+    <table><thead><tr><th></th><th>A1</th><th>A2</th><th>A3</th></tr></thead><tbody>${g.righe.map(([k,t,c])=>`<tr><td class="n"><b>${t}</b><br><span class="muted">${c}</span></td>${[0,1,2].map(i=>`<td><input inputmode="decimal" autocomplete="off" data-c="${g.imp}_${k}_${i}" value="${esc(val(g.imp,k,i))}"></td>`).join("")}</tr>`).join("")}</tbody></table></div>`).join("");
+  const sub=SUB.map(([k,t])=>`<div style="margin-top:10px"><label for="s_${k}">${t}</label><input id="s_${k}" inputmode="decimal" autocomplete="off" data-c="s_${k}" value="${esc(b&&b.campi["s_"+k]||"")}"></div>`).join("");
+  app.innerHTML=testa("Energia elettrica / Fotovoltaico")+`<div class="card"><label for="data">Data della lettura</label><input id="data" type="date" max="${oggi()}" value="${esc(b?b.data:oggi())}">
+    <p class="muted" style="margin-top:8px">Scrivi i numeri come sul foglio di lettura. Compila solo i contatori che hai letto: per ogni riga servono tutte e tre le fasce (A1, A2, A3).</p></div>
+    ${gr}<div class="card"><h2>Contatori interni</h2>${sub}</div>
+    <div class="card"><label for="nota">Note (facoltative)</label><input id="nota" maxlength="200" value="${esc(b?b.nota:"")}"></div><div id="err"></div>
+    <div class="row"><button class="btn pri" id="avanti">Controlla e invia</button></div>`;
+  $("indietro").onclick=()=>mostra("inizio");
+  $("avanti").onclick=()=>{
+    try{bozza=leggiFv();mostra("riepilogo")}catch(e){$("err").innerHTML=`<div class="alert err">${esc(e.message)}</div>`}};
+}
+function leggiFv(){
+  const campi={},valori={},righe=[];
+  document.querySelectorAll("[data-c]").forEach(i=>{if(i.value.trim())campi[i.dataset.c]=i.value.trim()});
+  const data=$("data").value;if(!data)throw new Error("Scegli la data della lettura.");
+  if(data>oggi())throw new Error("La data non può essere nel futuro.");
+  let n=0;
+  GRUPPI.forEach(g=>g.righe.forEach(([k,t,c])=>{
+    const a=[0,1,2].map(i=>campi[`${g.imp}_${k}_${i}`]);const p=a.map(pnum);
+    if(a.every(x=>x==null))return;
+    if(a.some(x=>x==null))throw new Error(g.titolo+" – "+t+": scrivi tutte e tre le fasce (A1, A2, A3).");
+    if(p.some(x=>isNaN(x)||x<0))throw new Error(g.titolo+" – "+t+": c'è un valore non valido. Usa solo cifre.");
+    (valori[g.imp]=valori[g.imp]||{})[k]=p;n++;
+    righe.push([g.titolo+" · "+t+" ("+c.toLowerCase()+")",p.map((x,i)=>"A"+(i+1)+" "+NF(x,x%1?3:0)).join("   ·   ")])}));
+  const sub={};
+  SUB.forEach(([k,t])=>{const v=campi["s_"+k];if(v==null)return;const p=pnum(v);if(isNaN(p)||p<0)throw new Error(t+": valore non valido. Usa solo cifre.");sub[k]=p;n++;righe.push([t,NF(p,p%1?3:0)])});
+  if(Object.keys(sub).length)valori.sub=sub;
+  if(!n)throw new Error("Inserisci almeno una lettura.");
+  return{tipo:"fv",data,nota:$("nota").value.trim(),campi,valori,righe};
+}
+function formUno(tipo){
+  const b=bozza&&bozza.tipo===tipo?bozza:null,t=tipo==="gas"?"Gas":"Acqua";
+  app.innerHTML=testa(t)+`<div class="card"><label for="data">Data della lettura</label><input id="data" type="date" max="${oggi()}" value="${esc(b?b.data:oggi())}">
+    <label for="lett" style="margin-top:14px">Lettura del contatore (m³)</label><input id="lett" inputmode="decimal" autocomplete="off" placeholder="es. 1627,172" value="${esc(b?b.campi.lett:"")}">
+    <p class="muted" style="margin-top:6px">Scrivi tutte le cifre, comprese quelle rosse dopo la virgola se ci sono.</p>
+    <div id="lg" class="alert ok" style="display:none"></div>
+    <label for="nota" style="margin-top:14px">Note (facoltative)</label><input id="nota" maxlength="200" value="${esc(b?b.nota:"")}"></div><div id="err"></div>
+    <div class="row"><button class="btn pri" id="avanti">Controlla e invia</button></div>`;
+  $("indietro").onclick=()=>mostra("inizio");
+  const live=()=>{const v=pnum($("lett").value),lg=$("lg");if(v==null){lg.style.display="none";return}
+    lg.style.display="block";lg.className="alert "+(isNaN(v)||v<=0?"err":"ok");lg.textContent=isNaN(v)||v<=0?"Non riesco a leggere questo numero.":"Hai scritto: "+NF(v,v%1?3:0)+" m³"};
+  $("lett").oninput=live;live();
+  $("avanti").onclick=()=>{
+    try{const data=$("data").value,v=pnum($("lett").value);
+      if(!data)throw new Error("Scegli la data della lettura.");if(data>oggi())throw new Error("La data non può essere nel futuro.");
+      if(v==null||isNaN(v)||v<=0)throw new Error("Scrivi la lettura del contatore.");
+      bozza={tipo,data,nota:$("nota").value.trim(),campi:{lett:$("lett").value.trim()},valori:{lettura:v},righe:[["Lettura del contatore",NF(v,v%1?3:0)+" m³"]]};mostra("riepilogo")}
+    catch(e){$("err").innerHTML=`<div class="alert err">${esc(e.message)}</div>`}};
+}
+function riepilogo(avvisi){
+  const b=bozza;if(!b)return mostra("inizio");
+  app.innerHTML=testa("Controlla la lettura")+`<div class="card"><h2>${NOMI[b.tipo]}</h2><p class="muted">Lettura del ${itd(b.data)}</p>
+    <div class="rec">${b.righe.map(r=>`<div class="rr"><div class="rl">${esc(r[0])}</div><div class="rv">${esc(r[1])}</div></div>`).join("")}</div>${b.nota?`<p class="muted" style="margin-top:8px">Note: ${esc(b.nota)}</p>`:""}</div>
+    ${Array.isArray(avvisi)?`<div class="alert warn"><b>Attenzione, controlla.</b><br>${avvisi.map(esc).join("<br>")}<br>Se le cifre sono giuste puoi inviare comunque.</div>`:""}
+    <div id="err"></div><input class="hp" id="sito" tabindex="-1" autocomplete="off" aria-hidden="true">
+    <div class="row"><button class="btn" id="modifica">${Array.isArray(avvisi)?"Ricontrolla":"Modifica"}</button><button class="btn pri" id="invia">${Array.isArray(avvisi)?"Invia comunque":"Invia la lettura"}</button></div>`;
+  $("indietro").onclick=$("modifica").onclick=()=>mostra(b.tipo);
+  $("invia").onclick=()=>invia(Array.isArray(avvisi));
+}
+async function invia(conferma){
+  const b=bozza,btn=$("invia");btn.disabled=true;btn.textContent="Invio in corso…";$("err").innerHTML="";
+  try{
+    const res=await fetch(API+"/invio",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({tipo:b.tipo,nome,data:b.data,valori:b.valori,nota:b.nota,conferma:!!conferma,sito:$("sito").value})});
+    let j={};try{j=await res.json()}catch(e){}
+    if(res.ok&&j.ok===true){b.inviata=true;mostra("grazie");return}
+    if(res.ok&&j.ok===false&&Array.isArray(j.avvisi)){riepilogo(j.avvisi);return}
+    throw new Error(j.error||"Non è stato possibile inviare la lettura.");
+  }catch(e){
+    btn.disabled=false;btn.textContent=conferma?"Invia comunque":"Invia la lettura";
+    $("err").innerHTML=`<div class="alert err">${e instanceof TypeError?"Non riesco a collegarmi: controlla la connessione e riprova. La lettura non è stata inviata.":esc(e.message)}</div>`}
+}
+function grazie(){
+  const b=bozza;
+  app.innerHTML=`<div class="card" style="margin-top:30px"><div class="big-ok">✅</div><h1 style="text-align:center">Grazie, ${esc(nome.split(" ")[0])}!</h1>
+    <p style="text-align:center">La lettura di <b>${NOMI[b.tipo]}</b> del ${itd(b.data)} è stata inviata.<br><span class="muted">Non devi fare altro.</span></p>
+    <div class="row"><button class="btn pri" id="altra">Inserisci un'altra lettura</button></div></div>`;
+  $("altra").onclick=()=>{bozza=null;mostra("inizio")};
+}
+mostra("inizio");
+</script>
+</body>
+</html>
