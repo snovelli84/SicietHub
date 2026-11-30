@@ -79,6 +79,8 @@ Q = {
     "cashflow": ("SELECT Job, CustSuppType, PymtSchedId, InstallmentType, DebitCreditSign, InstallmentDate, PayableAmountInBaseCurr, "
                  "CASE WHEN CAST(Notes AS NVARCHAR(50)) = 'Rapportino' THEN 1 ELSE 0 END, SumTotalAmount "
                  "FROM Vw_MA_PyblsRcvblsDetails WHERE Job IS NOT NULL AND Job <> ''"),
+    # Descrizioni ufficiali delle tipologie (gruppi commessa)
+    "tipologie_nomi": "SELECT GroupCode, Description FROM MA_JobGroups",
     # Storni degli acconti nelle fatture finali: righe negative la cui descrizione inizia con «Acconto»
     "storni_acconto": ("SELECT d.Job, SUM(d.TaxableAmount) FROM MA_SaleDocDetail d "
                        "JOIN MA_SaleDoc h ON h.SaleDocId = d.SaleDocId WHERE h.DocumentType <> ? "
@@ -167,6 +169,25 @@ def _fresco(conn, nome):
 FRESCHEZZA = ("riepilogo", "rapportini", "doc_vendita", "doc_acquisto", "movimenti_magazzino")
 
 
+def _select_facoltativa(conn, nome):
+    """Come _select, ma se la tabella non è leggibile (permesso mancante) restituisce [] invece di fermare l'aggiornamento."""
+    try:
+        return _select(conn, nome)
+    except Exception as e:                       # noqa: BLE001  pyodbc/sqlite: errori diversi
+        print(f"Avviso: lettura facoltativa '{nome}' non riuscita ({str(e)[:80]}): uso i valori in configurazione.")
+        return []
+
+
+def nomi_tipologie(raw, s):
+    """Descrizioni delle tipologie: quelle di Mago (MA_JobGroups) se disponibili, altrimenti config/soglie.json."""
+    nomi = dict(s.get("tipologie_commessa") or {})
+    for cod, descr in raw.get("tipologie_nomi", []) or []:
+        cod, descr = (cod or "").strip(), (descr or "").strip()
+        if cod and descr:
+            nomi[cod] = descr[:1].upper() + descr[1:].lower()
+    return nomi
+
+
 def _leggi_una_volta(conn, cfg):
     s = cfg["sql"]
     return dict(
@@ -186,6 +207,7 @@ def _leggi_una_volta(conn, cfg):
         incassi_rate=_select(conn, "incassi_rate"),
         incassi_righe=_select(conn, "incassi_righe"),
         cashflow=_select(conn, "cashflow"),
+        tipologie_nomi=_select_facoltativa(conn, "tipologie_nomi"),
     )
 
 
@@ -380,6 +402,45 @@ def _cash_flow_per_gruppo(raw, s, oggi, pref, gruppo):
     return risultato
 
 
+def fatturato_tipologie(raw, cfg, commesse, oggi=None):
+    """Fatturato (ricavi del riepilogo di Mago: fatture + acconti − note di credito) per mese di competenza e tipologia,
+    su TUTTE le commesse, diviso in: [nel perimetro della dashboard, in economia (SM/SL/SF), altre (ex capi, sospese…)].
+    Escluse le commesse interne. Tipologia = gruppo commessa di Mago della commessa principale (per l'economia: della commessa stessa)."""
+    oggi = oggi or date.today()
+    s = cfg["sql"]
+    pref = tuple(cfg["prefissi_economia"])
+    interni = set(cfg.get("clienti_interni_codici", []))
+    ric_t, nc_t, acc_t = s["doc_ricavi_fatture"], s["doc_ricavi_note_credito"], s.get("doc_ricavi_acconti")
+    p_dal, p_al = s["periodo_dal"], oggi.year * 100 + oggi.month
+    tip, cli = {}, {}
+    for job, descr, c, cre, dele, st, dis, jt, padre, *resto in raw["commesse"]:
+        if job:
+            tip[job] = (resto[0] or "").strip() if resto else ""
+            cli[job] = (c or "").strip()
+    perimetro = {c["codice"] for c in commesse}
+    mesi, fuori = defaultdict(lambda: defaultdict(lambda: [0.0, 0.0, 0.0])), 0
+    for job, y, m, dt, costi, ricavi in raw["costi_ricavi"]:
+        if not job or dt not in (ric_t, nc_t, acc_t):
+            continue
+        v = _f(ricavi) * (-1.0 if dt == nc_t else 1.0)
+        if not v:
+            continue
+        per = int(y) * 100 + int(m)
+        if per < p_dal or per > p_al:
+            fuori += 1
+            continue
+        econ = job.startswith(pref)
+        princ = job if econ else job[:5]
+        if cli.get(princ, cli.get(job, "")) in interni:
+            continue
+        t = (tip.get(job) if econ else tip.get(princ)) or tip.get(job) or ""
+        seg = 1 if econ else (0 if job[:5] in perimetro else 2)
+        mesi[f"{int(y):04d}-{int(m):02d}"][t or "(senza tipologia)"][seg] += v
+    return dict(mesi={k: {t: [round(x, 2) for x in v] for t, v in sorted(d.items())} for k, d in sorted(mesi.items())},
+                nomi=nomi_tipologie(raw, s), righe_periodo_errato=fuori,
+                colonne=["perimetro", "economia", "altre"])
+
+
 def _norm_nome(s):
     """Maiuscolo, senza accenti né apostrofi: «Dessì», «DESSI'» e «DESSI» coincidono."""
     s = unicodedata.normalize("NFKD", str(s)).encode("ascii", "ignore").decode()
@@ -491,6 +552,7 @@ def costruisci(raw, cfg, override=None, oggi=None):
 
     inc_g = _incassi_per_gruppo(raw, s, oggi, pref, gruppo)
     cf_g = _cash_flow_per_gruppo(raw, s, oggi, pref, gruppo)
+    nomi_tip = nomi_tipologie(raw, s)
     acc_g, storni_g = defaultdict(list), defaultdict(float)
     for job, dtf, nr, imp in raw.get("acconti", []):
         if job and not job.startswith(pref):
@@ -576,7 +638,7 @@ def costruisci(raw, cfg, override=None, oggi=None):
         da_stornare = round(max(0.0, sum(r[3] for r in acconti) - storni_g.get(g, 0.0)), 2) if acconti else 0.0
         c["acconti"], c["acconti_da_stornare"] = acconti, da_stornare
         c["cash_flow"] = cf_g.get(g)
-        tip_nomi = s.get("tipologie_commessa") or {}
+        tip_nomi = nomi_tip
         c["tipologia"] = base.get("tipologia", "")                 # gruppo commessa di Mago (MA_Jobs.GroupCode) della principale
         c["tipologia_descr"] = tip_nomi.get(c["tipologia"], c["tipologia"])
         c["tipologie_varianti"] = sorted({j["tipologia"] for j in jobs if j["job"] != base["job"] and j.get("tipologia")})

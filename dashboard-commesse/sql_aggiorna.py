@@ -28,6 +28,7 @@ def main(argv):
         conn.close()
     commesse, escluse = sorgente_sql.costruisci(raw, cfg, ov)
     fre = sorgente_sql.freschezza(raw, cfg)
+    ft = sorgente_sql.fatturato_tipologie(raw, cfg, commesse)
     n_nonall = sum(1 for c in commesse if "riepilogo_non_allineato" in c["anomalie"])
     print(f"Riepilogo ricalcolato il {fre['ricalcolo_il']} ({fre['ritardo_ore']} ore fa): {fre['stato'].upper()}"
           + (f"; documenti più recenti: {', '.join(fre['documenti_dopo_ricalcolo'])}" if fre["documenti_dopo_ricalcolo"] else "")
@@ -43,13 +44,13 @@ def main(argv):
         return
     (R / "data").mkdir(exist_ok=True)
     adesso = datetime.now()
-    json.dump(dict(modalita="sql", estratto_il=adesso.isoformat(timespec="seconds"), commesse=commesse,
+    json.dump(dict(modalita="sql", estratto_il=adesso.isoformat(timespec="seconds"), commesse=commesse, fatturato_tipologie=ft,
                    fuori_perimetro=[], escluse=escluse, freschezza=fre),
               open(R / "data/commesse.json", "w", encoding="utf-8"), ensure_ascii=False, indent=1)
     json.dump(dict(modalita="sql", estratto_il=adesso.isoformat(timespec="seconds"), verifiche=ver, freschezza=fre),
               open(R / "data/riconciliazione.json", "w", encoding="utf-8"), ensure_ascii=False, indent=1)
     genera.main(pubblica="--pubblica" in argv)
-    cartella = esporta_ia.esporta(commesse, cfg, adesso.isoformat(timespec="seconds"), fre, R / "dist/ia")
+    cartella = esporta_ia.esporta(commesse, cfg, adesso.isoformat(timespec="seconds"), fre, R / "dist/ia", ft)
     print(f"Dati per ARIA scritti in {cartella}")
 
 

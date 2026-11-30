@@ -148,6 +148,21 @@ class SqlTest(unittest.TestCase):
         c = self.c["S1001"]                                # principale INSTALEL, variante S1001V01 QUADRIEL
         self.assertEqual((c["tipologia"], c["tipologia_descr"], c["tipologie_varianti"]), ("INSTALEL", "Installazioni elettriche", ["QUADRIEL"]))
 
+    def test_nomi_tipologie(self):
+        raw = dict(tipologie_nomi=[("INSTALEL", "INSTALLAZIONI ELETTRICHE"), ("BIOMASSA", ""), ("NUOVA", "nuova tipologia")])
+        n = S.nomi_tipologie(raw, CFG["sql"])
+        self.assertEqual((n["INSTALEL"], n["NUOVA"]), ("Installazioni elettriche", "Nuova tipologia"))
+        self.assertEqual(n["BIOMASSA"], CFG["sql"]["tipologie_commessa"]["BIOMASSA"])   # vuota in Mago: resta quella di configurazione
+        self.assertEqual(self.raw["tipologie_nomi"], [])                                   # tabella non leggibile: nessun errore
+
+    def test_fatturato_tipologie(self):
+        ft = S.fatturato_tipologie(self.raw, CFG, self.com, oggi=date(2026, 11, 30))
+        self.assertEqual(ft["mesi"]["2021-06"]["INSTALEL"][0], 1000.0)        # S1001 nel perimetro
+        self.assertEqual(ft["mesi"]["2022-02"]["INSTALEL"][0], -100.0)        # nota di credito
+        self.assertEqual(ft["mesi"]["2026-01"]["QUADRIEL"][1], 99.0)          # SM0001 in economia, con la sua tipologia
+        self.assertEqual(ft["mesi"]["2026-05"]["INSTALEL"][2], 10.0)          # S1005: capo non più in azienda -> «altre»
+        self.assertEqual(ft["mesi"]["2026-09"]["INSTALEL"][0], 1000.0)        # S1009: fattura di acconto
+
     def test_cash_flow(self):
         cf = self.c["S1010"]["cash_flow"]
         self.assertEqual((cf["incassi"], cf["pagamenti_fornitori"], cf["personale"]), (488.0, 500.0, 300.0))

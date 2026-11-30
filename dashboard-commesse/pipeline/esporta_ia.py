@@ -28,6 +28,10 @@ Dati letti da Mago4 (SQL Server) in sola lettura. Aggiornati al {aggiornato}. Ri
 - **Scaduto** = parte non incassata delle rate con scadenza passata. **Giorni di ritardo** = giorni tra la scadenza della rata e l'incasso che la copre (o fino a oggi se non ancora incassata).
 - Le partite molto vecchie ancora aperte possono essere crediti mai chiusi in contabilità: verificarle con l'amministrazione.
 
+## Tipologie di commessa
+- Tipologia = gruppo commessa scelto in Mago all'apertura (es. INSTALEL, FOTOV., MANUT), quella della commessa principale.
+- Il **fatturato per tipologia** è per periodo di fatturazione (mese di competenza nel riepilogo di Mago) e comprende anche le commesse in economia e quelle fuori dal perimetro della dashboard (ex capi commessa), indicate a parte; escluse le commesse interne.
+
 ## Cash flow di commessa
 - Stessi dati del report «Cash Flow» di Mago: partite di clienti e fornitori con la commessa indicata sulla riga, più le ore dei rapportini come uscite.
 - **Incassi** e **pagamenti a fornitori**: alla data effettiva, IVA compresa (sono flussi di cassa). **Personale**: costo orario dei rapportini alla data del rapportino.
@@ -42,7 +46,7 @@ Dati letti da Mago4 (SQL Server) in sola lettura. Aggiornati al {aggiornato}. Ri
 """
 
 
-def esporta(commesse, cfg, estratto_il, freschezza, cartella):
+def esporta(commesse, cfg, estratto_il, freschezza, cartella, fatturato_tipologie=None):
     cartella = Path(cartella)
     cartella.mkdir(parents=True, exist_ok=True)
     attivi = ", ".join(a.title() for a in cfg["perimetro"]["capi_attivi"])
@@ -52,6 +56,6 @@ def esporta(commesse, cfg, estratto_il, freschezza, cartella):
         minimo=cfg["margine_minimo_pct"], verde=cfg["margine_verde_pct"], da_chiudere=cfg["soglia_da_chiudere_euro"]), encoding="utf-8")
     dati = dict(estratto_il=estratto_il, freschezza=freschezza, soglie=dict(
         margine_minimo_pct=cfg["margine_minimo_pct"], margine_verde_pct=cfg["margine_verde_pct"], da_chiudere_euro=cfg["soglia_da_chiudere_euro"]),
-        commesse=commesse)
+        commesse=commesse, fatturato_tipologie=fatturato_tipologie)
     (cartella / "commesse.json").write_text(json.dumps(dati, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     return cartella

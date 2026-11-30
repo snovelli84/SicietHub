@@ -94,7 +94,8 @@ def main(pubblica=True):
     oggi = agg
     commesse = d["commesse"]
     dati = dict(aggiornato_al=agg.strftime("%d/%m/%Y"), oggi=oggi.isoformat(), soglie=cfg, commesse=commesse,
-                riconciliazione=rec_sint, escluse={k: len(v) for k, v in d.get("escluse", {}).items()})
+                riconciliazione=rec_sint, escluse={k: len(v) for k, v in d.get("escluse", {}).items()},
+                fatturato_tipologie=d.get("fatturato_tipologie"))
     ver = _versione()
     dati["versione"] = ver
     ov = {k: v for k, v in json.load(open(RADICE / "config/override.json", encoding="utf-8")).items() if not k.startswith("_")}

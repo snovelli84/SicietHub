@@ -173,6 +173,7 @@ body.bloccato header,body.bloccato main,body.bloccato footer{display:none}
     <button role="tab" data-p="passato" aria-selected="false">Passato</button>
     <button role="tab" data-p="futuro" aria-selected="false">Futuro</button>
     <button role="tab" data-p="incassi" aria-selected="false">Incassi</button>
+    <button role="tab" data-p="tipologie" aria-selected="false">Tipologie</button>
     <button role="tab" data-p="capi" aria-selected="false">Capi commessa</button>
     <button role="tab" data-p="dettaglio" aria-selected="false">Dettaglio commesse</button>
     <button role="tab" data-p="qualita" aria-selected="false">Qualità dati</button>
@@ -248,6 +249,23 @@ body.bloccato header,body.bloccato main,body.bloccato footer{display:none}
     <label class="nota"><input type="checkbox" id="inc-solo-scad" checked> solo scadute</label>
     <div id="t-fatt-inc"></div></div>
   <div class="card" style="margin-top:1rem"><h3>Commesse con fatture scadute</h3><div id="t-comm-scad"></div></div>
+</section>
+
+<section id="p-tipologie" hidden>
+  <h2>Fatturato per tipologia di commessa</h2>
+  <div class="card cf-ctrl" style="margin-bottom:1rem">
+    <label>dal <select id="tp-da" aria-label="Dall'anno"></select></label>
+    <label>al <select id="tp-a" aria-label="All'anno"></select></label>
+    <label>per <select id="tp-per" aria-label="Raggruppa per"><option value="anno">anno</option><option value="trimestre">trimestre</option><option value="mese">mese</option></select></label>
+    <label><input type="checkbox" id="tp-eco" checked> commesse in economia</label>
+    <label><input type="checkbox" id="tp-alt" checked> commesse fuori perimetro (ex capi)</label>
+    <button class="btn" id="tp-xls" type="button" style="margin-left:auto">Esporta Excel</button>
+  </div>
+  <p class="nota" id="tp-nota"></p>
+  <div class="griglia kpi5" id="kpi-tipologie"></div>
+  <div class="card" style="margin-top:1rem"><h3>Fatturato per periodo e tipologia</h3><div class="chart alto"><canvas id="ch-tip" role="img" aria-label="Fatturato per periodo e tipologia"></canvas></div></div>
+  <div class="card" style="margin-top:1rem"><h3>Tabella</h3><div id="t-tip"></div></div>
+  <div class="card" style="margin-top:1rem"><h3>Margine per tipologia (commesse in vista, valori dell'intera commessa)</h3><p class="nota">Segue i filtri in alto (aperte, chiuse dal…al, capo). Ricavi e costi sono quelli totali di ogni commessa, non del periodo.</p><div id="t-tip-m"></div></div>
 </section>
 
 <section id="p-capi" hidden>
@@ -397,7 +415,7 @@ function intestazioneDati(fonte){ $("#agg").textContent = DATI.aggiornato_al; $(
 intestazioneDati("");
 
 /* ---------- navigazione ---------- */
-const sezioni = ["cruscotto","passato","futuro","incassi","capi","dettaglio","qualita","carica"];
+const sezioni = ["cruscotto","passato","futuro","incassi","tipologie","capi","dettaglio","qualita","carica"];
 const visti=new Set();
 function vai(p){
   if(!sezioni.includes(p)) p="cruscotto";
@@ -638,6 +656,54 @@ function incassi(){
   };
   $("#inc-solo-scad").onchange=disegna; disegna();
   tab("t-comm-scad",L.filter(c=>c.scaduto>0.005),["codice","descrizione","cliente","capo","stato","ricavi","incassato","da_incassare","scaduto","ritardo_max"],{ordina:"scaduto",dir:-1});
+}
+
+/* ---------- TIPOLOGIE ---------- */
+const TIP_COL = ["#2f6fb3","#17794a","#9a5b00","#b3261e","#6b4fa8","#0f7c8c","#c2185b","#5d6d1e","#8d6e63","#455a64","#e07b39","#7a8ba0","#3b8f4f","#a06cd5"];
+let tipInit=false;
+function tipologie(){
+  const ft=DATI.fatturato_tipologie;
+  if(!ft){ $("#tp-nota").textContent="Dati sul fatturato per tipologia non disponibili in questa versione dei dati."; return; }
+  const nomi=ft.nomi||{}, nome=t=>nomi[t]||t;
+  const anni=[...new Set(Object.keys(ft.mesi).map(k=>k.slice(0,4)))].sort();
+  if(!tipInit){
+    ["#tp-da","#tp-a"].forEach(id=>$(id).innerHTML=anni.map(a=>`<option>${a}</option>`).join(""));
+    $("#tp-da").value=anni[Math.max(0,anni.length-3)]; $("#tp-a").value=anni[anni.length-1];
+    ["#tp-da","#tp-a","#tp-per","#tp-eco","#tp-alt"].forEach(id=>$(id).addEventListener("change",tipologie));
+    $("#tp-xls").addEventListener("click",()=>esportaTipologie());
+    tipInit=true;
+  }
+  let da=$("#tp-da").value, a=$("#tp-a").value; if(da>a){ [da,a]=[a,da]; }
+  const per=$("#tp-per").value, eco=$("#tp-eco").checked, alt=$("#tp-alt").checked;
+  const T={}, tot={};
+  Object.entries(ft.mesi).forEach(([k,dd])=>{ const y=k.slice(0,4); if(y<da||y>a) return; const p=periodoDi(k,per);
+    Object.entries(dd).forEach(([t,v])=>{ const x=v[0]+(eco?v[1]:0)+(alt?v[2]:0); const n=nome(t); ((T[p]??={})[n]=(T[p][n]||0)+x); tot[n]=(tot[n]||0)+x; }); });
+  const periodi=Object.keys(T).sort(), tipi=Object.keys(tot).sort((x,y)=>tot[y]-tot[x]), totale=tipi.reduce((s,n)=>s+tot[n],0);
+  const etich=p=>per==="mese"?nomeMese(p):p;
+  $("#tp-nota").textContent=`Fatturato per periodo di fatturazione (competenza nel riepilogo di Mago: fatture + acconti − note di credito, imponibile), su tutte le commesse${eco?" comprese quelle in economia":""}${alt?" e quelle fuori dal perimetro (capi non più in azienda, sospese)":""}; escluse le commesse interne. Tipologia = gruppo commessa di Mago della commessa principale. Non dipende dai filtri in alto.`;
+  kpi($("#kpi-tipologie"),[
+    {et:`Fatturato ${da===a?da:da+"–"+a}`,val:eur0(totale),sub:`${tipi.length} tipologie`,st:["neutro","i","Info"]},
+    ...tipi.slice(0,3).map(n=>({et:n,val:eur0(tot[n]),sub:totale?pct(tot[n]/totale*100)+" del totale":"",st:["neutro","i","Info"]}))]);
+  grafico("ch-tip",{type:"bar",data:{labels:periodi.map(etich),datasets:tipi.map((n,i)=>({label:n,data:periodi.map(p=>Math.round(T[p][n]||0)),backgroundColor:TIP_COL[i%TIP_COL.length],stack:"t"}))},
+    options:{maintainAspectRatio:false,interaction:{mode:"index",intersect:false},plugins:{tooltip:tipEur},scales:{x:{stacked:true},y:{stacked:true,...asseEur}}}});
+  $("#t-tip").innerHTML=`<div class="tab-wrap"><table><thead><tr><th scope="col">Tipologia</th>${periodi.map(p=>`<th scope="col" class="n">${esc(etich(p))}</th>`).join("")}<th scope="col" class="n">Totale</th><th scope="col" class="n">%</th></tr></thead>
+    <tbody>${tipi.map(n=>`<tr><td>${esc(n)}</td>${periodi.map(p=>`<td class="n">${T[p][n]?eur0(T[p][n]):"—"}</td>`).join("")}<td class="n"><strong>${eur0(tot[n])}</strong></td><td class="n">${totale?pct(tot[n]/totale*100):"—"}</td></tr>`).join("")}</tbody>
+    <tfoot><tr><td><strong>Totale</strong></td>${periodi.map(p=>`<td class="n"><strong>${eur0(Object.values(T[p]).reduce((s,x)=>s+x,0))}</strong></td>`).join("")}<td class="n"><strong>${eur0(totale)}</strong></td><td class="n">100 %</td></tr></tfoot></table></div>`;
+  const g=raggruppa(C,c=>c.tipologia_descr||c.tipologia||"(senza tipologia)");
+  const righe=Object.entries(g).map(([n,L])=>{ const r=sum(L,"ricavi"), k=sum(L,"costi"); return {n, num:L.length, r, k, m:r-k, mp:r?(r-k)/r*100:null}; }).sort((x,y)=>y.r-x.r);
+  $("#t-tip-m").innerHTML=`<div class="tab-wrap"><table><thead><tr><th scope="col">Tipologia</th><th scope="col" class="n">Commesse</th><th scope="col" class="n">Ricavi</th><th scope="col" class="n">Costi diretti</th><th scope="col" class="n">MLC</th><th scope="col" class="n">MLC %</th></tr></thead>
+    <tbody>${righe.map(x=>`<tr><td>${esc(x.n)}</td><td class="n">${nf0.format(x.num)}</td><td class="n">${eur0(x.r)}</td><td class="n">${eur0(x.k)}</td><td class="n ${x.m<0?"neg":""}">${eur0(x.m)}</td><td class="n">${badge(stMargine(x.mp))} ${x.mp==null?"—":pct(x.mp)}</td></tr>`).join("")}</tbody></table></div>`;
+  tipologie.ultimo={periodi:periodi.map(etich), chiavi:periodi, tipi, T, tot, totale, da, a, per, eco, alt, margini:righe};
+}
+function esportaTipologie(){
+  const u=tipologie.ultimo; if(!u) return;
+  const r1=u.tipi.map(n=>{ const o={Tipologia:n}; u.chiavi.forEach((p,i)=>o[u.periodi[i]]=Math.round((u.T[p][n]||0)*100)/100); o.Totale=Math.round(u.tot[n]*100)/100; o["%"]=u.totale?Math.round(u.tot[n]/u.totale*1000)/10:null; return o; });
+  const r2=u.margini.map(x=>({Tipologia:x.n,Commesse:x.num,Ricavi:Math.round(x.r*100)/100,"Costi diretti":Math.round(x.k*100)/100,MLC:Math.round(x.m*100)/100,"MLC %":x.mp==null?null:Math.round(x.mp*10)/10}));
+  const wb=XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(r1),"Fatturato per tipologia");
+  XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(r2),"Margine per tipologia");
+  XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([["Fatturato per periodo di fatturazione, imponibile (fatture + acconti − note di credito)"],["Periodo",`${u.da}–${u.a} per ${u.per}`],["Commesse in economia",u.eco?"incluse":"escluse"],["Commesse fuori perimetro",u.alt?"incluse":"escluse"],["Commesse interne","escluse"],["Dati aggiornati al",DATI.aggiornato_al]]),"Note");
+  XLSX.writeFile(wb,`SICIET_fatturato_tipologie_${u.da}-${u.a}_${DATI.oggi}.xlsx`);
 }
 
 /* ---------- CAPI ---------- */
@@ -1042,7 +1108,7 @@ $("#dett").addEventListener("click",e=>{ if(e.target===$("#dett")) $("#dett").cl
 $("#dett").addEventListener("close",()=>{ if(charts["ch-dett"]){ charts["ch-dett"].destroy(); delete charts["ch-dett"]; } });
 
 /* ---------- avvio ---------- */
-const render={cruscotto,passato,futuro,incassi,capi,dettaglio,qualita,carica};
+const render={cruscotto,passato,futuro,incassi,tipologie,capi,dettaglio,qualita,carica};
 if(!SORG){ const b=document.querySelector("nav button[data-p=carica]"); if(b) b.hidden=true; }
 if(DATI.riconciliazione.modalita==="sql"){ const f=document.querySelector("#fonte"); f.innerHTML=f.innerHTML.replace(/Fonte:[^<]*<br>/,"Fonte: database Mago4 (SQL Server), lettura diretta in sola lettura. Commesse in economia (SM, SL, SF) escluse. Ricavi dal riepilogo di Mago; costi dai documenti (come la Cronostoria).<br>"); }
 if(DATI.riconciliazione.modalita==="sql" && DATI.riconciliazione.freschezza){
