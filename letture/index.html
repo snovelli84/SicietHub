@@ -21,8 +21,9 @@ p{margin:0 0 10px}
 .muted{color:var(--muted);font-size:.93rem}
 .card{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:16px;margin-top:14px}
 label{display:block;font-weight:600;margin:0 0 4px}
-input{width:100%;font:inherit;padding:12px;border-radius:10px;border:1px solid var(--border);background:var(--in);color:var(--text)}
-input:focus{outline:2px solid var(--pri);outline-offset:1px}
+input,select{width:100%;font:inherit;padding:12px;border-radius:10px;border:1px solid var(--border);background:var(--in);color:var(--text)}
+input::placeholder{color:#8a97a5;opacity:1;font-size:.82rem}
+input:focus,select:focus{outline:2px solid var(--pri);outline-offset:1px}
 .big{display:flex;align-items:center;gap:14px;width:100%;text-align:left;font:inherit;font-weight:600;font-size:1.1rem;padding:18px 16px;margin-top:10px;border-radius:12px;border:1px solid var(--border);background:var(--card);color:var(--text);cursor:pointer}
 .big:active{background:var(--bg)}
 .big .ico{font-size:1.7rem;width:2.2rem;text-align:center}
@@ -41,7 +42,7 @@ th{font-weight:600;font-size:.82rem;color:var(--muted);text-align:center;padding
 th:first-child{text-align:left}
 td{padding:3px}
 td.n{font-size:.92rem;padding-right:8px;width:34%}
-td input{padding:10px 6px;text-align:right}
+td input{padding:10px 5px;text-align:right;font-size:.95rem}
 .rr{padding:8px 0;border-bottom:1px solid var(--border)}
 .rr:last-child{border-bottom:0}
 .rl{font-size:.9rem;color:var(--muted)}
@@ -85,7 +86,10 @@ async function caricaUltima(tipo){
     const j=await r.json();if(r.ok&&j.ok&&j.ultima)ULT[tipo]=j.ultima}catch(e){}
 }
 const MESI=["gennaio","febbraio","marzo","aprile","maggio","giugno","luglio","agosto","settembre","ottobre","novembre","dicembre"];
-const quando=u=>u.approssimata?"mese di "+MESI[+u.data.slice(5,7)-1]+" "+u.data.slice(0,4):"del "+itd(u.data);
+const nomeMese=per=>MESI[+per.slice(5,7)-1]+" "+per.slice(0,4);
+const quando=u=>u.periodo?"del periodo di "+nomeMese(u.periodo):"del "+itd(u.data);
+/* mesi che si possono scegliere per le letture del «periodo precedente»: il mese scorso e i tre prima */
+function mesiPeriodo(){const d=new Date(),o=[];for(let i=1;i<=4;i++){const x=new Date(d.getFullYear(),d.getMonth()-i,1);o.push(x.getFullYear()+"-"+String(x.getMonth()+1).padStart(2,"0"))}return o}
 /* segnala subito un valore più basso dell'ultima lettura */
 function controllaPrima(){
   document.querySelectorAll("input[data-prev]").forEach(i=>{
@@ -93,9 +97,11 @@ function controllaPrima(){
       i.classList.toggle("bad",bad);if(bad&&!m){const d=document.createElement("div");d.className="lowmsg";d.textContent="Più bassa dell'ultima lettura ("+NF(p,p%1?3:0)+")";i.after(d)}else if(!bad&&m)m.remove()};
     i.oninput=f;f()})}
 
+/* i 4 contatori, come sul foglio di lettura: per ogni impianto il contatore di PRODUZIONE e quello di IMMISSIONE (cessione), ciascuno con prelievo e produzione/immissione */
+const CONTATORI=[{n:"Contatore PRODUZIONE",righe:[["pprel","Prelievo"],["prod","Produzione"]]},{n:"Contatore IMMISSIONE",righe:[["prel","Prelievo"],["imm","Immissione"]]}];
 const GRUPPI=[
- {imp:"i20",titolo:"Impianto 20 kW",sub:"capannone sopra",righe:[["prod","PRODUZIONE","Contatore di produzione"],["prel","Prelievo","Contatore di immissione"],["imm","Immissione","Contatore di immissione"]]},
- {imp:"i30",titolo:"Impianto 30 kW",sub:"capannone sotto",righe:[["prod","PRODUZIONE","Contatore di produzione"],["prel","Prelievo","Contatore di immissione"],["imm","Immissione","Contatore di immissione"]]}
+ {imp:"i20",titolo:"Impianto 20 kW",sub:"capannone sopra"},
+ {imp:"i30",titolo:"Impianto 30 kW",sub:"capannone sotto"}
 ];
 const SUB=[["uffici","Capannone uffici"],["off1","Officina elettrica 1"],["off2","Officina elettrica 2"]];
 const NOMI={fv:"Energia elettrica / Fotovoltaico",gas:"Gas",acqua:"Acqua"};
@@ -117,16 +123,19 @@ function inizio(){
     caricaUltima(b.dataset.v).then(()=>{b.disabled=false;mostra(b.dataset.v)})});
 }
 function testa(titolo){return`<div class="top"><button class="back" id="indietro">← Indietro</button></div><h1>${titolo}</h1><p class="muted">${esc(nome)}</p>`}
-const prevFv=(imp,gr,i)=>{const u=ULT.fv,a=u&&u.valori[imp]&&u.valori[imp][gr];return a&&typeof a[i]==="number"?` placeholder="ult. ${NF(a[i])}" data-prev="${a[i]}"`:""};
-const prevSub=k=>{const u=ULT.fv,v=u&&u.valori.sub&&u.valori.sub[k];return typeof v==="number"?` placeholder="ult. ${NF(v)}" data-prev="${v}"`:""};
+const prevFv=(imp,gr,i)=>{const u=ULT.fv,a=u&&u.valori[imp]&&u.valori[imp][gr];return a&&typeof a[i]==="number"?` placeholder="${NF(a[i])}" data-prev="${a[i]}"`:""};
+const prevSub=k=>{const u=ULT.fv,v=u&&u.valori.sub&&u.valori.sub[k];return typeof v==="number"?` placeholder="${NF(v)}" data-prev="${v}"`:""};
 function formFv(){
   const b=bozza&&bozza.tipo==="fv"?bozza:null,val=(i,g,k)=>b&&b.campi[`${i}_${g}_${k}`]||"";
   const gr=GRUPPI.map(g=>`<div class="card"><h2>${g.titolo} <span class="muted">· ${g.sub}</span></h2>
-    <table><thead><tr><th></th><th>F1<br><span style="font-weight:400">(A1)</span></th><th>F2<br><span style="font-weight:400">(A2)</span></th><th>F3<br><span style="font-weight:400">(A3)</span></th></tr></thead><tbody>${g.righe.map(([k,t,c])=>`<tr><td class="n"><b>${t}</b><br><span class="muted">${c}</span></td>${[0,1,2].map(i=>`<td><input inputmode="decimal" autocomplete="off" data-c="${g.imp}_${k}_${i}"${prevFv(g.imp,k,i)} value="${esc(val(g.imp,k,i))}"></td>`).join("")}</tr>`).join("")}</tbody></table></div>`).join("");
+    ${CONTATORI.map(c=>`<h3>${c.n}</h3><table><thead><tr><th></th><th>F1<br><span style="font-weight:400">(A1)</span></th><th>F2<br><span style="font-weight:400">(A2)</span></th><th>F3<br><span style="font-weight:400">(A3)</span></th></tr></thead><tbody>${c.righe.map(([k,t])=>`<tr><td class="n"><b>${t}</b></td>${[0,1,2].map(i=>`<td><input inputmode="decimal" autocomplete="off" data-c="${g.imp}_${k}_${i}"${prevFv(g.imp,k,i)} value="${esc(val(g.imp,k,i))}"></td>`).join("")}</tr>`).join("")}</tbody></table>`).join("")}</div>`).join("");
   const sub=SUB.map(([k,t])=>`<div style="margin-top:10px"><label for="s_${k}">${t}</label><input id="s_${k}" inputmode="decimal" autocomplete="off" data-c="s_${k}"${prevSub(k)} value="${esc(b&&b.campi["s_"+k]||"")}"></div>`).join("");
-  app.innerHTML=testa("Energia elettrica / Fotovoltaico")+`<div class="card"><label for="data">Data della lettura</label><input id="data" type="date" max="${oggi()}" value="${esc(b?b.data:oggi())}">
-    ${ULT.fv?`<p class="last">Ultima lettura registrata <b>${quando(ULT.fv)}</b>. Nei campi, in grigio, trovi i valori di quella lettura.</p>`:""}<p class="muted" style="margin-top:8px">Scrivi i numeri come sul foglio di lettura. Compila solo i contatori che hai letto: per ogni riga servono tutte e tre le fasce F1, F2, F3 (sul display del contatore sono A1, A2, A3).</p></div>
-    ${gr}<div class="card"><h2>Contatori interni</h2>${sub}</div>
+  const mp=mesiPeriodo(),per=b?b.periodo:mp[0];
+  app.innerHTML=testa("Energia elettrica / Fotovoltaico")+`<div class="alert warn" style="margin-top:0"><b>Leggi il periodo precedente.</b> Sul display del contatore scegli i valori del <b>periodo precedente</b> (quelli di fine mese), non quelli attuali. Se leggi oggi, sono i valori di <b>${nomeMese(mp[0])}</b>.</div>
+    <div class="card"><label for="periodo">Mese a cui si riferiscono i valori</label><select id="periodo">${mp.map(x=>`<option value="${x}" ${x===per?"selected":""}>${nomeMese(x)}</option>`).join("")}</select>
+    ${ULT.fv?`<p class="last">Ultima lettura registrata <b>${quando(ULT.fv)}</b>. Nei campi, in grigio, trovi i valori di quella lettura: i nuovi devono essere più alti.</p>`:""}<p class="muted" style="margin-top:8px">Scrivi i numeri come sul foglio di lettura. Ci sono 4 contatori, due per ogni impianto (produzione e immissione), ognuno con le sue righe. Compila solo quelli che hai letto: per ogni riga servono tutte e tre le fasce F1, F2, F3 (sul display del contatore sono A1, A2, A3).</p></div>
+    ${gr}<div class="card"><h2>Contatori interni</h2><p class="muted">Qui scrivi il valore <b>attuale</b> che leggi sul display, non quello del periodo precedente.</p>${sub}
+    <div style="margin-top:12px"><label for="datasub">Data in cui hai letto i contatori interni</label><input id="datasub" type="date" max="${oggi()}" value="${esc(b&&b.data?b.data:oggi())}"></div></div>
     <div class="card"><label for="nota">Note (facoltative)</label><input id="nota" maxlength="200" value="${esc(b?b.nota:"")}"></div><div id="err"></div>
     <div class="row"><button class="btn pri" id="avanti">Controlla e invia</button></div>`;
   $("indietro").onclick=()=>mostra("inizio");controllaPrima();
@@ -136,21 +145,23 @@ function formFv(){
 function leggiFv(){
   const campi={},valori={},righe=[];
   document.querySelectorAll("[data-c]").forEach(i=>{if(i.value.trim())campi[i.dataset.c]=i.value.trim()});
-  const data=$("data").value;if(!data)throw new Error("Scegli la data della lettura.");
-  if(data>oggi())throw new Error("La data non può essere nel futuro.");
+  const data=$("datasub").value||oggi(),periodo=$("periodo").value;
+  if(data>oggi())throw new Error("La data di lettura dei contatori interni non può essere nel futuro.");
+  if(!periodo)throw new Error("Scegli il mese a cui si riferiscono i valori.");
   let n=0;
-  GRUPPI.forEach(g=>g.righe.forEach(([k,t,c])=>{
+  GRUPPI.forEach(g=>CONTATORI.forEach(co=>co.righe.forEach(([k,t])=>{
     const a=[0,1,2].map(i=>campi[`${g.imp}_${k}_${i}`]);const p=a.map(pnum);
     if(a.every(x=>x==null))return;
-    if(a.some(x=>x==null))throw new Error(g.titolo+" – "+t+": scrivi tutte e tre le fasce (F1, F2, F3).");
-    if(p.some(x=>isNaN(x)||x<0))throw new Error(g.titolo+" – "+t+": c'è un valore non valido. Usa solo cifre.");
+    if(a.some(x=>x==null))throw new Error(g.titolo+" – "+co.n+" – "+t+": scrivi tutte e tre le fasce (F1, F2, F3).");
+    if(p.some(x=>isNaN(x)||x<0))throw new Error(g.titolo+" – "+co.n+" – "+t+": c'è un valore non valido. Usa solo cifre.");
     (valori[g.imp]=valori[g.imp]||{})[k]=p;n++;
-    righe.push([g.titolo+" · "+t+" ("+c.toLowerCase()+")",p.map((x,i)=>"F"+(i+1)+" "+NF(x,x%1?3:0)).join("   ·   ")])}));
+    righe.push([g.titolo+" · "+co.n+" · "+t,p.map((x,i)=>"F"+(i+1)+" "+NF(x,x%1?3:0)).join("   ·   ")])})));
   const sub={};
-  SUB.forEach(([k,t])=>{const v=campi["s_"+k];if(v==null)return;const p=pnum(v);if(isNaN(p)||p<0)throw new Error(t+": valore non valido. Usa solo cifre.");sub[k]=p;n++;righe.push([t,NF(p,p%1?3:0)])});
+  SUB.forEach(([k,t])=>{const v=campi["s_"+k];if(v==null)return;const p=pnum(v);if(isNaN(p)||p<0)throw new Error(t+": valore non valido. Usa solo cifre.");sub[k]=p;n++;righe.push([t+" (valore attuale, letto il "+itd(data)+")",NF(p,p%1?3:0)])});
   if(Object.keys(sub).length)valori.sub=sub;
   if(!n)throw new Error("Inserisci almeno una lettura.");
-  return{tipo:"fv",data,nota:$("nota").value.trim(),campi,valori,righe};
+  valori.periodo=periodo;
+  return{tipo:"fv",data,periodo,nota:$("nota").value.trim(),campi,valori,righe};
 }
 function formUno(tipo){
   const b=bozza&&bozza.tipo===tipo?bozza:null,t=tipo==="gas"?"Gas":"Acqua";
@@ -174,7 +185,7 @@ function formUno(tipo){
 }
 function riepilogo(avvisi){
   const b=bozza;if(!b)return mostra("inizio");
-  app.innerHTML=testa("Controlla la lettura")+`<div class="card"><h2>${NOMI[b.tipo]}</h2><p class="muted">Lettura del ${itd(b.data)}</p>
+  app.innerHTML=testa("Controlla la lettura")+`<div class="card"><h2>${NOMI[b.tipo]}</h2><p class="muted">${b.tipo==="fv"?"Valori del periodo precedente: <b>"+esc(nomeMese(b.periodo))+"</b>":"Lettura del "+itd(b.data)}</p>
     <div class="rec">${b.righe.map(r=>`<div class="rr"><div class="rl">${esc(r[0])}</div><div class="rv">${esc(r[1])}</div></div>`).join("")}</div>${b.nota?`<p class="muted" style="margin-top:8px">Note: ${esc(b.nota)}</p>`:""}</div>
     ${Array.isArray(avvisi)?`<div class="alert warn"><b>Attenzione, controlla.</b><br>${avvisi.map(esc).join("<br>")}<br>Se le cifre sono giuste puoi inviare comunque.</div>`:""}
     <div id="err"></div><input class="hp" id="sito" tabindex="-1" autocomplete="off" aria-hidden="true">
@@ -197,7 +208,7 @@ async function invia(conferma){
 function grazie(){
   const b=bozza;
   app.innerHTML=`<div class="card" style="margin-top:30px"><div class="big-ok">✅</div><h1 style="text-align:center">Grazie, ${esc(nome.split(" ")[0])}!</h1>
-    <p style="text-align:center">La lettura di <b>${NOMI[b.tipo]}</b> del ${itd(b.data)} è stata inviata.<br><span class="muted">Non devi fare altro.</span></p>
+    <p style="text-align:center">La lettura di <b>${NOMI[b.tipo]}</b> ${b.tipo==="fv"?"(periodo di "+esc(nomeMese(b.periodo))+")":"del "+itd(b.data)} è stata inviata.<br><span class="muted">Non devi fare altro.</span></p>
     <div class="row"><button class="btn pri" id="altra">Inserisci un'altra lettura</button></div></div>`;
   $("altra").onclick=()=>{bozza=null;mostra("inizio")};
 }

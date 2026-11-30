@@ -1382,7 +1382,9 @@ function salvaMese(){
 
 
 /* ---------- letture mensili dei contatori (due impianti FV e contatori interni) ---------- */
-const LIMP=[["i20","Impianto 19,95 kWp"],["i30","Impianto 29,75 kWp"]],LGRP=[["prod","Produzione"],["imm","Immissione"],["prel","Prelievo"]];
+const LIMP=[["i20","Impianto 19,95 kWp"],["i30","Impianto 29,75 kWp"]],LGRP=[["prod","Produzione"],["pprel","Prelievo (contatore di produzione)"],["imm","Immissione"],["prel","Prelievo (contatore di immissione)"]];
+/* i 4 contatori, come sul foglio di lettura: per ogni impianto quello di PRODUZIONE e quello di IMMISSIONE, ognuno con prelievo e produzione/immissione */
+const LCONT=[{n:"Contatore PRODUZIONE",righe:[["pprel","Prelievo"],["prod","Produzione"]]},{n:"Contatore IMMISSIONE",righe:[["prel","Prelievo"],["imm","Immissione"]]}];
 const LSUB=[["uffici","Capannone uffici"],["off1","Officina elettrica 1"],["off2","Officina elettrica 2"]];
 const lMese=(A,M)=>D.letture_fv.find(r=>r.anno===A&&r.mese===M)||null;
 const lPrevRec=r=>{const i=r.anno*12+r.mese-2;return lMese(Math.floor(i/12),i%12+1)};
@@ -1391,11 +1393,26 @@ function lPrec(r,imp,g){const b=r[imp]&&r[imp][g];if(b&&ok3(b.p))return b.p;cons
 function lSomma(r,imp,g){const b=r[imp]&&r[imp][g];if(!b||!ok3(b.a))return null;const p=lPrec(r,imp,g);if(!p)return null;const d=b.a.reduce((x,y)=>x+y,0)-p.reduce((x,y)=>x+y,0);return d>=0?d:null}
 function lCalc(r){
   const o={};
-  LIMP.forEach(([imp])=>{const pr=lSomma(r,imp,"prod"),im=lSomma(r,imp,"imm"),pl=lSomma(r,imp,"prel");o[imp]={prod:pr,imm:im,prel:pl,auto:pr!=null&&im!=null?Math.max(0,pr-im):null}});
+  LIMP.forEach(([imp])=>{const pr=lSomma(r,imp,"prod"),im=lSomma(r,imp,"imm"),pl=lSomma(r,imp,"prel"),pp=lSomma(r,imp,"pprel");o[imp]={prod:pr,imm:im,prel:pl,aus:pp,auto:pr!=null&&im!=null?Math.max(0,pr-im):null}});
   o.i20.tot=o.i20.auto!=null&&o.i20.prel!=null?o.i20.auto+o.i20.prel:null;
   return o;
 }
-function lSub(r,k){const v=r.sub&&r.sub[k];if(typeof v!=="number")return null;const pr=lPrevRec(r),pv=pr&&pr.sub&&pr.sub[k];return typeof pv==="number"&&v>=pv?v-pv:null}
+/* contatori interni: si legge il valore ATTUALE, quindi il consumo di un mese si calcola alla data di lettura (interpolando a fine mese).
+   Senza data si assume la fine del mese; tra due letture lontane più di 45 giorni non si interpola. */
+const eomIso=(y,m)=>isoGg(Date.UTC(y,m,0)/864e5);
+function lSubVal(k,iso){
+  const pts=[];D.letture_fv.forEach(r=>{const v=r.sub&&r.sub[k];if(typeof v==="number")pts.push({d:r.data||eomIso(r.anno,r.mese),v})});
+  pts.sort((a,b)=>a.d.localeCompare(b.d)||a.v-b.v);
+  const t=gg(iso);
+  for(let i=0;i<pts.length-1;i++){const a=gg(pts[i].d),b=gg(pts[i+1].d);
+    if(t>=a&&t<=b){if(b-a>45||pts[i+1].v<pts[i].v)return null;return b===a?pts[i+1].v:pts[i].v+(pts[i+1].v-pts[i].v)*(t-a)/(b-a)}}
+  return null;
+}
+function lSub(r,k){
+  const v=r.sub&&r.sub[k];if(typeof v!=="number")return null;
+  const pm=r.anno*12+r.mese-2,a=lSubVal(k,eomIso(r.anno,r.mese)),b=lSubVal(k,eomIso(Math.floor(pm/12),pm%12+1));
+  return a!=null&&b!=null&&a>=b?a-b:null;
+}
 const lSubMese=(k,i)=>{const r=lMese(Math.floor(i/12),i%12+1);return r?lSub(r,k):null};
 /* confronto delle letture con i dati di E-Distribuzione e con le bollette */
 function lControlli(r){
@@ -1428,7 +1445,7 @@ async function caricaInvii(){
 }
 const paginaLetture=()=>new URL("../letture/",location.href).href;
 const tipoInv={fv:"⚡ Energia elettrica / Fotovoltaico",gas:"🔥 Gas",acqua:"💧 Acqua"};
-function meseDi(d){const y=+d.slice(0,4),m=+d.slice(5,7);return +d.slice(8,10)>=20?{y,m}:{y:m===1?y-1:y,m:m===1?12:m-1}}
+function meseDi(d,inv){if(inv&&inv.valori&&inv.valori.periodo)return{y:+inv.valori.periodo.slice(0,4),m:+inv.valori.periodo.slice(5,7)};const y=+d.slice(0,4),m=+d.slice(5,7);return +d.slice(8,10)>=20?{y,m}:{y:m===1?y-1:y,m:m===1?12:m-1}}
 function lDaInvio(inv,A,M){
   const old=lMese(A,M)||{},r=JSON.parse(JSON.stringify(old));Object.assign(r,{anno:A,mese:M,data:inv.data,inserita_da:inv.nome});r.sub=r.sub||{};
   const pr=lPrevRec(r);
@@ -1453,14 +1470,14 @@ function vInv(){
   if(!INVII.length)return top+err+`<div class="card" style="margin-top:14px"><p class="muted">Nessuna lettura in attesa.</p></div>`;
   const cy=new Date().getFullYear(),ya=[cy,cy-1,cy-2];
   const card=inv=>{
-    const dt=inv.data,{y,m}=meseDi(dt);
+    const dt=inv.data,{y,m}=meseDi(dt,inv);
     const av=inv.avvisi?`<div class="alert warn">Avvisi al momento dell'invio: ${esc(inv.avvisi)}</div>`:"";
     let corpo="",mese="";
     if(inv.tipo==="fv"){
       mese=`<div class="tools"><span class="muted">Mese di competenza</span><select id="invA${inv.id}">${ya.concat(ya.includes(y)?[]:[y]).sort().reverse().map(a=>`<option ${a===y?"selected":""}>${a}</option>`).join("")}</select><select id="invM${inv.id}">${MESI.map((n,i)=>`<option value="${i+1}" ${i+1===m?"selected":""}>${n}</option>`).join("")}</select></div>`;
       let r=null,er="";try{r=lDaInvio(inv,y,m)}catch(e){er=e.message}
       if(r){const c=lCalc(r),su=LSUB.map(([k,nm])=>[nm,lSub(r,k)]);
-        const pz=[];LIMP.forEach(([imp,nm])=>{const x=c[imp];if(x.prod!=null||x.imm!=null||x.prel!=null)pz.push(`<b>${nm}</b>: produzione ${NF(x.prod)} · immissione ${NF(x.imm)} · autoconsumo ${NF(x.auto)} · prelievo ${NF(x.prel)} kWh`)});
+        const pz=[];LIMP.forEach(([imp,nm])=>{const x=c[imp];if(x.prod!=null||x.imm!=null||x.prel!=null||x.aus!=null)pz.push(`<b>${nm}</b>: produzione ${NF(x.prod)} · immissione ${NF(x.imm)} · autoconsumo ${NF(x.auto)} · prelievo ${NF(x.prel)}${x.aus!=null?" · prelievo del contatore di produzione "+NF(x.aus):""} kWh`)});
         if(su.some(x=>x[1]!=null))pz.push("Contatori interni: "+su.map(x=>x[0]+" "+NF(x[1])+" kWh").join(" · "));
         const ct=lControlli(r);
         corpo=(pz.length?`<p>${pz.join("<br>")}</p>`:`<p class="muted">Consumi non calcolabili: manca la lettura del mese prima (si registra comunque).</p>`)+ct.map(x=>`<div class="alert warn">${x.nome}: la lettura dà ${NF(x.mis)} kWh, ${x.fonte} ${NF(x.rif,1)} kWh.</div>`).join("")}
@@ -1471,7 +1488,7 @@ function vInv(){
       else{const pv=D.gas_letture.filter(r=>r.data<dt).slice(-1)[0];corpo=`<p>Lettura <b>${NF(l,3)} m³</b>${pv?` · dal ${itd(pv.data)} (${NF(pv.lettura,3)}): <b>${NF(l-pv.lettura,1)} m³</b> in ${gg(dt)-gg(pv.data)} giorni`:""}</p>`}
     }
     return`<div class="card" style="margin-top:14px"><h2>${tipoInv[inv.tipo]}</h2>
-      <p class="muted">Lettura del ${itd(dt)} · inviata da <b>${esc(inv.nome)}</b> il ${esc(String(inv.quando).slice(0,16).replace("T"," "))}${inv.nota?" · nota: "+esc(inv.nota):""}</p>${av}${mese}${corpo}
+      <p class="muted">${inv.tipo==="fv"&&inv.valori.periodo?"Valori del periodo precedente: <b>"+MESI[m-1]+" "+y+"</b> · letti":"Lettura"} il ${itd(dt)} · inviata da <b>${esc(inv.nome)}</b> il ${esc(String(inv.quando).slice(0,16).replace("T"," "))}${inv.nota?" · nota: "+esc(inv.nota):""}</p>${av}${mese}${corpo}
       <div class="tools" style="margin-top:8px"><button class="btn primary invOk" data-id="${inv.id}">Accetta</button><button class="btn invNo" data-id="${inv.id}">Rifiuta</button></div></div>`};
   return top+err+INVII.map(card).join("");
 }
@@ -1484,9 +1501,8 @@ async function invAccetta(id){
   try{
     if(inv.tipo==="fv"){
       const A=+document.getElementById("invA"+id).value,M=+document.getElementById("invM"+id).value,r=lDaInvio(inv,A,M);
-      const parz=!!r.data&&+r.data.slice(8,10)<new Date(A,M,0).getDate()-2;
-      if(parz&&!confirm("La lettura è del "+itd(r.data)+", prima della fine del mese: la salvo, ma i consumi del mese saranno parziali e non completo i dati del fotovoltaico. Continuare?"))return;
-      lApplica(r,parz,true);
+      if(r.data&&+r.data.slice(0,4)===A&&+r.data.slice(5,7)===M&&!confirm("I valori sono del periodo precedente (fine mese), ma la data di lettura ("+itd(r.data)+") cade dentro lo stesso mese: sono i valori del periodo precedente del contatore e non quelli attuali? Registrarli comunque?"))return;
+      r.periodo_precedente=true;lApplica(r,false,true);
     }else if(inv.tipo==="acqua"){
       const an=aqAnchors().filter(p=>p.d!==inv.data),pr=an.filter(p=>p.d<inv.data).pop(),nx=an.find(p=>p.d>inv.data),v=inv.valori.lettura;
       if((pr&&v<pr.v)||(nx&&v>nx.v))throw new Error("La lettura non è coerente con le altre: il contatore non può tornare indietro. Rifiutala o correggila a mano nella scheda Acqua.");
@@ -1529,23 +1545,24 @@ function vLett(){
   const cy=new Date().getFullYear(),ya=[];for(let y=cy;y>=2023;y--)ya.push(y);if(!ya.includes(A))ya.push(A);
   const cella=(imp,g,k)=>{const a=old[imp]&&old[imp][g]&&old[imp][g].a,pb=pr&&pr[imp]&&pr[imp][g]&&pr[imp][g].a;
     return`<td><input class="lin" id="l_${imp}_${g}_${k}" inputmode="decimal" autocomplete="off" value="${a&&a[k]!=null?a[k]:""}" placeholder="${pb&&pb[k]!=null?"prec. "+pb[k]:""}" style="width:96px"></td>`};
-  const blocchi=LIMP.map(([imp,nm])=>`<h3 style="margin:12px 0 4px">${nm}</h3><div class="scroll"><table><thead><tr><th class="l">Contatore</th><th>F1 (A1)</th><th>F2 (A2)</th><th>F3 (A3)</th></tr></thead><tbody>${LGRP.map(([g,gn])=>`<tr><td class="l">${gn}</td>${[0,1,2].map(k=>cella(imp,g,k)).join("")}</tr>`).join("")}</tbody></table></div>`).join("");
+  const blocchi=LIMP.map(([imp,nm])=>`<h3 style="margin:12px 0 4px">${nm}</h3>${LCONT.map(c=>`<div class="scroll"><table><thead><tr><th class="l">${c.n}</th><th>F1 (A1)</th><th>F2 (A2)</th><th>F3 (A3)</th></tr></thead><tbody>${c.righe.map(([g,gn])=>`<tr><td class="l">${gn}</td>${[0,1,2].map(k=>cella(imp,g,k)).join("")}</tr>`).join("")}</tbody></table></div>`).join("")}`).join("");
   const sub=LSUB.map(([k,nm])=>{const v=old.sub&&old.sub[k],pv=pr&&pr.sub&&pr.sub[k];return`<label class="f"><span>${nm}</span><input id="l_s_${k}" inputmode="decimal" autocomplete="off" value="${typeof v==="number"?v:""}" placeholder="${typeof pv==="number"?"prec. "+pv:""}"></label>`}).join("");
   const righe=L.slice().reverse().map(r=>{
     const c=lCalc(r),ct=lControlli(r),su=LSUB.map(([k])=>lSub(r,k));
     const chk=ct.length?`<span class="down" title="${esc(ct.map(x=>x.nome+": letture "+NF(x.mis)+" kWh, "+x.fonte+" "+NF(x.rif,1)+" kWh").join("\n"))}">⚠ ${ct.length} scost.</span>`:(c.i20.prod!=null||c.i20.prel!=null?'<span class="up" style="color:var(--ok)">✓</span>':"");
-    return`<tr><td class="l">${MESI[r.mese-1].slice(0,3)} ${r.anno}</td><td>${NF(c.i20.prod)}</td><td>${NF(c.i30.prod)}</td><td>${NF(c.i20.auto)}</td><td>${NF(c.i20.prel)}</td><td>${NF(su[0])}</td><td>${NF(su[1])}</td><td>${NF(su[2])}</td><td class="l">${chk}</td><td><button class="btn lE" data-a="${r.anno}" data-m="${r.mese}" title="Correggi">✎</button> <button class="btn lX" data-a="${r.anno}" data-m="${r.mese}" title="Elimina">🗑</button></td></tr>`}).join("");
+    return`<tr><td class="l">${MESI[r.mese-1].slice(0,3)} ${r.anno}</td><td>${NF(c.i20.prod)}</td><td>${NF(c.i30.prod)}</td><td>${NF(c.i20.auto)}</td><td>${NF(c.i20.prel)}</td><td>${NF(c.i20.aus)} · ${NF(c.i30.aus)}</td><td>${NF(su[0])}</td><td>${NF(su[1])}</td><td>${NF(su[2])}</td><td class="l">${chk}</td><td><button class="btn lE" data-a="${r.anno}" data-m="${r.mese}" title="Correggi">✎</button> <button class="btn lX" data-a="${r.anno}" data-m="${r.mese}" title="Elimina">🗑</button></td></tr>`}).join("");
   return lAnomalie()+`<div class="card"><h2>Lettura del mese</h2>
-    <p class="muted">Inserisci i valori dei contatori come sui fogli di lettura: i valori assoluti letti sul display. La lettura precedente è già registrata e compare nei campi; i consumi del mese si calcolano da soli.</p>
+    <div class="alert warn"><b>Letture del periodo precedente.</b> I valori dei contatori di produzione, immissione e prelievo sono quelli del <b>periodo precedente</b> che il contatore memorizza a fine mese: non quelli del giorno in cui si legge. Per questo contano il <b>mese scelto</b> e non la data in cui si è letto (per novembre si legge a inizio dicembre, scegliendo sul display il periodo precedente). I tre <b>contatori interni</b> (uffici, officina 1 e 2) si leggono invece con il <b>valore attuale</b>: per quelli conta la data di lettura, e il consumo di ogni mese è calcolato su quella data (interpolando a fine mese).</div>
+    <p class="muted" style="margin-top:8px">Inserisci i valori assoluti letti sul display. La lettura del mese prima è già registrata e compare nei campi; i consumi del mese si calcolano da soli.</p>
     <div class="tools"><select id="lAnno">${ya.sort().reverse().map(y=>`<option ${y===A?"selected":""}>${y}</option>`).join("")}</select><select id="lMese">${MESI.map((n,i)=>`<option value="${i+1}" ${i+1===M?"selected":""}>${n}</option>`).join("")}</select>
-    <label class="f" style="display:inline-flex;gap:6px;align-items:center"><span>Data lettura</span><input id="l_data" type="date" value="${old.data||""}"></label></div>
+    <label class="f" style="display:inline-flex;gap:6px;align-items:center"><span>Letto il (data di lettura dei contatori interni)</span><input id="l_data" type="date" value="${old.data||""}"></label></div>
     ${blocchi}
     <h3 style="margin:12px 0 4px">Contatori interni</h3><div class="frm">${sub}</div>
     <div class="frm" style="margin-top:8px"><label class="f"><span>Note</span><input id="l_nota" value="${esc(old.nota||"")}" autocomplete="off"></label></div>
     <div id="lAnt" style="margin-top:10px"></div>
     <div class="tools" style="margin-top:10px"><button class="btn primary" id="lSalva">Salva la lettura</button></div></div>
   <div class="grid wide" style="margin-top:14px">${box("lc1","Consumo dei contatori interni (kWh al mese)","Differenza tra una lettura e la precedente")}${box("lc2","Quota dei consumi della sede misurata dai contatori interni (%)","Contatori interni / (prelievo + autoconsumo FV): il resto non è misurato")}</div>
-  <div class="card" style="margin-top:14px"><h2>Letture registrate (${L.length})</h2><div class="scroll"><table><thead><tr><th class="l">Mese</th><th>Produzione 19,95 kWp</th><th>Produzione 29,75 kWp</th><th>Autoconsumo 19,95 kWp</th><th>Prelievo sede</th><th>Uffici</th><th>Officina 1</th><th>Officina 2</th><th class="l">Confronto con E-Distribuzione e bollette</th><th></th></tr></thead><tbody>${righe||'<tr><td class="l" colspan="10">Nessuna lettura registrata.</td></tr>'}</tbody></table></div>
+  <div class="card" style="margin-top:14px"><h2>Letture registrate (${L.length})</h2><div class="scroll"><table><thead><tr><th class="l">Mese (valori a fine mese)</th><th>Produzione 19,95 kWp</th><th>Produzione 29,75 kWp</th><th>Autoconsumo 19,95 kWp</th><th>Prelievo sede</th><th>Prelievo contatori di produzione (20 kW · 30 kW)</th><th>Uffici</th><th>Officina 1</th><th>Officina 2</th><th class="l">Confronto con E-Distribuzione e bollette</th><th></th></tr></thead><tbody>${righe||'<tr><td class="l" colspan="11">Nessuna lettura registrata.</td></tr>'}</tbody></table></div>
   <p class="muted" style="margin-top:8px">kWh. Il confronto segnala uno scarto superiore all'1% (e a 20 kWh) tra le letture e i dati di E-Distribuzione o la bolletta dello stesso mese. Il consumo dei contatori interni si calcola solo se è registrata anche la lettura del mese prima.</p></div>`;
 }
 function lDaForm(){
@@ -1570,7 +1587,7 @@ function lAnteprima(){
   try{
     const r=lDaForm(),c=lCalc(r),ct=lControlli(r),su=LSUB.map(([k,nm])=>[nm,lSub(r,k)]);
     const parti=[];
-    LIMP.forEach(([imp,nm])=>{const x=c[imp];if(x.prod!=null||x.imm!=null||x.prel!=null)parti.push(`<b>${nm}</b>: produzione ${NF(x.prod)} kWh · immissione ${NF(x.imm)} kWh · autoconsumo ${NF(x.auto)} kWh · prelievo ${NF(x.prel)} kWh`)});
+    LIMP.forEach(([imp,nm])=>{const x=c[imp];if(x.prod!=null||x.imm!=null||x.prel!=null||x.aus!=null)parti.push(`<b>${nm}</b>: produzione ${NF(x.prod)} kWh · immissione ${NF(x.imm)} kWh · autoconsumo ${NF(x.auto)} kWh · prelievo ${NF(x.prel)} kWh${x.aus!=null?" · prelievo del contatore di produzione "+NF(x.aus)+" kWh":""}`)});
     if(c.i20.tot!=null)parti.push(`Consumo totale della sede (prelievo + autoconsumo): <b>${NF(c.i20.tot)} kWh</b>`);
     if(su.some(x=>x[1]!=null))parti.push("Contatori interni: "+su.map(x=>x[0]+" "+NF(x[1])+" kWh").join(" · "));
     el.innerHTML=(parti.length?`<div class="alert info">${parti.join("<br>")}</div>`:"")+ct.map(x=>`<div class="alert warn">${x.nome}: la lettura dà ${NF(x.mis)} kWh, ${x.fonte} ${NF(x.rif,1)} kWh (${x.d>0?"+":""}${NF(x.d)} kWh). Controlla le cifre.</div>`).join("");
@@ -1582,10 +1599,9 @@ function lSalva(){
   for(const [k,nm] of LSUB){const d=lSub(r,k);if(d==null)continue;
     const v=D.letture_fv.filter(x=>x!==lMese(r.anno,r.mese)&&x.anno*12+x.mese<r.anno*12+r.mese).map(x=>lSub(x,k)).filter(x=>x!=null).slice(-12).sort((a,b)=>a-b);
     if(v.length>=6&&d>v[Math.floor(v.length/2)]*3&&!confirm(nm+": il consumo del mese ("+NF(d)+" kWh) è molto più alto del solito. Salvare comunque?"))return}
-  // lettura fatta prima della fine del mese: il mese non è completo, quindi non si toccano i dati del fotovoltaico
-  const parz=!!r.data&&+r.data.slice(8,10)<new Date(r.anno,r.mese,0).getDate()-2;
-  if(parz&&!confirm("La lettura è del "+itd(r.data)+", prima della fine del mese: la salvo, ma i consumi del mese saranno parziali e non completo i dati del fotovoltaico. Continuare?"))return;
-  lApplica(r,parz);
+  // le letture sono quelle del «periodo precedente» (valori a fine mese): se la data di lettura cade dentro lo stesso mese possono essere valori attuali
+  if(r.data&&+r.data.slice(0,4)===r.anno&&+r.data.slice(5,7)===r.mese&&!confirm("I valori devono essere quelli del periodo precedente del contatore (fine mese), ma la data in cui li hai letti ("+itd(r.data)+") cade dentro lo stesso mese: sono i valori del periodo precedente e non quelli attuali? Salvare comunque?"))return;
+  r.periodo_precedente=true;lApplica(r,false);
 }
 function lApplica(r,parz,senzaRender){
   const arr=D.letture_fv.filter(x=>!(x.anno===r.anno&&x.mese===r.mese)).concat([r]).sort((a,b)=>a.anno-b.anno||a.mese-b.mese);
