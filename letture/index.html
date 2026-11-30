@@ -142,6 +142,17 @@ function formFv(){
   $("avanti").onclick=()=>{
     try{bozza=leggiFv();mostra("riepilogo")}catch(e){$("err").innerHTML=`<div class="alert err">${esc(e.message)}</div>`}};
 }
+/* coerenza tra i contatori dello stesso impianto, sui consumi del periodo (nuova lettura meno ultima nota) */
+const TOL_ASS=10,TOL_REL=0.005,somma=a=>a.reduce((x,y)=>x+y,0);
+const eccede=(a,b)=>a-b>Math.max(TOL_ASS,Math.max(a,b)*TOL_REL);
+function incoerenze(valori){
+  const err=[],u=ULT.fv;if(!u)return err;
+  GRUPPI.forEach(g=>{
+    const d=k=>valori[g.imp]&&valori[g.imp][k]&&u.valori[g.imp]&&u.valori[g.imp][k]?somma(valori[g.imp][k])-somma(u.valori[g.imp][k]):null;
+    const prod=d("prod"),imm=d("imm"),pp=d("pprel"),pl=d("prel");
+    if(prod!=null&&imm!=null&&prod>=0&&imm>=0&&eccede(imm,prod))err.push(g.titolo+": l'energia immessa in rete (contatore di immissione) risulta maggiore dell'energia prodotta (contatore di produzione). Ricontrolla le letture dei due contatori.");
+    if(pp!=null&&pl!=null&&pp>=0&&pl>=0&&eccede(pp,pl))err.push(g.titolo+": il prelievo del contatore di produzione risulta maggiore del prelievo del contatore di immissione. Ricontrolla le letture dei due contatori.")});
+  return err}
 function leggiFv(){
   const campi={},valori={},righe=[];
   document.querySelectorAll("[data-c]").forEach(i=>{if(i.value.trim())campi[i.dataset.c]=i.value.trim()});
@@ -160,6 +171,7 @@ function leggiFv(){
   SUB.forEach(([k,t])=>{const v=campi["s_"+k];if(v==null)return;const p=pnum(v);if(isNaN(p)||p<0)throw new Error(t+": valore non valido. Usa solo cifre.");sub[k]=p;n++;righe.push([t+" (valore attuale, letto il "+itd(data)+")",NF(p,p%1?3:0)])});
   if(Object.keys(sub).length)valori.sub=sub;
   if(!n)throw new Error("Inserisci almeno una lettura.");
+  const inc=incoerenze(valori);if(inc.length)throw new Error(inc.join(" "));
   valori.periodo=periodo;
   return{tipo:"fv",data,periodo,nota:$("nota").value.trim(),campi,valori,righe};
 }
@@ -183,15 +195,16 @@ function formUno(tipo){
       bozza={tipo,data,nota:$("nota").value.trim(),campi:{lett:$("lett").value.trim()},valori:{lettura:v},righe:[["Lettura del contatore",NF(v,v%1?3:0)+" m³"]]};mostra("riepilogo")}
     catch(e){$("err").innerHTML=`<div class="alert err">${esc(e.message)}</div>`}};
 }
-function riepilogo(avvisi){
+function riepilogo(avvisi,errori){
   const b=bozza;if(!b)return mostra("inizio");
   app.innerHTML=testa("Controlla la lettura")+`<div class="card"><h2>${NOMI[b.tipo]}</h2><p class="muted">${b.tipo==="fv"?"Valori del periodo precedente: <b>"+esc(nomeMese(b.periodo))+"</b>":"Lettura del "+itd(b.data)}</p>
     <div class="rec">${b.righe.map(r=>`<div class="rr"><div class="rl">${esc(r[0])}</div><div class="rv">${esc(r[1])}</div></div>`).join("")}</div>${b.nota?`<p class="muted" style="margin-top:8px">Note: ${esc(b.nota)}</p>`:""}</div>
+    ${errori?`<div class="alert err"><b>Non posso inviare questa lettura.</b><br>${errori.map(esc).join("<br>")}</div>`:""}
     ${Array.isArray(avvisi)?`<div class="alert warn"><b>Attenzione, controlla.</b><br>${avvisi.map(esc).join("<br>")}<br>Se le cifre sono giuste puoi inviare comunque.</div>`:""}
     <div id="err"></div><input class="hp" id="sito" tabindex="-1" autocomplete="off" aria-hidden="true">
-    <div class="row"><button class="btn" id="modifica">${Array.isArray(avvisi)?"Ricontrolla":"Modifica"}</button><button class="btn pri" id="invia">${Array.isArray(avvisi)?"Invia comunque":"Invia la lettura"}</button></div>`;
+    <div class="row"><button class="btn" id="modifica">${Array.isArray(avvisi)?"Ricontrolla":"Modifica"}</button>${errori?"":`<button class="btn pri" id="invia">${Array.isArray(avvisi)?"Invia comunque":"Invia la lettura"}</button>`}</div>`;
   $("indietro").onclick=$("modifica").onclick=()=>mostra(b.tipo);
-  $("invia").onclick=()=>invia(Array.isArray(avvisi));
+  if($("invia"))$("invia").onclick=()=>invia(Array.isArray(avvisi));
 }
 async function invia(conferma){
   const b=bozza,btn=$("invia");btn.disabled=true;btn.textContent="Invio in corso…";$("err").innerHTML="";
@@ -199,6 +212,7 @@ async function invia(conferma){
     const res=await fetch(API+"/invio",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({tipo:b.tipo,nome,data:b.data,valori:b.valori,nota:b.nota,conferma:!!conferma,sito:$("sito").value})});
     let j={};try{j=await res.json()}catch(e){}
     if(res.ok&&j.ok===true){b.inviata=true;mostra("grazie");return}
+    if(res.ok&&j.ok===false&&Array.isArray(j.errori)){riepilogo(null,j.errori);return}
     if(res.ok&&j.ok===false&&Array.isArray(j.avvisi)){riepilogo(j.avvisi);return}
     throw new Error(j.error||"Non è stato possibile inviare la lettura.");
   }catch(e){

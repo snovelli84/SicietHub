@@ -1391,6 +1391,15 @@ const lPrevRec=r=>{const i=r.anno*12+r.mese-2;return lMese(Math.floor(i/12),i%12
 const ok3=a=>Array.isArray(a)&&a.length===3&&a.every(x=>typeof x==="number");
 function lPrec(r,imp,g){const b=r[imp]&&r[imp][g];if(b&&ok3(b.p))return b.p;const pr=lPrevRec(r),pb=pr&&pr[imp]&&pr[imp][g];return pb&&ok3(pb.a)?pb.a:null}
 function lSomma(r,imp,g){const b=r[imp]&&r[imp][g];if(!b||!ok3(b.a))return null;const p=lPrec(r,imp,g);if(!p)return null;const d=b.a.reduce((x,y)=>x+y,0)-p.reduce((x,y)=>x+y,0);return d>=0?d:null}
+/* coerenza tra i contatori di uno stesso impianto: l'immissione non supera la produzione e il prelievo del contatore di produzione non supera quello del contatore di immissione (si tollera un piccolo scarto di arrotondamento) */
+const eccede=(a,b)=>a-b>Math.max(10,Math.max(a,b)*0.005);
+function lIncoerenze(r){
+  const c=lCalc(r),err=[];
+  LIMP.forEach(([imp,nm])=>{const x=c[imp];
+    if(x.prod!=null&&x.imm!=null&&eccede(x.imm,x.prod))err.push(nm+": l'energia immessa in rete (contatore di immissione, "+NF(x.imm)+" kWh) risulta maggiore dell'energia prodotta (contatore di produzione, "+NF(x.prod)+" kWh). Ricontrolla le letture dei due contatori.");
+    if(x.aus!=null&&x.prel!=null&&eccede(x.aus,x.prel))err.push(nm+": il prelievo del contatore di produzione ("+NF(x.aus)+" kWh) risulta maggiore del prelievo del contatore di immissione ("+NF(x.prel)+" kWh). Ricontrolla le letture dei due contatori.")});
+  return err;
+}
 function lCalc(r){
   const o={};
   LIMP.forEach(([imp])=>{const pr=lSomma(r,imp,"prod"),im=lSomma(r,imp,"imm"),pl=lSomma(r,imp,"prel"),pp=lSomma(r,imp,"pprel");o[imp]={prod:pr,imm:im,prel:pl,aus:pp,auto:pr!=null&&im!=null?Math.max(0,pr-im):null}});
@@ -1458,6 +1467,7 @@ function lDaInvio(inv,A,M){
     if(typeof pv==="number"&&v<pv)throw new Error(nm+": la lettura è inferiore alla precedente ("+pv+"). Rifiuta la lettura o correggi il mese scelto.");
     r.sub[k]=v});
   if(inv.nota)r.nota=((old.nota?old.nota+" · ":"")+inv.nota).slice(0,300);
+  const inc=lIncoerenze(r);if(inc.length)throw new Error(inc.join(" "));
   return r;
 }
 function vInv(){
@@ -1580,6 +1590,7 @@ function lDaForm(){
     r.sub[k]=v;n++});
   const nt=g("l_nota").trim();if(nt)r.nota=nt;
   if(!n)throw new Error("Inserisci almeno una lettura.");
+  const inc=lIncoerenze(r);if(inc.length)throw new Error(inc.join(" "));
   return r;
 }
 function lAnteprima(){

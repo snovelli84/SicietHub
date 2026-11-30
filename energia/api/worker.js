@@ -213,6 +213,26 @@ async function ultimoNoto(db, tipo){
   return best;
 }
 const somma = a => a.reduce((x, y) => x + y, 0);
+/* coerenza tra i contatori di uno stesso impianto, sui consumi del periodo (lettura nuova meno ultima nota):
+   l'energia immessa non può superare quella prodotta e il prelievo del contatore di produzione non può superare
+   quello del contatore di immissione. Si tollera un piccolo scarto (arrotondamenti dei contatori). */
+const TOL_ASS = 10, TOL_REL = 0.005;
+const eccede = (a, b) => a - b > Math.max(TOL_ASS, Math.max(a, b) * TOL_REL);
+function incoerenze(inv, prec){
+  const err = [];
+  if(inv.tipo !== "fv" || !prec) return err;
+  const v = inv.valori, p = prec.valori;
+  const delta = (imp, gr) => (v[imp] && v[imp][gr] && p[imp] && p[imp][gr]) ? somma(v[imp][gr]) - somma(p[imp][gr]) : null;
+  ["i20", "i30"].forEach(imp => {
+    const nome = imp === "i20" ? "Impianto 20 kW" : "Impianto 30 kW";
+    const prod = delta(imp, "prod"), imm = delta(imp, "imm"), pp = delta(imp, "pprel"), pl = delta(imp, "prel");
+    if(prod != null && imm != null && prod >= 0 && imm >= 0 && eccede(imm, prod))
+      err.push(nome + ": l'energia immessa in rete (contatore di immissione) risulta maggiore dell'energia prodotta (contatore di produzione). Ricontrolla le letture dei due contatori.");
+    if(pp != null && pl != null && pp >= 0 && pl >= 0 && eccede(pp, pl))
+      err.push(nome + ": il prelievo del contatore di produzione risulta maggiore del prelievo del contatore di immissione. Ricontrolla le letture dei due contatori.");
+  });
+  return err;
+}
 function avvisiInvio(inv, prec){
   const av = [];
   if(!prec) return av;
@@ -250,7 +270,10 @@ async function invio(request, env, db){
   if(c.results[0].n >= MAX_INVII_ORA) throw new Errore(429, "Troppi invii: riprova più tardi.");
   const t = await db.prepare("SELECT COUNT(*) AS n FROM invii WHERE stato = 'nuova'").all();
   if(t.results[0].n >= MAX_INVII_NUOVI) throw new Errore(429, "Ci sono troppe letture in attesa: avvisa chi gestisce i dati.");
-  const avvisi = avvisiInvio(inv, await ultimoNoto(db, inv.tipo));
+  const prec = await ultimoNoto(db, inv.tipo);
+  const errori = incoerenze(inv, prec);
+  if(errori.length) return json(env, 200, { ok: false, errori });   // non si può inviare: le cifre non sono coerenti
+  const avvisi = avvisiInvio(inv, prec);
   if(avvisi.length && d.conferma !== true) return json(env, 200, { ok: false, avvisi });
   await db.prepare("INSERT INTO invii (tipo, nome, data, valori, nota, avvisi, ip, quando) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)")
     .bind(inv.tipo, inv.nome, inv.data, JSON.stringify(inv.valori), inv.nota, avvisi.join(" "), ip, new Date().toISOString()).run();
