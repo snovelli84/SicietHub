@@ -35,6 +35,7 @@
  * Se due dispositivi salvano la stessa voce vale l'ultima arrivata.
  *
  * Letture inviate da chi non ha la password (pagina /letture/, senza accesso ai dati):
+ *   GET   /invio/ultime?tipo=  (senza password) ultima lettura nota di quel tipo, solo come indicazione
  *   POST  /invio           (senza password) { tipo: fv | gas | acqua, nome, data, valori, nota, conferma }
  *                          salva la lettura come «nuova» in una tabella a parte, senza toccare i dati.
  *                          Risponde solo ok oppure avvisi; non restituisce nessun dato.
@@ -179,7 +180,7 @@ async function ultimoNoto(db, tipo){
           const val = {};
           ["i20", "i30"].forEach(imp => { if(u[imp]){ val[imp] = {}; ["prod", "imm", "prel"].forEach(gr => { if(u[imp][gr] && u[imp][gr].a) val[imp][gr] = u[imp][gr].a; }); } });
           if(u.sub) val.sub = u.sub;
-          if(!best || dt >= best.data) best = { data: dt, valori: val };
+          if(!best || dt >= best.data) best = { data: dt, valori: val, approssimata: !u.data };
         }
       }
     }else{
@@ -249,6 +250,13 @@ async function handle(request, env){
     // unica rotta senza password: l'invio di una lettura (finisce in una coda, non nei dati)
     if(p[0] === "invio"){
       await tabelle(db);
+      if(m === "GET" && p[1] === "ultime"){
+        // ultima lettura nota, solo come indicazione per chi inserisce (valori del contatore, nessun altro dato)
+        const tipo = url.searchParams.get("tipo");
+        if(["fv", "gas", "acqua"].indexOf(tipo) < 0) throw new Errore(400, "Tipo di lettura non valido.");
+        const u = await ultimoNoto(db, tipo);
+        return json(env, 200, { ok: true, ultima: u ? { data: u.data, valori: u.valori, approssimata: !!u.approssimata } : null });
+      }
       if(m === "GET") return json(env, 200, { ok: true });
       if(m === "POST") return await invio(request, env, db);
       throw new Errore(404, "Richiesta sconosciuta.");

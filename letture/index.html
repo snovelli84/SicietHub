@@ -51,6 +51,10 @@ td input{padding:10px 6px;text-align:right}
 .hp{position:absolute;left:-9999px;width:1px;height:1px;opacity:0}
 .foot{margin-top:24px;text-align:center}
 .big-ok{font-size:2.6rem;text-align:center;margin:6px 0}
+input.bad{border-color:var(--err);background:var(--err-bg)}
+.last{font-size:.92rem;margin-top:6px;color:var(--muted)}
+.last b{color:var(--text)}
+.lowmsg{color:var(--err);font-size:.88rem;margin-top:4px}
 </style>
 </head>
 <body>
@@ -72,7 +76,22 @@ function pnum(t){t=String(t==null?"":t).trim().replace(/\s/g,"");if(!t)return nu
   else if(/^\d+\.\d{1,2}$/.test(t)){/* 12.5: decimale scritto col punto */}
   else t=t.replace(/\./g,"");
   const v=parseFloat(t);return isNaN(v)?NaN:v}
-let nome=(ls.get("registro_nome")||"").trim(),vista="inizio",bozza=null;
+let nome=(ls.get("registro_nome")||"").trim(),vista="inizio",bozza=null,ULT={};
+/* ultima lettura nota: solo un'indicazione per chi inserisce; se il servizio non risponde si va avanti senza */
+async function caricaUltima(tipo){
+  ULT[tipo]=null;
+  try{const c=new AbortController(),t=setTimeout(()=>c.abort(),4000);
+    const r=await fetch(API+"/invio/ultime?tipo="+tipo,{signal:c.signal});clearTimeout(t);
+    const j=await r.json();if(r.ok&&j.ok&&j.ultima)ULT[tipo]=j.ultima}catch(e){}
+}
+const MESI=["gennaio","febbraio","marzo","aprile","maggio","giugno","luglio","agosto","settembre","ottobre","novembre","dicembre"];
+const quando=u=>u.approssimata?"mese di "+MESI[+u.data.slice(5,7)-1]+" "+u.data.slice(0,4):"del "+itd(u.data);
+/* segnala subito un valore più basso dell'ultima lettura */
+function controllaPrima(){
+  document.querySelectorAll("input[data-prev]").forEach(i=>{
+    const f=()=>{const v=pnum(i.value),p=+i.dataset.prev,m=i.parentElement.querySelector(".lowmsg"),bad=v!=null&&!isNaN(v)&&v<p;
+      i.classList.toggle("bad",bad);if(bad&&!m){const d=document.createElement("div");d.className="lowmsg";d.textContent="Più bassa dell'ultima lettura ("+NF(p,p%1?3:0)+")";i.after(d)}else if(!bad&&m)m.remove()};
+    i.oninput=f;f()})}
 
 const GRUPPI=[
  {imp:"i20",titolo:"Impianto 20 kW",sub:"capannone sopra",righe:[["prod","PRODUZIONE","Contatore di produzione"],["prel","Prelievo","Contatore di immissione"],["imm","Immissione","Contatore di immissione"]]},
@@ -94,20 +113,23 @@ function inizio(){
   document.querySelectorAll(".big").forEach(b=>b.onclick=()=>{
     const n=$("nome").value.replace(/\s+/g," ").trim();
     if(n.length<3){$("err").innerHTML='<div class="alert err">Scrivi il tuo nome e cognome per continuare.</div>';$("nome").focus();return}
-    nome=n;ls.set("registro_nome",nome);mostra(b.dataset.v)});
+    nome=n;ls.set("registro_nome",nome);b.disabled=true;
+    caricaUltima(b.dataset.v).then(()=>{b.disabled=false;mostra(b.dataset.v)})});
 }
 function testa(titolo){return`<div class="top"><button class="back" id="indietro">← Indietro</button></div><h1>${titolo}</h1><p class="muted">${esc(nome)}</p>`}
+const prevFv=(imp,gr,i)=>{const u=ULT.fv,a=u&&u.valori[imp]&&u.valori[imp][gr];return a&&typeof a[i]==="number"?` placeholder="ult. ${NF(a[i])}" data-prev="${a[i]}"`:""};
+const prevSub=k=>{const u=ULT.fv,v=u&&u.valori.sub&&u.valori.sub[k];return typeof v==="number"?` placeholder="ult. ${NF(v)}" data-prev="${v}"`:""};
 function formFv(){
   const b=bozza&&bozza.tipo==="fv"?bozza:null,val=(i,g,k)=>b&&b.campi[`${i}_${g}_${k}`]||"";
   const gr=GRUPPI.map(g=>`<div class="card"><h2>${g.titolo} <span class="muted">· ${g.sub}</span></h2>
-    <table><thead><tr><th></th><th>F1<br><span style="font-weight:400">(A1)</span></th><th>F2<br><span style="font-weight:400">(A2)</span></th><th>F3<br><span style="font-weight:400">(A3)</span></th></tr></thead><tbody>${g.righe.map(([k,t,c])=>`<tr><td class="n"><b>${t}</b><br><span class="muted">${c}</span></td>${[0,1,2].map(i=>`<td><input inputmode="decimal" autocomplete="off" data-c="${g.imp}_${k}_${i}" value="${esc(val(g.imp,k,i))}"></td>`).join("")}</tr>`).join("")}</tbody></table></div>`).join("");
-  const sub=SUB.map(([k,t])=>`<div style="margin-top:10px"><label for="s_${k}">${t}</label><input id="s_${k}" inputmode="decimal" autocomplete="off" data-c="s_${k}" value="${esc(b&&b.campi["s_"+k]||"")}"></div>`).join("");
+    <table><thead><tr><th></th><th>F1<br><span style="font-weight:400">(A1)</span></th><th>F2<br><span style="font-weight:400">(A2)</span></th><th>F3<br><span style="font-weight:400">(A3)</span></th></tr></thead><tbody>${g.righe.map(([k,t,c])=>`<tr><td class="n"><b>${t}</b><br><span class="muted">${c}</span></td>${[0,1,2].map(i=>`<td><input inputmode="decimal" autocomplete="off" data-c="${g.imp}_${k}_${i}"${prevFv(g.imp,k,i)} value="${esc(val(g.imp,k,i))}"></td>`).join("")}</tr>`).join("")}</tbody></table></div>`).join("");
+  const sub=SUB.map(([k,t])=>`<div style="margin-top:10px"><label for="s_${k}">${t}</label><input id="s_${k}" inputmode="decimal" autocomplete="off" data-c="s_${k}"${prevSub(k)} value="${esc(b&&b.campi["s_"+k]||"")}"></div>`).join("");
   app.innerHTML=testa("Energia elettrica / Fotovoltaico")+`<div class="card"><label for="data">Data della lettura</label><input id="data" type="date" max="${oggi()}" value="${esc(b?b.data:oggi())}">
-    <p class="muted" style="margin-top:8px">Scrivi i numeri come sul foglio di lettura. Compila solo i contatori che hai letto: per ogni riga servono tutte e tre le fasce F1, F2, F3 (sul display del contatore sono A1, A2, A3).</p></div>
+    ${ULT.fv?`<p class="last">Ultima lettura registrata <b>${quando(ULT.fv)}</b>. Nei campi, in grigio, trovi i valori di quella lettura.</p>`:""}<p class="muted" style="margin-top:8px">Scrivi i numeri come sul foglio di lettura. Compila solo i contatori che hai letto: per ogni riga servono tutte e tre le fasce F1, F2, F3 (sul display del contatore sono A1, A2, A3).</p></div>
     ${gr}<div class="card"><h2>Contatori interni</h2>${sub}</div>
     <div class="card"><label for="nota">Note (facoltative)</label><input id="nota" maxlength="200" value="${esc(b?b.nota:"")}"></div><div id="err"></div>
     <div class="row"><button class="btn pri" id="avanti">Controlla e invia</button></div>`;
-  $("indietro").onclick=()=>mostra("inizio");
+  $("indietro").onclick=()=>mostra("inizio");controllaPrima();
   $("avanti").onclick=()=>{
     try{bozza=leggiFv();mostra("riepilogo")}catch(e){$("err").innerHTML=`<div class="alert err">${esc(e.message)}</div>`}};
 }
@@ -133,7 +155,8 @@ function leggiFv(){
 function formUno(tipo){
   const b=bozza&&bozza.tipo===tipo?bozza:null,t=tipo==="gas"?"Gas":"Acqua";
   app.innerHTML=testa(t)+`<div class="card"><label for="data">Data della lettura</label><input id="data" type="date" max="${oggi()}" value="${esc(b?b.data:oggi())}">
-    <label for="lett" style="margin-top:14px">Lettura del contatore (m³)</label><input id="lett" inputmode="decimal" autocomplete="off" placeholder="es. 1627,172" value="${esc(b?b.campi.lett:"")}">
+    <label for="lett" style="margin-top:14px">Lettura del contatore (m³)</label><input id="lett" inputmode="decimal" autocomplete="off" placeholder="${ULT[tipo]?"ultima: "+NF(ULT[tipo].valori.lettura,ULT[tipo].valori.lettura%1?3:0):"es. 1627,172"}"${ULT[tipo]?` data-prev="${ULT[tipo].valori.lettura}"`:""} value="${esc(b?b.campi.lett:"")}">
+    ${ULT[tipo]?`<p class="last">Ultima lettura: <b>${NF(ULT[tipo].valori.lettura,ULT[tipo].valori.lettura%1?3:0)} m³</b> ${quando(ULT[tipo])}</p>`:""}
     <p class="muted" style="margin-top:6px">Scrivi tutte le cifre, comprese quelle rosse dopo la virgola se ci sono.</p>
     <div id="lg" class="alert ok" style="display:none"></div>
     <label for="nota" style="margin-top:14px">Note (facoltative)</label><input id="nota" maxlength="200" value="${esc(b?b.nota:"")}"></div><div id="err"></div>
@@ -141,7 +164,7 @@ function formUno(tipo){
   $("indietro").onclick=()=>mostra("inizio");
   const live=()=>{const v=pnum($("lett").value),lg=$("lg");if(v==null){lg.style.display="none";return}
     lg.style.display="block";lg.className="alert "+(isNaN(v)||v<=0?"err":"ok");lg.textContent=isNaN(v)||v<=0?"Non riesco a leggere questo numero.":"Hai scritto: "+NF(v,v%1?3:0)+" m³"};
-  $("lett").oninput=live;live();
+  controllaPrima();const prec=$("lett").oninput;$("lett").oninput=()=>{prec&&prec();live()};live();
   $("avanti").onclick=()=>{
     try{const data=$("data").value,v=pnum($("lett").value);
       if(!data)throw new Error("Scegli la data della lettura.");if(data>oggi())throw new Error("La data non può essere nel futuro.");
