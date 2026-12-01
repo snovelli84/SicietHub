@@ -40,6 +40,7 @@
  *                          salva la lettura come «nuova» in una tabella a parte, senza toccare i dati.
  *                          Risponde solo ok oppure avvisi; non restituisce nessun dato.
  *   GET   /invii?stato=    (con password) elenco delle letture ricevute (nuova | accettata | rifiutata)
+ *   POST  /invii/modifica  (con password) { id, data, nota, valori }: corregge una lettura ancora «nuova»
  *   POST  /invii/esito     (con password) { id, stato: accettata | rifiutata }
  * Le letture ricevute diventano dati solo quando qualcuno le accetta dalla pagina SICIET Energia.
  */
@@ -185,7 +186,7 @@ async function ultimoNoto(db, tipo){
       const r = await db.prepare("SELECT data, valori FROM invii WHERE tipo = 'fv' AND stato != 'rifiutata' ORDER BY id DESC LIMIT 30").all();
       r.results.forEach(x => {
         const val = JSON.parse(x.valori), per = val.periodo || x.data.slice(0, 7);
-        if(!best || per > best.periodo) best = { data: x.data, periodo: per, valori: val };
+        if(!best || per > best.periodo) best = { data: x.data, esatta: true, periodo: per, valori: val };
       });
       const x = await db.prepare("SELECT dati FROM voci WHERE tipo = 'base' AND chiave = 'letture_fv' AND eliminata = 0").all();
       if(x.results.length){
@@ -195,7 +196,7 @@ async function ultimoNoto(db, tipo){
           const per = u.anno + "-" + String(u.mese).padStart(2, "0"), val = {};
           ["i20", "i30"].forEach(imp => { if(u[imp]){ val[imp] = {}; ["prod", "pprel", "imm", "prel"].forEach(gr => { if(u[imp][gr] && u[imp][gr].a) val[imp][gr] = u[imp][gr].a; }); } });
           if(u.sub) val.sub = u.sub;
-          if(!best || per >= best.periodo) best = { data: u.data || per + "-01", periodo: per, valori: val };
+          if(!best || per >= best.periodo) best = { data: u.data || per + "-01", esatta: !!u.data, periodo: per, valori: val };
         }
       }
     }else{
@@ -211,6 +212,27 @@ async function ultimoNoto(db, tipo){
     }
   }catch(_){ /* il confronto è solo un aiuto: se i dati non si leggono si va avanti */ }
   return best;
+}
+// ultima lettura nota di ciascun contatore interno (può essere in un mese diverso dall'ultima lettura dei contatori principali)
+async function ultimiSub(db){
+  const chiavi = ["uffici", "off1", "off2"], cand = [], mm = (a, m) => a + "-" + String(m).padStart(2, "0");
+  try{
+    const r = await db.prepare("SELECT data, valori FROM invii WHERE tipo = 'fv' AND stato != 'rifiutata' ORDER BY id DESC LIMIT 60").all();
+    r.results.forEach(x => {
+      const val = JSON.parse(x.valori), per = val.periodo || x.data.slice(0, 7);
+      if(val.sub) chiavi.forEach(k => { if(typeof val.sub[k] === "number") cand.push({ k, valore: val.sub[k], data: x.data, esatta: true, periodo: per }); });
+    });
+    const x = await db.prepare("SELECT dati FROM voci WHERE tipo = 'base' AND chiave = 'letture_fv' AND eliminata = 0").all();
+    if(x.results.length) ((JSON.parse(x.results[0].dati) || {}).v || []).forEach(u => {
+      if(u.sub) chiavi.forEach(k => { if(typeof u.sub[k] === "number") cand.push({ k, valore: u.sub[k], data: u.data || mm(u.anno, u.mese) + "-01", esatta: !!u.data, periodo: mm(u.anno, u.mese) }); });
+    });
+  }catch(_){ /* solo un aiuto */ }
+  const out = {};
+  chiavi.forEach(k => {
+    const c = cand.filter(z => z.k === k).sort((a, b) => a.periodo.localeCompare(b.periodo) || a.data.localeCompare(b.data)).pop();
+    if(c) out[k] = { valore: c.valore, data: c.data, esatta: c.esatta, periodo: c.periodo };
+  });
+  return out;
 }
 const somma = a => a.reduce((x, y) => x + y, 0);
 /* coerenza tra i contatori di uno stesso impianto, sui consumi del periodo (lettura nuova meno ultima nota):
@@ -295,7 +317,9 @@ async function handle(request, env){
         const tipo = url.searchParams.get("tipo");
         if(["fv", "gas", "acqua"].indexOf(tipo) < 0) throw new Errore(400, "Tipo di lettura non valido.");
         const u = await ultimoNoto(db, tipo);
-        return json(env, 200, { ok: true, ultima: u ? { data: u.data, periodo: u.periodo || null, valori: u.valori } : null });
+        const ult = u ? { data: u.data, esatta: u.esatta !== false, periodo: u.periodo || null, valori: u.valori } : null;
+        if(ult && tipo === "fv") ult.sub = await ultimiSub(db);
+        return json(env, 200, { ok: true, ultima: ult });
       }
       if(m === "GET") return json(env, 200, { ok: true });
       if(m === "POST") return await invio(request, env, db);
@@ -310,6 +334,19 @@ async function handle(request, env){
         const st = ["nuova", "accettata", "rifiutata"].indexOf(url.searchParams.get("stato")) >= 0 ? url.searchParams.get("stato") : "nuova";
         const r = await db.prepare("SELECT id, tipo, nome, data, valori, nota, avvisi, stato, quando FROM invii WHERE stato = ?1 ORDER BY id DESC LIMIT 200").bind(st).all();
         return json(env, 200, { invii: r.results.map(x => Object.assign({}, x, { valori: JSON.parse(x.valori) })) });
+      }
+      if(m === "POST" && p[1] === "modifica"){
+        // correzione di una lettura ricevuta, prima di accettarla (solo con password)
+        const d = await corpo(request, 20 * 1024);
+        const id = Number(d && d.id);
+        if(!Number.isInteger(id)) throw new Errore(400, "Lettura non valida.");
+        const riga = await db.prepare("SELECT tipo, nome, avvisi, stato FROM invii WHERE id = ?1").bind(id).all();
+        if(!riga.results.length) throw new Errore(404, "Lettura non trovata.");
+        if(riga.results[0].stato !== "nuova") throw new Errore(409, "La lettura è già stata accettata o rifiutata.");
+        const inv = validaInvio({ tipo: riga.results[0].tipo, nome: riga.results[0].nome, data: d.data, nota: d.nota, valori: d.valori });
+        const avv = ((riga.results[0].avvisi ? riga.results[0].avvisi + " · " : "") + "Modificata da " + (testo(d.operatore, 100) || "operatore") + ".").slice(0, 500);
+        await db.prepare("UPDATE invii SET data = ?1, valori = ?2, nota = ?3, avvisi = ?4 WHERE id = ?5").bind(inv.data, JSON.stringify(inv.valori), inv.nota, avv, id).run();
+        return json(env, 200, { ok: true, avvisi: avv });
       }
       if(m === "POST" && p[1] === "esito"){
         const d = await corpo(request, 4 * 1024);

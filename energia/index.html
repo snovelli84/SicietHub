@@ -170,7 +170,7 @@ function vociDa(o){
   BASE.forEach(k=>{if(o[k]!=null)out.push({tipo:"base",chiave:k,dati:{v:o[k]}})});
   return out;
 }
-let INVII=[],inviiErr="";
+let INVII=[],inviiErr="",INVV={};
 let D=null,tab="pan",charts=[],ultimo=0,timer=null,coda=[],stato="";
 try{coda=JSON.parse(ls.get(KQ)||"[]")}catch(e){}
 const operatore=()=>ls.get(KN)||"";
@@ -1449,7 +1449,7 @@ async function caricaInvii(){
   try{
     const j=await api("/invii?stato=nuova","GET"),cambiato=JSON.stringify(j.invii)!==JSON.stringify(INVII);
     INVII=j.invii;inviiErr="";
-    if(cambiato){buildTabs();if(tab==="inv")render()}
+    if(cambiato){buildTabs();if(tab==="inv"&&!Object.values(INVV).includes("m"))render()}
   }catch(e){inviiErr=e.message}
 }
 const paginaLetture=()=>new URL("../letture/",location.href).href;
@@ -1497,14 +1497,66 @@ function vInv(){
       if(inv.tipo==="acqua"){const pv=aqAnchors().filter(p=>p.d<dt).pop();corpo=`<p>Lettura <b>${NF(l,3)} m³</b>${pv?` · dal ${itd(pv.d)} (${NF(pv.v,3)}): <b>${NF(l-pv.v,1)} m³</b> in ${gg(dt)-gg(pv.d)} giorni (${NF((l-pv.v)/Math.max(1,gg(dt)-gg(pv.d)),2)} m³ al giorno)`:""}</p>`}
       else{const pv=D.gas_letture.filter(r=>r.data<dt).slice(-1)[0];corpo=`<p>Lettura <b>${NF(l,3)} m³</b>${pv?` · dal ${itd(pv.data)} (${NF(pv.lettura,3)}): <b>${NF(l-pv.lettura,1)} m³</b> in ${gg(dt)-gg(pv.data)} giorni`:""}</p>`}
     }
-    return`<div class="card" style="margin-top:14px"><h2>${tipoInv[inv.tipo]}</h2>
-      <p class="muted">${inv.tipo==="fv"&&inv.valori.periodo?"Valori del periodo precedente: <b>"+MESI[m-1]+" "+y+"</b> · letti":"Lettura"} il ${itd(dt)} · inviata da <b>${esc(inv.nome)}</b> il ${esc(String(inv.quando).slice(0,16).replace("T"," "))}${inv.nota?" · nota: "+esc(inv.nota):""}</p>${av}${mese}${corpo}
-      <div class="tools" style="margin-top:8px"><button class="btn primary invOk" data-id="${inv.id}">Accetta</button><button class="btn invNo" data-id="${inv.id}">Rifiuta</button></div></div>`};
+    const st=INVV[inv.id]||null;
+    if(st==="m"){corpo=invFormModifica(inv,y,m);mese=""}
+    return`<div class="card" style="margin-top:14px"><h2>${tipoInv[inv.tipo]}${st==="m"?" · modifica":""}</h2>
+      <p class="muted">${inv.tipo==="fv"&&inv.valori.periodo?"Valori del periodo precedente: <b>"+MESI[m-1]+" "+y+"</b> · letti":"Lettura"} il ${itd(dt)} · inviata da <b>${esc(inv.nome)}</b> il ${esc(String(inv.quando).slice(0,16).replace("T"," "))}${inv.nota?" · nota: "+esc(inv.nota):""}</p>${av}${mese}${corpo}${st==="v"?invDettaglio(inv,y,m):""}
+      <div class="tools" style="margin-top:8px">${st==="m"?`<button class="btn primary invMs" data-id="${inv.id}">Salva le modifiche</button><button class="btn invMc" data-id="${inv.id}">Annulla</button>`:`<button class="btn invV" data-id="${inv.id}">${st==="v"?"Nascondi i valori":"Visualizza"}</button><button class="btn invM" data-id="${inv.id}">Modifica</button><button class="btn primary invOk" data-id="${inv.id}">Accetta</button><button class="btn invNo" data-id="${inv.id}">Rifiuta</button>`}</div></div>`};
   return top+err+INVII.map(card).join("");
+}
+
+/* dettaglio dei valori di una lettura ricevuta, con quelli precedenti */
+function invDettaglio(inv,y,m){
+  const S=a=>a.reduce((x,z)=>x+z,0);
+  const meta=`<p class="muted" style="margin-top:8px">Inviata da <b>${esc(inv.nome)}</b> · lettura del ${itd(inv.data)}${inv.valori.periodo?" · periodo "+MESI[m-1]+" "+y:""}${inv.nota?" · nota: "+esc(inv.nota):""}</p>`;
+  if(inv.tipo!=="fv"){
+    const l=inv.valori.lettura,pv=inv.tipo==="acqua"?aqAnchors().filter(p=>p.d<inv.data).pop():(()=>{const g=D.gas_letture.filter(r=>r.data<inv.data).slice(-1)[0];return g&&{d:g.data,v:g.lettura}})();
+    return`<div class="scroll" style="margin-top:8px"><table><thead><tr><th class="l">Lettura</th><th>Valore m³</th></tr></thead><tbody><tr><td class="l">Questa lettura (${itd(inv.data)})</td><td>${NF(l,3)}</td></tr>${pv?`<tr><td class="l">Lettura precedente (${itd(pv.d)})</td><td>${NF(pv.v,3)}</td></tr><tr><td class="l"><b>Differenza</b></td><td><b>${NF(l-pv.v,3)}</b></td></tr>`:""}</tbody></table></div>${meta}`;
+  }
+  const pr=lPrevRec({anno:y,mese:m}),v=inv.valori;
+  const riga=(l,a,p)=>`<tr><td class="l">${l}</td>${[0,1,2].map(k=>`<td>${a?NF(a[k]):""}</td>`).join("")}<td><b>${a?NF(S(a)):""}</b></td>${[0,1,2].map(k=>`<td style="color:var(--muted)">${p?NF(p[k]):""}</td>`).join("")}<td>${a&&p?NF(S(a)-S(p)):""}</td></tr>`;
+  const righe=LIMP.map(([imp,nm])=>LCONT.map(c=>c.righe.map(([g,gn])=>{const a=v[imp]&&v[imp][g];if(!a)return"";const pb=pr&&pr[imp]&&pr[imp][g]&&pr[imp][g].a;return riga(`${nm.replace("Impianto ","")} · ${c.n.replace("Contatore ","")} · ${gn}`,a,ok3(pb)?pb:null)}).join("")).join("")).join("");
+  const sub=LSUB.map(([k,nm])=>{const x=v.sub&&v.sub[k];if(typeof x!=="number")return"";const px=pr&&pr.sub&&pr.sub[k];return`<tr><td class="l">${nm} (valore attuale)</td><td colspan="4" style="text-align:right"><b>${NF(x)}</b></td><td colspan="3" style="text-align:right;color:var(--muted)">${typeof px==="number"?NF(px):""}</td><td>${typeof px==="number"?NF(x-px):""}</td></tr>`}).join("");
+  return`<div class="scroll" style="margin-top:8px"><table><thead><tr><th class="l">Contatore e registro</th><th>F1</th><th>F2</th><th>F3</th><th>Totale</th><th>prec. F1</th><th>prec. F2</th><th>prec. F3</th><th>Consumo</th></tr></thead><tbody>${righe}${sub}</tbody></table></div>${meta}`;
+}
+/* modifica dei valori di una lettura ricevuta, prima di accettarla */
+function invFormModifica(inv,y,m){
+  const id=inv.id,v=inv.valori,info=`<p class="muted">Correggi i valori scritti da chi ha inviato la lettura: con «Salva le modifiche» restano in attesa, poi puoi accettarle.</p>`;
+  const campo=(sid,lab,val,tipo)=>`<label class="f"><span>${lab}</span><input id="${sid}" ${tipo?`type="${tipo}" `:'inputmode="decimal" '}autocomplete="off" value="${esc(val==null?"":val)}"></label>`;
+  if(inv.tipo!=="fv")return info+`<div class="frm">${campo("iel"+id,"Lettura del contatore (m³)",inv.valori.lettura)}${campo("ied"+id,"Data di lettura",inv.data,"date")}${campo("ien"+id,"Note",inv.nota||"")}</div>`;
+  const ci=(imp,g,k)=>{const a=v[imp]&&v[imp][g];return`<td><input class="lin" style="width:92px" id="ie${id}_${imp}_${g}_${k}" inputmode="decimal" autocomplete="off" value="${a&&a[k]!=null?a[k]:""}"></td>`};
+  const blocchi=LIMP.map(([imp,nm])=>`<h3 style="margin:12px 0 4px">${nm}</h3>`+LCONT.map(c=>`<div class="scroll"><table><thead><tr><th class="l">${c.n}</th><th>F1 (A1)</th><th>F2 (A2)</th><th>F3 (A3)</th></tr></thead><tbody>${c.righe.map(([g,gn])=>`<tr><td class="l">${gn}</td>${[0,1,2].map(k=>ci(imp,g,k)).join("")}</tr>`).join("")}</tbody></table></div>`).join("")).join("");
+  const sub=LSUB.map(([k,nm])=>campo("ies"+id+"_"+k,nm+" (valore attuale)",v.sub&&typeof v.sub[k]==="number"?v.sub[k]:"")).join("");
+  const per=v.periodo||y+"-"+String(m).padStart(2,"0");
+  return info+`<div class="frm">${campo("iep"+id,"Mese a cui si riferiscono i valori",per,"month")}${campo("ied"+id,"Letto il",inv.data,"date")}</div>${blocchi}<h3 style="margin:12px 0 4px">Contatori interni</h3><div class="frm">${sub}</div><div class="frm" style="margin-top:8px">${campo("ien"+id,"Note",inv.nota||"")}</div>`;
+}
+async function invSalvaModifica(id){
+  const inv=INVII.find(x=>x.id===id);if(!inv)return;
+  const g=sid=>document.getElementById(sid),data=g("ied"+id).value,nota=g("ien"+id).value.trim();
+  try{
+    if(!data)throw new Error("Indica la data di lettura.");
+    let valori={};
+    if(inv.tipo==="fv"){
+      LIMP.forEach(([imp,nm])=>LGRP.forEach(([gr,gn])=>{
+        const a=[0,1,2].map(k=>pnum(g(`ie${id}_${imp}_${gr}_${k}`).value));
+        if(a.every(x=>x==null))return;
+        if(a.some(x=>x==null||isNaN(x)||x<0))throw new Error(nm+" – "+gn+": servono tutte e tre le fasce (F1, F2, F3), solo cifre.");
+        (valori[imp]=valori[imp]||{})[gr]=a}));
+      const sb={};LSUB.forEach(([k,nm])=>{const x=pnum(g("ies"+id+"_"+k).value);if(x==null)return;if(isNaN(x)||x<0)throw new Error(nm+": valore non valido.");sb[k]=x});
+      if(Object.keys(sb).length)valori.sub=sb;
+      if(!Object.keys(valori).length)throw new Error("Inserisci almeno una lettura.");
+      const per=g("iep"+id).value;if(!per)throw new Error("Indica il mese a cui si riferiscono i valori.");valori.periodo=per;
+    }else{
+      const l=pnum(g("iel"+id).value);if(l==null||isNaN(l)||l<=0)throw new Error("Scrivi la lettura del contatore.");valori={lettura:l};
+    }
+    await api("/invii/modifica","POST",{id,data,nota,valori,operatore:operatore()});
+    inv.data=data;inv.nota=nota;inv.valori=valori;inv.avvisi=((inv.avvisi?inv.avvisi+" · ":"")+"Modificata da "+(operatore()||"operatore")+".").slice(0,500);
+    INVV[id]=null;render();toast("Lettura modificata");
+  }catch(e){alert(e.message)}
 }
 async function invEsito(id,stato){
   await api("/invii/esito","POST",{id,stato,operatore:operatore()});
-  INVII=INVII.filter(x=>x.id!==id);buildTabs();render();
+  INVII=INVII.filter(x=>x.id!==id);delete INVV[id];buildTabs();render();
 }
 async function invAccetta(id){
   const inv=INVII.find(x=>x.id===id);if(!inv)return;
@@ -1532,6 +1584,10 @@ function dInv(){
   const cp=document.getElementById("invCopia");
   if(cp)cp.onclick=()=>{const i=document.getElementById("invLink");i.select();try{navigator.clipboard.writeText(i.value)}catch(e){document.execCommand("copy")}toast("Indirizzo copiato")};
   document.querySelectorAll(".invOk").forEach(b=>b.onclick=()=>invAccetta(+b.dataset.id));
+  document.querySelectorAll(".invV").forEach(b=>b.onclick=()=>{const id=+b.dataset.id;INVV[id]=INVV[id]==="v"?null:"v";render()});
+  document.querySelectorAll(".invM").forEach(b=>b.onclick=()=>{INVV[+b.dataset.id]="m";render()});
+  document.querySelectorAll(".invMc").forEach(b=>b.onclick=()=>{INVV[+b.dataset.id]=null;render()});
+  document.querySelectorAll(".invMs").forEach(b=>b.onclick=()=>invSalvaModifica(+b.dataset.id));
   document.querySelectorAll(".invNo").forEach(b=>b.onclick=async()=>{if(!confirm("Rifiutare questa lettura? Non verrà registrata."))return;try{await invEsito(+b.dataset.id,"rifiutata")}catch(e){alert(e.message)}});
   CFG.api&&INVII.length&&INVII.filter(x=>x.tipo==="fv").forEach(inv=>{
     const sa=document.getElementById("invA"+inv.id),sm=document.getElementById("invM"+inv.id);
