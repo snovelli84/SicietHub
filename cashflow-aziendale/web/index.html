@@ -1,0 +1,228 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SICIET CashFlow Aziendale</title>
+<style>
+:root{--bg:#f4f6f9;--card:#fff;--ink:#1b2430;--muted:#5a6676;--line:#dde3ea;--brand:#1f4e8c;--ok:#17794a;--ok-bg:#e3f4ea;--att:#9a5b00;--att-bg:#fdf0d5;--crit:#b3261e;--crit-bg:#fbe4e2;--neutro-bg:#eceff3}
+@media (prefers-color-scheme:dark){:root{--bg:#10151c;--card:#1a212b;--ink:#e8edf3;--muted:#9aa7b8;--line:#2c3644;--brand:#7fb0ee;--ok:#5fd394;--ok-bg:#16301f;--att:#f0b44c;--att-bg:#33270f;--crit:#ff8a80;--crit-bg:#3a1a18;--neutro-bg:#242d39}}
+*{box-sizing:border-box}
+body{margin:0;font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--ink)}
+header{background:var(--card);border-bottom:1px solid var(--line);padding:.8rem 1rem;display:flex;gap:1rem;align-items:center;flex-wrap:wrap}
+header h1{margin:0;font-size:1.25rem} header .agg{color:var(--muted);font-size:.9rem} header a{margin-left:auto;color:var(--brand)}
+main{max-width:1500px;margin:0 auto;padding:1rem}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:.9rem 1rem;margin-bottom:1rem}
+.card h2{margin:0 0 .6rem;font-size:1.05rem}
+.filtri{display:flex;gap:1rem;flex-wrap:wrap;align-items:center}
+.filtri label{display:flex;gap:.35rem;align-items:center}
+select,input,button{font:inherit}
+.btn{padding:.4rem .9rem;border-radius:6px;border:1px solid var(--brand);background:var(--brand);color:#fff;cursor:pointer}
+.kpi{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(190px,100%),1fr));gap:.8rem;margin-bottom:1rem}
+.kpi .card{margin:0} .kpi .et{color:var(--muted);font-size:.85rem} .kpi .val{font-size:1.45rem;font-weight:650;margin:.15rem 0} .kpi .sub{color:var(--muted);font-size:.82rem}
+.neg{color:var(--crit)} .pos{color:var(--ok)}
+.avvisi p{margin:.3rem 0;padding:.45rem .7rem;border-radius:6px;background:var(--att-bg);color:var(--att)}
+.avvisi p.crit{background:var(--crit-bg);color:var(--crit)}
+.tab{overflow:auto;max-height:70vh;border:1px solid var(--line);border-radius:8px}
+table{border-collapse:collapse;width:100%;font-size:.88rem}
+th,td{padding:.35rem .55rem;border-bottom:1px solid var(--line);white-space:nowrap;text-align:left}
+th{position:sticky;top:0;background:var(--card);z-index:1}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
+tr.tot td{font-weight:650;background:var(--neutro-bg)} tr.prog td{font-weight:700}
+td.cliccabile{cursor:pointer} td.cliccabile:hover{outline:2px solid var(--brand);outline-offset:-2px}
+th.sx,td.sx{position:sticky;left:0;background:var(--card);z-index:2}
+.chart{position:relative;height:360px}
+.due{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(420px,100%),1fr));gap:1rem}
+.nota{color:var(--muted);font-size:.85rem}
+.tag{display:inline-block;padding:.05rem .45rem;border-radius:999px;font-size:.78rem;background:var(--neutro-bg)}
+.tag.att{background:var(--att-bg);color:var(--att)} .tag.ok{background:var(--ok-bg);color:var(--ok)}
+dialog{width:min(1200px,96vw);max-height:90vh;border:1px solid var(--line);border-radius:12px;background:var(--bg);color:var(--ink);padding:0}
+dialog::backdrop{background:rgba(10,15,22,.55)}
+dialog .dh{position:sticky;top:0;background:var(--card);padding:.7rem 1rem;border-bottom:1px solid var(--line);display:flex;gap:1rem;align-items:center}
+dialog .dh h3{margin:0;font-size:1.05rem} dialog .dh button{margin-left:auto}
+dialog .dc{padding:1rem}
+.dctrl{display:flex;gap:1rem;flex-wrap:wrap;align-items:center;margin-bottom:.6rem}
+tr.gruppo td{background:var(--neutro-bg);font-weight:650;cursor:pointer} tr.gruppo td:first-child::before{content:"▸ ";} tr.gruppo.aperto td:first-child::before{content:"▾ ";}
+th.colonna-arretrati,td.colonna-arretrati{background:var(--att-bg);position:sticky;left:var(--sx,0);z-index:2;box-shadow:2px 0 0 var(--line)}
+th.colonna-arretrati{top:0;z-index:3} th.sx{z-index:3}
+@media (max-width:640px){main{padding:.6rem}.chart{height:280px}}
+</style>
+</head>
+<body>
+<header><h1>SICIET CashFlow Aziendale</h1><span class="agg" id="agg"></span><a href="/impostazioni">⚙︎ Impostazioni</a></header>
+<main>
+  <div class="card filtri">
+    <label>Orizzonte <select id="f-oriz"><option>6</option><option>12</option><option>18</option><option>24</option><option>36</option></select> mesi</label>
+    <label>Scadenze clienti/fornitori già scadute <select id="f-colonna-arretrati"><option value="mese_corrente">incluse (colonna Scaduto)</option><option value="escluso">escluse</option></select></label>
+    <label>Movimenti manuali scaduti non saldati <select id="f-scadm"><option value="escluso">esclusi</option><option value="mese_corrente">inclusi (colonna Scaduto)</option></select></label>
+    <label><input type="checkbox" id="f-solv"> clienti a solvibilità bassa</label>
+    <label>Banca <select id="f-banca"><option value="">tutte</option></select></label>
+    <button class="btn" id="b-xls" type="button" style="margin-left:auto">Esporta Excel</button>
+  </div>
+  <div class="avvisi" id="avvisi"></div>
+  <div class="kpi" id="kpi"></div>
+  <div class="card"><h2>Entrate, uscite e saldo progressivo</h2><div class="chart"><canvas id="ch" role="img" aria-label="Entrate e uscite per mese e saldo progressivo"></canvas></div></div>
+  <div class="card"><h2>Per mese e categoria</h2><p class="nota">Clic su qualsiasi importo (anche totali, scaduto e saldo iniziale) per vedere da cosa è composto.</p><div class="tab" id="t-mesi"></div></div>
+  <div class="due">
+    <div class="card"><h2>Saldo iniziale (BANCHE)</h2><div class="tab" id="t-banche"></div><p class="nota">Proposta dai mastrini (saldo contabile) o valore confermato a mano in Impostazioni.</p></div>
+    <div class="card"><h2>Scaduto e fuori orizzonte</h2><div id="t-extra"></div></div>
+  </div>
+  <div class="card"><h2>Voci informative</h2><div id="t-voci"></div></div>
+  <p class="nota" id="note"></p>
+</main>
+<dialog id="dlg"><div class="dh"><h3 id="dlg-t"></h3><button type="button" class="btn" id="dlg-x">Chiudi ✕</button></div><div class="dc" id="dlg-c"></div></dialog>
+<script src="/lib/chart.umd.js"></script>
+<script src="/lib/xlsx.mini.min.js"></script>
+<script>
+const $=s=>document.querySelector(s);
+const nf2=new Intl.NumberFormat("it-IT",{minimumFractionDigits:2,maximumFractionDigits:2}), nf0=new Intl.NumberFormat("it-IT",{maximumFractionDigits:0});
+const eur=n=>n==null?"—":nf2.format(n)+" €", eur0=n=>n==null?"—":nf0.format(Math.round(n))+" €";
+const dt=s=>s?s.slice(8,10)+"/"+s.slice(5,7)+"/"+s.slice(0,4):"—";
+const nomeMese=k=>["gen","feb","mar","apr","mag","giu","lug","ago","set","ott","nov","dic"][+k.slice(5,7)-1]+" "+k.slice(2,4);
+const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const css=v=>getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+const COL_E=["#17794a","#3b8f4f","#5fa86b","#83c08a","#a7d8aa"], COL_U=["#b3261e","#c2185b","#9a5b00","#e07b39","#6b4fa8","#455a64","#8d6e63","#0f7c8c","#7a8ba0","#5d6d1e"];
+let D=null, grafico=null, primaVolta=true;
+
+async function carica(){
+  const p=new URLSearchParams();
+  if(!primaVolta){ p.set("orizzonte",$("#f-oriz").value); p.set("scaduto",$("#f-colonna-arretrati").value); p.set("scaduto_manuali",$("#f-scadm").value);
+    p.set("solvibilita_bassa",$("#f-solv").checked?"1":"0"); if($("#f-banca").value) p.set("banca",$("#f-banca").value); }
+  const r=await fetch("/api/cashflow?"+p); const j=await r.json();
+  if(!r.ok){ $("#avvisi").innerHTML=`<p class="crit">${esc(j.errore||"Errore")}</p>`; return; }
+  D=j;
+  if(primaVolta){ $("#f-oriz").value=D.filtri.orizzonte; $("#f-colonna-arretrati").value=D.filtri.scaduto; $("#f-scadm").value=D.filtri.scaduto_manuali; $("#f-solv").checked=D.filtri.solvibilita_bassa;
+    $("#f-banca").innerHTML=`<option value="">tutte</option>`+D.banche.filter(b=>b.fonte!=="escluso").map(b=>`<option value="${esc(b.banca)}">${esc(b.banca)} · ${esc(b.descrizione)}</option>`).join("");
+    primaVolta=false; }
+  disegna();
+}
+function disegna(){
+  $("#agg").textContent=`dati Mago al ${D.estratto_il?D.estratto_il.replace("T"," ").slice(0,16):"—"} · oggi ${dt(D.oggi)}`;
+  const T=D.totali, av=[];
+  D.banche.filter(b=>b.inclusa&&b.dati_vecchi&&b.saldo).forEach(b=>av.push(`<p>Banca ${esc(b.banca)} (${esc(b.descrizione)}): saldo al ${dt(b.data)}, più vecchio di 7 giorni. Controllare la prima nota o confermare un saldo in Impostazioni.</p>`));
+  D.banche.filter(b=>b.inclusa&&b.differenza_da_proposta&&Math.abs(b.differenza_da_proposta)>1).forEach(b=>av.push(`<p>Banca ${esc(b.banca)}: il saldo confermato (${eur(b.saldo)} al ${dt(b.data)}) differisce di ${eur(b.differenza_da_proposta)} dalla proposta dei mastrini (${eur(b.proposta.importo)} al ${dt(b.proposta.data)}).</p>`));
+  if(T.scaduto_manuali.numero) av.push(`<p class="crit">${T.scaduto_manuali.numero} movimenti manuali di Mago hanno la data passata ma non sono segnati «saldata» (${eur(T.scaduto_manuali.importo)}): se sono già pagati, segnarli come saldati in Mago; ${D.filtri.scaduto_manuali==="escluso"?"per ora sono esclusi dal calcolo":"ora sono inclusi nel mese corrente"}. <a href="#" data-x="scaduto_manuali">vedi</a></p>`);
+  if(T.saldi_banca_mago_ignorati.numero) av.push(`<p>Ignorate ${T.saldi_banca_mago_ignorati.numero} righe «SALDO BANCA» inserite in Mago: il saldo di partenza viene dai mastrini o da Impostazioni.</p>`);
+  $("#avvisi").innerHTML=av.join("");
+  const K=D.kpi, sb=D.saldo_iniziale;
+  $("#kpi").innerHTML=[
+    ["Saldo iniziale (BANCHE)",eur0(sb),`${D.filtri.banca?"banca "+esc(D.filtri.banca):"tutte le banche"}`],
+    ["Entrate previste",eur0(K.entrate),`${D.filtri.orizzonte} mesi${K.scaduto_entrate?" + scaduto "+eur0(K.scaduto_entrate):""}`],
+    ["Uscite previste",eur0(K.uscite),`${D.filtri.orizzonte} mesi${K.scaduto_uscite?" + scaduto "+eur0(K.scaduto_uscite):""}`],
+    ["Saldo minimo",eur0(K.saldo_minimo),K.mese_saldo_minimo?(K.mese_saldo_minimo==="SCADUTO"?"dopo lo scaduto":"a fine "+nomeMese(K.mese_saldo_minimo)):""],
+    ["Saldo finale",eur0(K.saldo_finale),D.mesi.length?"a fine "+nomeMese(D.mesi[D.mesi.length-1]):""],
+    ["Fidi bancari",eur0(D.fidi),D.fidi?`disponibilità minima ${eur0(K.saldo_minimo+D.fidi)}`:"impostabili per banca"],
+  ].map(([e,v,s])=>`<div class="card"><div class="et">${e}</div><div class="val ${typeof v==="string"&&v.startsWith("-")?"neg":""}">${v}</div><div class="sub">${s}</div></div>`).join("");
+  // grafico
+  const RR=[D.scaduto,...D.righe], L=["Scaduto",...D.mesi.map(nomeMese)], ds=[];
+  D.categorie_entrate.forEach((c,i)=>ds.push({type:"bar",label:c,data:RR.map(r=>Math.round(r.entrate[c]||0)),backgroundColor:COL_E[i%COL_E.length],stack:"m"}));
+  D.categorie_uscite.forEach((c,i)=>ds.push({type:"bar",label:c,data:RR.map(r=>Math.round(r.uscite[c]||0)),backgroundColor:COL_U[i%COL_U.length],stack:"m"}));
+  ds.push({type:"line",label:"Saldo progressivo",data:RR.map(r=>Math.round(r.progressivo)),borderColor:css("--brand"),backgroundColor:css("--brand"),tension:.2,pointRadius:2});
+  if(D.fidi) ds.push({type:"line",label:"Saldo + fidi",data:RR.map(r=>Math.round(r.progressivo+D.fidi)),borderColor:css("--brand"),borderDash:[5,4],pointRadius:0});
+  if(grafico) grafico.destroy();
+  Chart.defaults.color=css("--muted"); Chart.defaults.borderColor=css("--line");
+  grafico=new Chart($("#ch"),{data:{labels:L,datasets:ds},options:{maintainAspectRatio:false,interaction:{mode:"index",intersect:false},
+    plugins:{tooltip:{callbacks:{label:c=>` ${c.dataset.label}: ${eur0(c.parsed.y)}`}}},
+    scales:{x:{stacked:true},y:{stacked:true,ticks:{callback:v=>Math.abs(v)>=1e6?(v/1e6).toLocaleString("it-IT",{maximumFractionDigits:1})+" M€":nf0.format(v/1000)+" k€"}}}}});
+  // tabella mesi (colonna Scaduto prima dei mesi; tutto cliccabile)
+  const RR2=[D.scaduto,...D.righe];
+  const cl=(v,m,l,c,extra="")=>`<td class="n ${v<0?"neg":""} ${v?"cliccabile":""} ${m==="SCADUTO"?"colonna-arretrati":""} ${extra}" ${v?`data-m="${m}" data-l="${l}" data-c="${esc(c)}"`:""}>${v?eur0(v):"—"}</td>`;
+  const somma=(lato,c)=>RR2.reduce((s,r)=>s+(r[lato][c]||0),0);
+  const sc=D.scaduto;
+  let h=`<table><thead><tr><th class="sx">Voce</th><th class="n colonna-arretrati">Scaduto</th>${D.mesi.map(m=>`<th class="n">${nomeMese(m)}</th>`).join("")}<th class="n">Totale</th></tr></thead><tbody>`;
+  h+=`<tr class="tot"><td class="sx">Saldo iniziale (BANCHE)</td><td class="n colonna-arretrati cliccabile" data-banche="1">${eur0(sb)}</td>${D.mesi.map(()=>"<td></td>").join("")}<td></td></tr>`;
+  D.categorie_entrate.forEach(c=>{ h+=`<tr><td class="sx">${esc(c)}</td>${RR2.map(r=>cl(r.entrate[c]||0,r.mese,"entrate",c)).join("")}${cl(somma("entrate",c),"*","entrate",c)}</tr>`; });
+  h+=`<tr class="tot"><td class="sx">Totale entrate</td>${RR2.map(r=>cl(r.tot_entrate,r.mese,"entrate","*")).join("")}${cl(K.entrate+K.scaduto_entrate,"*","entrate","*")}</tr>`;
+  D.categorie_uscite.forEach(c=>{ h+=`<tr><td class="sx">${esc(c)}</td>${RR2.map(r=>cl(r.uscite[c]||0,r.mese,"uscite",c)).join("")}${cl(somma("uscite",c),"*","uscite",c)}</tr>`; });
+  h+=`<tr class="tot"><td class="sx">Totale uscite</td>${RR2.map(r=>cl(r.tot_uscite,r.mese,"uscite","*")).join("")}${cl(K.uscite+K.scaduto_uscite,"*","uscite","*")}</tr>`;
+  h+=`<tr class="tot"><td class="sx">Saldo del periodo</td>${RR2.map(r=>`<td class="n ${r.saldo<0?"neg":""} ${r.mese==="SCADUTO"?"colonna-arretrati":""}">${eur0(r.saldo)}</td>`).join("")}<td class="n">${eur0(K.entrate+K.uscite+K.scaduto_entrate+K.scaduto_uscite)}</td></tr>`;
+  h+=`<tr class="tot prog"><td class="sx">Saldo progressivo</td>${RR2.map(r=>`<td class="n ${r.progressivo<0?"neg":""} ${r.mese==="SCADUTO"?"colonna-arretrati":""}">${eur0(r.progressivo)}</td>`).join("")}<td></td></tr>`;
+  if(D.fidi) h+=`<tr><td class="sx">Disponibilità con fidi</td>${RR2.map(r=>`<td class="n ${r.mese==="SCADUTO"?"colonna-arretrati":""}">${eur0(r.progressivo+D.fidi)}</td>`).join("")}<td></td></tr>`;
+  const tm=$("#t-mesi"); tm.innerHTML=h+"</tbody></table>";
+  const sx=tm.querySelector("th.sx"); if(sx) tm.style.setProperty("--sx",sx.offsetWidth+"px");   // Scaduto fissa accanto a «Voce»
+  tm.scrollLeft=0;
+                                                                                 // dopo ogni aggiornamento la tabella riparte dall'inizio
+  // banche
+  $("#t-banche").innerHTML=`<table><thead><tr><th>Banca</th><th>Fonte</th><th class="n">Saldo</th><th>al</th><th class="n">Fido</th></tr></thead><tbody>${D.banche.filter(b=>b.fonte!=="escluso"&&(b.saldo||b.fido||b.fonte==="confermato")).map(b=>`<tr><td>${esc(b.banca)} · ${esc(b.descrizione)}</td><td><span class="tag ${b.fonte==="confermato"?"ok":""}">${esc(b.fonte)}</span>${b.dati_vecchi?' <span class="tag att">vecchio</span>':""}</td><td class="n ${b.saldo<0?"neg":""}">${eur(b.saldo)}</td><td>${dt(b.data)}</td><td class="n">${b.fido?eur0(b.fido):"—"}</td></tr>`).join("")}</tbody><tfoot><tr class="tot"><td colspan="2">Totale</td><td class="n">${eur(sb)}</td><td></td><td class="n">${D.fidi?eur0(D.fidi):"—"}</td></tr></tfoot></table>`;
+  // extra
+  const ex=[["scaduto_clienti","Scaduto da incassare (clienti)"],["scaduto_fornitori","Scaduto da pagare (fornitori)"],["scaduto_manuali","Movimenti manuali scaduti non saldati"],["parcheggiati","Rate parcheggiate (date forzate al 2049+)"],["oltre_orizzonte","Oltre l'orizzonte"],["esclusi_solvibilita","Esclusi per solvibilità bassa"]];
+  $("#t-extra").innerHTML=`<table><tbody>${ex.filter(([k])=>T[k].numero).map(([k,n])=>`<tr><td>${n}</td><td class="n">${T[k].numero}</td><td class="n cliccabile ${T[k].importo<0?"neg":""}" data-x="${k}">${eur(T[k].importo)}</td></tr>`).join("")||"<tr><td>Nulla da segnalare.</td></tr>"}</tbody></table>
+    <p class="nota">Scadute di clienti e fornitori: ${D.filtri.scaduto==="mese_corrente"?"incluse nel mese corrente (come l'attualizzazione di Mago)":"escluse dal calcolo"}. Parcheggiate: crediti o debiti con data forzata dall'amministrazione (es. 2050), mai inclusi.</p>`;
+  const V=D.voci_informative||[];
+  $("#t-voci").innerHTML=V.length?`<table><thead><tr><th>Voce</th><th class="n">Importo</th><th>Riferita al</th><th>Nota</th></tr></thead><tbody>${V.map(v=>`<tr><td>${esc(v.descrizione)}</td><td class="n">${eur(v.importo)}</td><td>${dt(v.data)}</td><td>${esc(v.nota)}</td></tr>`).join("")}</tbody></table>`:`<p class="nota">Nessuna voce. Si inseriscono in <a href="/impostazioni">Impostazioni</a> (TFR maturato, TFR assicurato, ferie non godute, credito IVA, fondo investimento…).</p>`;
+  $("#note").textContent="Fonti: Mago4 in sola lettura — scadenze aperte di clienti e fornitori (date forzate dell'amministrazione rispettate), movimenti finanziari previsionali inseriti a mano non saldati, saldi contabili dei conti banca. Importi delle scadenze IVA compresa. Nessuna procedura da lanciare in Mago.";
+}
+const COLS=[["data","Scadenza"],["data_originale","Scadenza originale"],["tipo","Tipo"],["nome","Cliente / fornitore / voce"],["descrizione","Descrizione"],["doc","Documento"],["data_doc","Data doc."],["commessa","Commessa"],["banca","Banca"],["pagamento","Pagamento"],["solvibilita","Solvibilità"],["importo","Importo"],["stato","Stato"]];
+const GRUPPI=[["nome","Cliente / fornitore / voce"],["commessa","Commessa"],["banca","Banca"],["mese","Mese"],["categoria","Categoria"],["","Nessun raggruppamento"]];
+let DL=null;
+function mostra(titolo, L){
+  DL={titolo, L:[...L].sort((a,b)=>(a.data||"").localeCompare(b.data||"")||a.importo-b.importo), g:"nome", q:""};
+  $("#dlg-c").innerHTML=`<div class="dctrl"><label>Raggruppa per <select id="dl-g">${GRUPPI.map(([k,n])=>`<option value="${k}">${n}</option>`).join("")}</select></label>
+    <label>Cerca <input id="dl-q" placeholder="nome, documento, commessa…" size="28"></label><span class="nota">Clic su un gruppo per aprirlo.</span></div><div class="tab" id="dl-t"></div>`;
+  $("#dl-g").value="nome"; $("#dl-g").onchange=e=>{DL.g=e.target.value; tabDettaglio();}; $("#dl-q").oninput=e=>{DL.q=e.target.value.toLowerCase(); tabDettaglio();};
+  tabDettaglio(); $("#dlg").showModal();
+}
+const valGruppo=(m,g)=>g==="mese"?(m.mese==="SCADUTO"?"Scaduto":m.mese?nomeMese(m.mese):"fuori dal calcolo"):(m[g]||"(non indicato)");
+function rigaMov(m){ return `<tr>${COLS.map(([k])=>{const v=m[k];
+  if(k==="importo") return `<td class="n ${v<0?"neg":""}">${eur(v)}</td>`; if(k.startsWith("data")) return `<td>${dt(v)}${k==="data"&&m.forzata?' <span class="tag att">forzata</span>':""}</td>`;
+  return `<td>${esc(v)}</td>`;}).join("")}</tr>`; }
+function tabDettaglio(){
+  const L=DL.L.filter(m=>!DL.q||[m.nome,m.descrizione,m.doc,m.commessa,m.banca,m.categoria].join(" ").toLowerCase().includes(DL.q));
+  const tot=L.reduce((s,m)=>s+m.importo,0);
+  $("#dlg-t").textContent=`${DL.titolo} · ${L.length} movimenti · ${eur(tot)}`;
+  const testa=`<thead><tr>${COLS.map(([,n])=>`<th class="${n==="Importo"?"n":""}">${n}</th>`).join("")}</tr></thead>`;
+  if(!DL.g){ $("#dl-t").innerHTML=`<table>${testa}<tbody>${L.map(rigaMov).join("")}</tbody></table>`; return; }
+  const G={}; L.forEach(m=>{ const k=valGruppo(m,DL.g); (G[k]??=[]).push(m); });
+  const chiavi=Object.keys(G).sort((a,b)=>Math.abs(G[b].reduce((s,m)=>s+m.importo,0))-Math.abs(G[a].reduce((s,m)=>s+m.importo,0)));
+  $("#dl-t").innerHTML=`<table>${testa}${chiavi.map((k,i)=>{ const t=G[k].reduce((s,m)=>s+m.importo,0);
+    return `<tbody><tr class="gruppo" data-g="${i}"><td colspan="${COLS.length-2}">${esc(k)} · ${G[k].length} movimenti</td><td class="n ${t<0?"neg":""}">${eur(t)}</td><td>${tot?nf0.format(Math.abs(t/tot*100))+" %":""}</td></tr></tbody>
+      <tbody data-gc="${i}" hidden>${G[k].map(rigaMov).join("")}</tbody>`; }).join("")}</table>`;
+}
+function mostraBanche(){
+  $("#dlg-t").textContent=`Saldo iniziale (BANCHE) · ${eur(D.saldo_iniziale)}`;
+  $("#dlg-c").innerHTML=`<div class="tab"><table><thead><tr><th>Banca</th><th>Fonte</th><th>Conto</th><th>Descrizione conto</th><th class="n">Saldo conto</th><th>Ultima registrazione</th><th class="n">Saldo usato</th><th>al</th></tr></thead><tbody>${
+    D.banche.filter(b=>b.inclusa).map(b=>{ const det=(b.proposta.dettaglio||[]); const righe=det.length?det:[{conto:"—",descrizione:"",saldo:null,ultima_registrazione:null}];
+      return righe.map((c,i)=>`<tr><td>${i?"":esc(b.banca+" · "+b.descrizione)}</td><td>${i?"":esc(b.fonte)}</td><td>${esc(c.conto)}</td><td>${esc(c.descrizione)}</td><td class="n">${eur(c.saldo)}</td><td>${dt(c.ultima_registrazione)}</td><td class="n">${i?"":eur(b.saldo)}</td><td>${i?"":dt(b.data)}</td></tr>`).join(""); }).join("")}</tbody></table></div>
+    <p class="nota">Proposta = saldo contabile dei conti collegati (mastrini). Confermato = valore inserito in Impostazioni. I conti di ogni banca si scelgono in Impostazioni.</p>`;
+  $("#dlg").showModal();
+}
+document.addEventListener("click",e=>{
+  const g=e.target.closest("tr.gruppo");
+  if(g){ const b=document.querySelector(`tbody[data-gc="${g.dataset.g}"]`); b.hidden=!b.hidden; g.classList.toggle("aperto",!b.hidden); return; }
+  if(e.target.closest("[data-banche]")) return mostraBanche();
+  const c=e.target.closest("td[data-m]");
+  if(c){ const {m:mm,l,c:cat}=c.dataset;
+    const lato=m=>l==="entrate"?(m.tipo==="cliente"||(m.tipo==="manuale"&&m.importo>=0)):(m.tipo==="fornitore"||(m.tipo==="manuale"&&m.importo<0));
+    const M=D.movimenti.filter(m=>m.mese&&(mm==="*"||m.mese===mm)&&(cat==="*"||m.categoria===cat)&&lato(m));
+    const periodo=mm==="*"?"tutto il periodo":mm==="SCADUTO"?"scaduto":nomeMese(mm);
+    return mostra(`${cat==="*"?(l==="entrate"?"Totale entrate":"Totale uscite"):cat} · ${periodo}`,M); }
+  const x=e.target.closest("[data-x]");
+  if(x){ e.preventDefault(); const k=x.dataset.x;
+    const f={scaduto_clienti:m=>m.scaduto&&m.tipo==="cliente",scaduto_fornitori:m=>m.scaduto&&m.tipo==="fornitore",scaduto_manuali:m=>m.scaduto&&m.tipo==="manuale",
+      parcheggiati:m=>(m.stato||"").startsWith("parcheggiato"),oltre_orizzonte:m=>m.stato==="oltre l'orizzonte",esclusi_solvibilita:()=>false}[k];
+    return mostra(x.closest("tr")?x.closest("tr").cells[0].textContent:"Movimenti",D.movimenti.filter(f)); }
+});
+$("#dlg-x").addEventListener("click",()=>$("#dlg").close());
+["#f-oriz","#f-colonna-arretrati","#f-scadm","#f-solv","#f-banca"].forEach(id=>$(id).addEventListener("change",carica));
+$("#b-xls").addEventListener("click",()=>{
+  if(!D) return;
+  const r1=[]; const add=(voce,fn)=>{ const o={Voce:voce}; [D.scaduto,...D.righe].forEach(r=>o[r.mese==="SCADUTO"?"Scaduto":nomeMese(r.mese)]=Math.round(fn(r)*100)/100); r1.push(o); };
+  add("Saldo iniziale (BANCHE)",(r)=>r===D.scaduto?D.saldo_iniziale:0);
+  D.categorie_entrate.forEach(c=>add(c,r=>r.entrate[c]||0)); add("Totale entrate",r=>r.tot_entrate);
+  D.categorie_uscite.forEach(c=>add(c,r=>r.uscite[c]||0)); add("Totale uscite",r=>r.tot_uscite);
+  add("Saldo del mese",r=>r.saldo); add("Saldo progressivo",r=>r.progressivo);
+  const r2=D.movimenti.map(m=>({Mese:m.mese||"",Stato:m.stato,Scadenza:m.data||"","Scadenza originale":m.data_originale||"",Tipo:m.tipo,Categoria:m.categoria,"Cliente/fornitore/voce":m.nome,Descrizione:m.descrizione||"",Documento:m.doc||"","Data documento":m.data_doc||"",Commessa:m.commessa||"",Banca:m.banca||"",Pagamento:m.pagamento||"",Solvibilità:m.solvibilita||"",Importo:m.importo}));
+  const r3=D.banche.map(b=>({Banca:b.banca,Descrizione:b.descrizione,Conti:(b.conti||[]).join(", "),Fonte:b.fonte,Saldo:b.saldo,Data:b.data||"",Fido:b.fido,"Proposta mastrini":b.proposta.importo,"Data proposta":b.proposta.data||""}));
+  const r4=(D.voci_informative||[]).map(v=>({Voce:v.descrizione,Importo:v.importo,"Riferita al":v.data||"",Nota:v.nota}));
+  const wb=XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(r1),"Riepilogo");
+  XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(r2),"Movimenti");
+  XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(r3),"Banche");
+  if(r4.length) XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(r4),"Voci informative");
+  XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([["SICIET CashFlow Aziendale"],["Dati Mago al",D.estratto_il],["Orizzonte (mesi)",D.filtri.orizzonte],["Scadute clienti/fornitori",D.filtri.scaduto],["Manuali scaduti non saldati",D.filtri.scaduto_manuali],["Solvibilità bassa inclusa",D.filtri.solvibilita_bassa?"sì":"no"],["Banca",D.filtri.banca||"tutte"]]),"Note");
+  XLSX.writeFile(wb,`SICIET_cashflow_${D.oggi}.xlsx`);
+});
+carica();
+</script>
+</body>
+</html>

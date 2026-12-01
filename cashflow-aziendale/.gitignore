@@ -1,0 +1,4 @@
+# Dati aziendali riservati (saldi banca, scadenze, impostazioni, registro): MAI nel repository (servito come sito web)
+data/
+__pycache__/
+*.pyc

@@ -1,0 +1,107 @@
+{
+  "_nota": "Valori predefiniti (versionati, senza importi). Le impostazioni modificate dalla pagina Impostazioni stanno in data/impostazioni.json (NON versionato).",
+  "mago": {
+    "tipo_cliente": 3211264,
+    "tipo_fornitore": 3211265,
+    "tipo_rata": 5505024,
+    "tipo_chiusura": 5505025,
+    "segno_dare": 4980736,
+    "tipo_entrata": 1261568000,
+    "pagamenti": {
+      "2686977": "Rimessa diretta",
+      "2686980": "Cambiale",
+      "2686981": "Ricevuta bancaria",
+      "2686982": "Bonifico",
+      "2686989": "RID"
+    },
+    "solvibilita": {
+      "1076559872": "Normale",
+      "1076559873": "Basso"
+    }
+  },
+  "prefissi_conti_liquidita": [
+    "0202"
+  ],
+  "conti_banche_predefiniti": {
+    "010": [
+      "02021000"
+    ],
+    "020": [
+      "02022000"
+    ],
+    "030": [
+      "02023000"
+    ],
+    "040": [
+      "02024000"
+    ],
+    "050": [
+      "02025000"
+    ],
+    "060": [
+      "02026000"
+    ],
+    "070": [
+      "02027000"
+    ],
+    "080": [
+      "02028000"
+    ]
+  },
+  "categorie_manuali": [
+    [
+      "F24",
+      "Contributi e F24"
+    ],
+    [
+      "INAIL",
+      "Contributi e F24"
+    ],
+    [
+      "STIPEND",
+      "Stipendi"
+    ],
+    [
+      "IMPOST",
+      "Imposte e tasse"
+    ],
+    [
+      "TASSE",
+      "Imposte e tasse"
+    ],
+    [
+      "IVA",
+      "IVA"
+    ],
+    [
+      "FINANZIAMENT",
+      "Finanziamenti e mutui"
+    ],
+    [
+      "MUTUO",
+      "Finanziamenti e mutui"
+    ],
+    [
+      "AFFITT",
+      "Affitti"
+    ],
+    [
+      "ASSICURAZ",
+      "Assicurazioni"
+    ],
+    [
+      "SALDO BANCA",
+      "Saldi banca (inseriti in Mago)"
+    ]
+  ],
+  "impostazioni": {
+    "orizzonte_mesi": 24,
+    "scaduto": "mese_corrente",
+    "scaduto_manuali": "escluso",
+    "includi_solvibilita_bassa": true,
+    "ignora_saldo_banca_mago": true,
+    "banche": {},
+    "voci_informative": [],
+    "categorie_manuali": null
+  }
+}

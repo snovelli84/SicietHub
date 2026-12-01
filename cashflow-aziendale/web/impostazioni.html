@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Impostazioni CashFlow</title>
+<style>
+:root{--bg:#f4f6f9;--card:#fff;--ink:#1b2430;--muted:#5a6676;--line:#dde3ea;--brand:#1f4e8c;--ok:#17794a;--ok-bg:#e3f4ea;--att:#9a5b00;--att-bg:#fdf0d5;--crit:#b3261e;--crit-bg:#fbe4e2;--neutro-bg:#eceff3}
+@media (prefers-color-scheme:dark){:root{--bg:#10151c;--card:#1a212b;--ink:#e8edf3;--muted:#9aa7b8;--line:#2c3644;--brand:#7fb0ee;--ok:#5fd394;--ok-bg:#16301f;--att:#f0b44c;--att-bg:#33270f;--crit:#ff8a80;--crit-bg:#3a1a18;--neutro-bg:#242d39}}
+*{box-sizing:border-box}
+body{margin:0;font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--ink)}
+header{background:var(--card);border-bottom:1px solid var(--line);padding:.8rem 1rem;display:flex;gap:1rem;align-items:center;flex-wrap:wrap}
+header h1{margin:0;font-size:1.25rem} header a{color:var(--brand)}
+main{max-width:1400px;margin:0 auto;padding:1rem}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:.9rem 1rem;margin-bottom:1rem}
+.card h2{margin:0 0 .4rem;font-size:1.05rem}
+.nota{color:var(--muted);font-size:.85rem;margin:.2rem 0 .6rem}
+.tab{overflow:auto;border:1px solid var(--line);border-radius:8px}
+table{border-collapse:collapse;width:100%;font-size:.88rem}
+th,td{padding:.35rem .5rem;border-bottom:1px solid var(--line);text-align:left;vertical-align:middle}
+th{background:var(--card);white-space:nowrap}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+input,select,button{font:inherit;color:inherit}
+input,select{background:var(--bg);border:1px solid var(--line);border-radius:5px;padding:.25rem .4rem;max-width:100%}
+input.num{width:9.5rem;text-align:right} input.data{width:9.5rem} input.conti{width:11rem} input.lungo{width:100%}
+.btn{padding:.4rem .9rem;border-radius:6px;border:1px solid var(--brand);background:var(--brand);color:#fff;cursor:pointer}
+.btn.sec{background:none;color:var(--brand)} .btn.pic{padding:.15rem .5rem;font-size:.82rem}
+.barra{position:sticky;bottom:0;background:var(--card);border-top:1px solid var(--line);padding:.7rem 1rem;display:flex;gap:1rem;align-items:center;flex-wrap:wrap}
+.esito{margin:0} .esito.ok{color:var(--ok)} .esito.err{color:var(--crit)}
+.tag{display:inline-block;padding:.05rem .45rem;border-radius:999px;font-size:.78rem;background:var(--neutro-bg)}
+.tag.att{background:var(--att-bg);color:var(--att)}
+.griglia{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr));gap:.6rem 1.2rem}
+.griglia label{display:flex;flex-direction:column;gap:.2rem}
+.neg{color:var(--crit)}
+</style>
+</head>
+<body>
+<header><h1>Impostazioni · SICIET CashFlow Aziendale</h1><a href="/">← torna al cruscotto</a></header>
+<main>
+  <div class="card">
+    <h2>Saldo iniziale (BANCHE)</h2>
+    <p class="nota">Per ogni banca: <strong>proposta</strong> = saldo contabile dei conti indicati (mastrini di Mago, aggiornato ogni 30 minuti); <strong>confermato</strong> = importo e data scritti qui (es. saldo dell'home banking); <strong>escluso</strong> = non conta. «Conferma proposta» copia la proposta di oggi come valore confermato.</p>
+    <div class="tab"><table id="t-banche"></table></div>
+  </div>
+  <div class="card">
+    <h2>Voci informative</h2>
+    <p class="nota">Valori che non vengono da Mago e non entrano nel calcolo del saldo: sono mostrati nel cruscotto e nell'export.</p>
+    <div class="tab"><table id="t-voci"></table></div>
+    <p style="margin:.6rem 0 0;display:flex;gap:.5rem;flex-wrap:wrap"><button type="button" class="btn sec pic" id="v-add">+ Aggiungi voce</button>
+      <span class="nota" style="margin:0">Suggerite:</span><span id="v-sugg"></span></p>
+  </div>
+  <div class="card">
+    <h2>Parametri</h2>
+    <div class="griglia">
+      <label>Orizzonte predefinito (mesi) <input type="number" min="1" max="60" id="p-oriz" class="num"></label>
+      <label>Scadenze di clienti e fornitori già scadute <select id="p-scad"><option value="mese_corrente">nel mese corrente (come l'attualizzazione di Mago)</option><option value="escluso">escluse dal calcolo</option></select></label>
+      <label>Movimenti manuali di Mago scaduti e non saldati <select id="p-scadm"><option value="escluso">esclusi (probabilmente già pagati)</option><option value="mese_corrente">nel mese corrente</option></select></label>
+      <label><span><input type="checkbox" id="p-solv"> includi i clienti a solvibilità bassa</span></label>
+      <label><span><input type="checkbox" id="p-ign"> ignora le righe «SALDO BANCA» inserite in Mago</span></label>
+    </div>
+  </div>
+  <div class="card">
+    <h2>Categorie dei movimenti manuali</h2>
+    <p class="nota">Se la descrizione del movimento in Mago contiene la «chiave», il movimento va nella categoria indicata. Vale la prima regola che corrisponde; altrimenti resta la descrizione di Mago.</p>
+    <div class="tab"><table id="t-cat"></table></div>
+    <p style="margin:.6rem 0 0"><button type="button" class="btn sec pic" id="c-add">+ Aggiungi regola</button></p>
+  </div>
+  <div class="card">
+    <h2>Registro delle modifiche</h2>
+    <div id="reg"></div>
+  </div>
+</main>
+<div class="barra"><button type="button" class="btn" id="salva">Salva le impostazioni</button><p class="esito" id="esito"></p><span class="nota" id="estr" style="margin-left:auto"></span></div>
+<datalist id="dl-conti"></datalist>
+<script>
+const $=s=>document.querySelector(s);
+const nf2=new Intl.NumberFormat("it-IT",{minimumFractionDigits:2,maximumFractionDigits:2});
+const eur=n=>n==null?"—":nf2.format(n)+" €", dt=s=>s?s.slice(8,10)+"/"+s.slice(5,7)+"/"+s.slice(0,4):"—";
+const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const SUGG=["TFR maturato","TFR assicurazione","Ferie non godute","Credito IVA","Fondo investimento"];
+let S=null, voci=[], cats=[];
+const num=v=>{ if(v===""||v==null) return null; const x=Number(String(v).replace(/\./g,"").replace(",",".")); return Number.isFinite(x)?x:NaN; };
+const fmt=v=>v==null?"":String(v).replace(".",",");
+
+async function carica(){
+  const r=await fetch("/api/impostazioni"), j=await r.json();
+  if(!r.ok){ $("#esito").className="esito err"; $("#esito").textContent=j.errore||"Errore"; return; }
+  S=j; const I=j.impostazioni;
+  $("#estr").textContent="Mastrini letti da Mago il "+(j.estratto_il||"").replace("T"," ").slice(0,16);
+  $("#dl-conti").innerHTML=j.conti.map(c=>`<option value="${esc(c.conto)}">${esc(c.descrizione)} · ${eur(c.saldo)}</option>`).join("");
+  $("#t-banche").innerHTML=`<thead><tr><th>Banca</th><th>Conti (separati da virgola)</th><th class="n">Proposta dai mastrini</th><th>Modalità</th><th class="n">Saldo confermato</th><th>al</th><th></th><th class="n">Fido</th><th>Nota</th></tr></thead><tbody>${
+    Object.entries(I.banche).sort().map(([cod,b])=>{ const p=j.proposte[cod]||{};
+      return `<tr data-b="${esc(cod)}"><td><strong>${esc(cod)}</strong> ${esc(b.descrizione)}</td>
+      <td><input class="conti" list="dl-conti" value="${esc((b.conti||[]).join(", "))}" data-k="conti"></td>
+      <td class="n">${eur(p.importo)}<br><span class="nota">${p.data?"ultima reg. "+dt(p.data):"nessun conto"}</span></td>
+      <td><select data-k="modo"><option value="proposta">proposta</option><option value="confermato">confermato</option><option value="escluso">escluso</option></select></td>
+      <td class="n"><input class="num" data-k="importo" inputmode="decimal" value="${esc(fmt(b.importo))}"></td>
+      <td><input class="data" type="date" data-k="data" value="${esc(b.data||"")}"></td>
+      <td><button type="button" class="btn sec pic" data-conferma="${esc(cod)}" ${p.importo==null?"disabled":""}>Conferma proposta</button>${b.confermato_il?`<br><span class="nota">confermato il ${esc(b.confermato_il.replace("T"," ").slice(0,16))}</span>`:""}</td>
+      <td class="n"><input class="num" data-k="fido" inputmode="decimal" value="${esc(fmt(b.fido||""))}"></td>
+      <td><input data-k="nota" value="${esc(b.nota||"")}" maxlength="200"></td></tr>`; }).join("")}</tbody>`;
+  Object.entries(I.banche).forEach(([cod,b])=>{ document.querySelector(`tr[data-b="${CSS.escape(cod)}"] select`).value=b.modo||"proposta"; });
+  voci=(I.voci_informative||[]).map(v=>({...v})); cats=(I.categorie_manuali||[]).map(c=>[...c]);
+  disegnaVoci(); disegnaCat();
+  $("#p-oriz").value=I.orizzonte_mesi; $("#p-scad").value=I.scaduto; $("#p-scadm").value=I.scaduto_manuali||"escluso";
+  $("#p-solv").checked=!!I.includi_solvibilita_bassa; $("#p-ign").checked=I.ignora_saldo_banca_mago!==false;
+  $("#reg").innerHTML=j.registro.length?`<div class="tab"><table><thead><tr><th>Quando</th><th>Postazione</th><th>Modifiche</th></tr></thead><tbody>${j.registro.map(r=>`<tr><td>${esc(r.quando.replace("T"," "))}</td><td>${esc(r.postazione)}</td><td>${r.modifiche.map(esc).join("<br>")}</td></tr>`).join("")}</tbody></table></div>`:`<p class="nota">Nessuna modifica registrata.</p>`;
+}
+function disegnaVoci(){
+  $("#t-voci").innerHTML=`<thead><tr><th>Voce</th><th class="n">Importo</th><th>Riferita al</th><th>Nota</th><th></th></tr></thead><tbody>${voci.map((v,i)=>`<tr data-v="${i}">
+    <td><input class="lungo" data-k="descrizione" value="${esc(v.descrizione)}" maxlength="100"></td><td class="n"><input class="num" data-k="importo" inputmode="decimal" value="${esc(fmt(v.importo))}"></td>
+    <td><input class="data" type="date" data-k="data" value="${esc(v.data||"")}"></td><td><input class="lungo" data-k="nota" value="${esc(v.nota||"")}" maxlength="200"></td>
+    <td><button type="button" class="btn sec pic" data-vdel="${i}">Elimina</button></td></tr>`).join("")||`<tr><td colspan="5" class="nota">Nessuna voce.</td></tr>`}</tbody>`;
+  $("#v-sugg").innerHTML=SUGG.filter(s=>!voci.some(v=>v.descrizione===s)).map(s=>`<button type="button" class="btn sec pic" data-vsugg="${esc(s)}">${esc(s)}</button>`).join(" ");
+}
+function disegnaCat(){
+  $("#t-cat").innerHTML=`<thead><tr><th>Se la descrizione contiene</th><th>Categoria</th><th></th></tr></thead><tbody>${cats.map((c,i)=>`<tr data-c="${i}"><td><input data-k="0" value="${esc(c[0])}" maxlength="40"></td><td><input class="lungo" data-k="1" value="${esc(c[1])}" maxlength="60"></td><td><button type="button" class="btn sec pic" data-cdel="${i}">Elimina</button></td></tr>`).join("")}</tbody>`;
+}
+const leggiVoci=()=>{ document.querySelectorAll("#t-voci tr[data-v]").forEach(tr=>{ const v=voci[+tr.dataset.v]; tr.querySelectorAll("[data-k]").forEach(el=>v[el.dataset.k]=el.value); }); };
+const leggiCat=()=>{ document.querySelectorAll("#t-cat tr[data-c]").forEach(tr=>{ const c=cats[+tr.dataset.c]; tr.querySelectorAll("[data-k]").forEach(el=>c[+el.dataset.k]=el.value); }); };
+document.addEventListener("click",e=>{
+  const b=e.target.closest("[data-conferma]");
+  if(b){ const cod=b.dataset.conferma, p=S.proposte[cod], tr=b.closest("tr");
+    tr.querySelector('[data-k="modo"]').value="confermato"; tr.querySelector('[data-k="importo"]').value=fmt(p.importo); tr.querySelector('[data-k="data"]').value=p.data||new Date().toISOString().slice(0,10);
+    tr.dataset.confermatoIl=new Date().toISOString().slice(0,19); $("#esito").className="esito"; $("#esito").textContent=`Proposta della banca ${cod} copiata: ricordarsi di salvare.`; return; }
+  if(e.target.id==="v-add"){ leggiVoci(); voci.push({descrizione:"",importo:null,data:"",nota:""}); disegnaVoci(); return; }
+  const s=e.target.closest("[data-vsugg]"); if(s){ leggiVoci(); voci.push({descrizione:s.dataset.vsugg,importo:null,data:"",nota:""}); disegnaVoci(); return; }
+  const d=e.target.closest("[data-vdel]"); if(d){ leggiVoci(); voci.splice(+d.dataset.vdel,1); disegnaVoci(); return; }
+  if(e.target.id==="c-add"){ leggiCat(); cats.push(["",""]); disegnaCat(); return; }
+  const cd=e.target.closest("[data-cdel]"); if(cd){ leggiCat(); cats.splice(+cd.dataset.cdel,1); disegnaCat(); return; }
+});
+$("#salva").addEventListener("click",async()=>{
+  leggiVoci(); leggiCat();
+  const errori=[], banche={};
+  document.querySelectorAll("#t-banche tr[data-b]").forEach(tr=>{ const cod=tr.dataset.b, g=k=>tr.querySelector(`[data-k="${k}"]`).value;
+    const imp=num(g("importo")), fido=num(g("fido"));
+    if(Number.isNaN(imp)||Number.isNaN(fido)) errori.push(`banca ${cod}: importo o fido non valido`);
+    const vecchio=S.impostazioni.banche[cod]||{};
+    banche[cod]={conti:g("conti").split(/[,\s]+/).map(x=>x.trim()).filter(Boolean),modo:g("modo"),importo:imp,data:g("data")||null,fido:fido||0,nota:g("nota"),
+      confermato_il:tr.dataset.confermatoIl||(g("modo")==="confermato"?vecchio.confermato_il||"":"")}; });
+  const V=voci.map(v=>({descrizione:v.descrizione,importo:num(v.importo),data:v.data||null,nota:v.nota}));
+  if(V.some(v=>Number.isNaN(v.importo))) errori.push("voci informative: importo non valido");
+  if(errori.length){ $("#esito").className="esito err"; $("#esito").textContent=errori.join("; "); return; }
+  const corpo={banche,voci_informative:V,categorie_manuali:cats.filter(c=>c[0].trim()&&c[1].trim()),orizzonte_mesi:+$("#p-oriz").value,
+    scaduto:$("#p-scad").value,scaduto_manuali:$("#p-scadm").value,includi_solvibilita_bassa:$("#p-solv").checked,ignora_saldo_banca_mago:$("#p-ign").checked};
+  const r=await fetch("/api/impostazioni",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(corpo)}), j=await r.json();
+  if(!r.ok){ $("#esito").className="esito err"; $("#esito").textContent=j.errore||"Errore nel salvataggio"; return; }
+  $("#esito").className="esito ok"; $("#esito").textContent=j.modifiche.length?`Salvato: ${j.modifiche.length} modifiche registrate.`:"Salvato (nessuna modifica).";
+  carica();
+});
+carica();
+</script>
+</body>
+</html>
