@@ -22,6 +22,10 @@ Q = {
                 "p.CustSuppType, p.CustSupp, p.DocNo, p.DocumentDate, p.CreditNote "
                 "FROM MA_PyblsRcvblsDetails d JOIN MA_PyblsRcvbls p ON p.PymtSchedId = d.PymtSchedId "
                 "WHERE p.Settled = '0' AND p.CustSuppType IN (?, ?)"),
+    # RiBa dei clienti già presentate (partita chiusa in Mago) ma non ancora scadute: l'incasso arriva alla scadenza
+    "riba_presentate": ("SELECT r.PymtSchedId, r.InstallmentNo, r.InstallmentDate, r.Amount, r.AN_SolvencyLevel, r.AN_Bank, r.PresentationBank, "
+                        "p.CustSupp, p.DocNo, p.DocumentDate FROM MA_PyblsRcvblsDetails r JOIN MA_PyblsRcvbls p ON p.PymtSchedId = r.PymtSchedId "
+                        "WHERE p.CustSuppType = ? AND p.Settled = '1' AND r.InstallmentType = ? AND r.PaymentTerm = ? AND r.InstallmentDate >= ?"),
     "doc_vendita": ("SELECT h.PymtSchedId, h.Job, h.CompanyBank FROM MA_SaleDoc h "
                     "JOIN MA_PyblsRcvbls p ON p.PymtSchedId = h.PymtSchedId WHERE h.PymtSchedId <> 0 AND p.Settled = '0'"),
     "doc_acquisto": ("SELECT h.PymtSchedId, h.Job, h.CompanyBank FROM MA_PurchaseDoc h "
@@ -67,6 +71,7 @@ def leggi(conn, cfg):
                          [f"Account = '{a}'" for a in conti_extra if a.isalnum()]) or "1 = 0"
     return dict(
         partite=_sel(conn, "partite", (cli, forn)),
+        riba_presentate=_sel(conn, "riba_presentate", (cli, s["tipo_rata"], s["pagamento_riba"], date.today().isoformat())),
         doc_vendita=_sel(conn, "doc_vendita"),
         doc_acquisto=_sel(conn, "doc_acquisto"),
         anagrafiche=_sel(conn, "anagrafiche", (cli, forn)),
@@ -93,6 +98,8 @@ def costruisci(raw, cfg, oggi=None):
         doc.setdefault(pid, ((job or "").strip(), (banca or "").strip()))
 
     # partite: residuo aperto distribuito sulle rate (le prime vengono coperte per prime dai pagamenti parziali)
+    riba, o_s = s.get("pagamento_riba"), oggi.isoformat()
+    rata_info = {(pid, int(nr or 0)): (_d(data), int(pag or 0)) for (pid, nr, tipo, segno, data, data_fp, imp, pag, *_r) in raw["partite"] if tipo == rata_t}
     partite = {}
     for (pid, nr, tipo, segno, data, data_fp, imp, pag, solv_l, an_bank, pres_bank,
          t_cs, cs, docno, docdata, nc) in raw["partite"]:
@@ -105,6 +112,9 @@ def costruisci(raw, cfg, oggi=None):
                                   v=v, pag=pagamenti.get(int(pag or 0), ""), solv=solv.get(int(solv_l or 0), ""),
                                   banca=(an_bank or "").strip() or (pres_bank or "").strip()))
         elif tipo == chi_t:
+            sc, pt = rata_info.get((pid, int(nr or 0)), (None, None))
+            if t_cs == cli and riba and pt == riba and sc and sc > o_s:
+                continue                                   # RiBa presentata ma non ancora scaduta: incasso alla scadenza
             p["chiuso"] += v
     movimenti = []
     for pid, p in partite.items():
@@ -135,6 +145,14 @@ def costruisci(raw, cfg, oggi=None):
                 cs=p["cs"], nome=nomi.get((p["cs_tipo"], p["cs"]), p["cs"]), doc=p["doc"], data_doc=p["data_doc"],
                 nota_credito=p["nc"], data=r["data"], data_originale=r["data_originale"], forzata=r["forzata"],
                 importo=round(q, 2), banca=r["banca"] or banca_def, pagamento=r["pag"], solvibilita=r["solv"], commessa=job))
+
+    for pid, nr, data, imp, solv_l, an_bank, pres_bank, cs, docno, docdata in raw.get("riba_presentate", []):
+        job, banca_doc = doc.get(pid, ("", ""))
+        movimenti.append(dict(
+            fonte="riba_presentata", tipo="cliente", id=f"R{pid}-{nr}", cs=(cs or "").strip(), nome=nomi.get((cli, (cs or "").strip()), (cs or "").strip()),
+            doc=(docno or "").strip(), data_doc=_d(docdata), nota_credito=False, data=_d(data), data_originale=_d(data), forzata=False,
+            importo=round(_f(imp), 2), banca=(pres_bank or "").strip() or (an_bank or "").strip() or banca_doc,
+            pagamento="Ricevuta bancaria (presentata)", solvibilita=solv.get(int(solv_l or 0), ""), commessa=job))
 
     for fid, descr, tipo, riga, data, imp, banca, solv_l, note, t_cs, cs, job, docno in raw["manuali"]:
         v = _f(imp) * (1.0 if tipo == entrata_t else -1.0)

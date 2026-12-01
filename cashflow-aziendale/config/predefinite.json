@@ -17,7 +17,8 @@
     "solvibilita": {
       "1076559872": "Normale",
       "1076559873": "Basso"
-    }
+    },
+    "pagamento_riba": 2686981
   },
   "prefissi_conti_liquidita": [
     "0202"

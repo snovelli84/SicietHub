@@ -28,6 +28,7 @@ def raw():
             (4, 2, RATA, AVERE, "2027-02-15", None, 400.0, 2686981, 1076559872, "", "", FOR, "F9", "A1", "2026-11-20", "0"),
             (4, 1, CHI, DARE, "2026-11-25", None, 400.0, 0, 0, "", "", FOR, "F9", "A1", "2026-11-20", "0"),                     # prima rata pagata
         ],
+        riba_presentate=[(5, 1, "2026-12-31", 250.0, 1076559872, "", "010", "C1", "F5", "2026-10-31")],   # presentata, scade a fine mese
         doc_vendita=[(1, "S1001", "010")], doc_acquisto=[(4, "S1001", "")],
         anagrafiche=[(CLI, "C1", "Cliente Uno", "050"), (CLI, "C2", "Cliente Due", ""), (FOR, "F9", "Fornitore Nove", "020")],
         banche=[("010", "Banca A", "02021000", "0"), ("020", "Banca B", "01042010", "0")],
@@ -56,13 +57,14 @@ class Calcolo(unittest.TestCase):
         self.assertNotIn("P4-1", m)                                      # rata coperta dal pagamento
         self.assertEqual(m["P4-2"]["importo"], -400.0)                   # fornitore: uscita
         self.assertTrue(m["M11-1"]["saldo_banca"])
+        self.assertEqual((m["R5-1"]["importo"], m["R5-1"]["data"], m["R5-1"]["banca"]), (250.0, "2026-12-31", "010"))   # RiBa presentata: entrata alla scadenza
 
     def test_saldo_e_mesi(self):
         r = K.calcola(self.estr, PRED, self.imp, OGGI)
         self.assertEqual(r["saldo_iniziale"], 5700.0)                    # 5000 (02021000) + 700 (02022000 scelto in impostazioni)
         dic = r["righe"][0]
         self.assertEqual(dic["mese"], "2026-12")
-        self.assertEqual(dic["entrate"]["Clienti"], 1000.0)
+        self.assertEqual(dic["entrate"]["Clienti"], 1250.0)              # 1000 + RiBa presentata in scadenza a dicembre
         self.assertEqual(r["scaduto"]["entrate"]["Clienti"], 400.0)     # scaduto nella sua colonna, prima dei mesi
         self.assertEqual(r["scaduto"]["progressivo"], 6100.0)           # saldo di partenza + scaduto
         self.assertEqual(dic["uscite"]["Stipendi"], -150.0)             # quello scaduto non saldato è escluso
@@ -70,7 +72,7 @@ class Calcolo(unittest.TestCase):
         self.assertEqual(r["totali"]["parcheggiati"]["importo"], 300.0)
         self.assertEqual(r["totali"]["scaduto_manuali"]["numero"], 1)
         self.assertEqual(r["totali"]["saldi_banca_mago_ignorati"]["importo"], 9999.0)
-        self.assertEqual(r["kpi"]["saldo_finale"], 5700 + 1400 - 150 - 400)
+        self.assertEqual(r["kpi"]["saldo_finale"], 5700 + 1400 + 250 - 150 - 400)
 
     def test_saldo_confermato_e_filtri(self):
         self.imp["banche"]["010"].update(modo="confermato", importo=4800.0, data="2026-11-29")
@@ -78,7 +80,7 @@ class Calcolo(unittest.TestCase):
         b = next(x for x in r["banche"] if x["banca"] == "010")
         self.assertEqual((b["fonte"], b["saldo"], b["differenza_da_proposta"]), ("confermato", 4800.0, 200.0))
         self.assertEqual(r["saldo_iniziale"], 4800.0)                    # solo la banca 010
-        self.assertEqual(r["righe"][0]["entrate"]["Clienti"], 1000.0)   # scaduto escluso
+        self.assertEqual(r["righe"][0]["entrate"]["Clienti"], 1250.0)   # scaduto escluso (la RiBa presentata è sulla banca 010)
         self.assertEqual(r["righe"][0]["uscite"]["Stipendi"], -150.0)
         self.assertEqual(r["scaduto"]["uscite"]["Stipendi"], -150.0)    # manuale scaduto incluso nella colonna Scaduto
 
