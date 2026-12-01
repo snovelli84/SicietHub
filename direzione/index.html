@@ -174,6 +174,7 @@ footer{text-align:center;padding:24px 16px;color:var(--muted);font-size:12px}
  * Per aggiungere o modificare un servizio basta intervenire qui.
  *   nome, descrizione  testo della scheda
  *   url                indirizzo del servizio; vuoto = "Indirizzo da configurare"
+ *                      (Mac Mini in sede: 10.10.60.14, un servizio per porta)
  *   dove               "macmini" (sul Mac Mini in sede) oppure "online"
  *   icona / emoji      immagine quadrata (percorso o URL) oppure simbolo di riserva
  */
@@ -181,9 +182,16 @@ var SERVIZI_DIREZIONE = [
   {
     nome: "SICIET Commesse",
     descrizione: "Andamento delle commesse e margini per capo commessa.",
-    url: "", // indirizzo sul Mac Mini, es. http://macmini.siciet.local:PORTA/
+    url: "http://10.10.60.14:8080/",
     dove: "macmini",
     emoji: "📊"
+  },
+  {
+    nome: "SICIET Cash Flow Aziendale",
+    descrizione: "Andamento e previsione dei flussi di cassa aziendali.",
+    url: "http://10.10.60.14:8081/",
+    dove: "macmini",
+    emoji: "💶"
   },
   {
     nome: "SICIET Energia",
@@ -204,7 +212,7 @@ var SERVIZI_DIREZIONE = [
   {
     nome: "SICIET Aria",
     descrizione: "Applicazione SICIET Aria.",
-    url: "", // indirizzo sul Mac Mini, es. http://macmini.siciet.local:PORTA/
+    url: "http://10.10.60.14/",
     dove: "macmini",
     emoji: "🌬️"
   }
