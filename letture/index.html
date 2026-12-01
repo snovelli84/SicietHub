@@ -124,12 +124,15 @@ function inizio(){
 }
 function testa(titolo){return`<div class="top"><button class="back" id="indietro">← Indietro</button></div><h1>${titolo}</h1><p class="muted">${esc(nome)}</p>`}
 const prevFv=(imp,gr,i)=>{const u=ULT.fv,a=u&&u.valori[imp]&&u.valori[imp][gr];return a&&typeof a[i]==="number"?` placeholder="${NF(a[i])}" data-prev="${a[i]}"`:""};
-const prevSub=k=>{const u=ULT.fv,v=u&&u.valori.sub&&u.valori.sub[k];return typeof v==="number"?` placeholder="${NF(v)}" data-prev="${v}"`:""};
+const ultSubInfo=k=>{const u=ULT.fv;if(!u)return null;const s=u.sub&&u.sub[k];if(s&&typeof s.valore==="number")return s;
+  const v=u.valori.sub&&u.valori.sub[k];return typeof v==="number"?{valore:v,data:u.data,esatta:u.esatta===true,periodo:u.periodo}:null};
+const prevSub=k=>{const s=ultSubInfo(k);return s?` placeholder="${NF(s.valore)}" data-prev="${s.valore}"`:""};
+const ultSub=k=>{const s=ultSubInfo(k);return s?`<div class="last">Ultima lettura: <b>${NF(s.valore)}</b> ${s.esatta?"del "+itd(s.data):"(mese di "+nomeMese(s.periodo)+")"}</div>`:""};
 function formFv(){
   const b=bozza&&bozza.tipo==="fv"?bozza:null,val=(i,g,k)=>b&&b.campi[`${i}_${g}_${k}`]||"";
   const gr=GRUPPI.map(g=>`<div class="card"><h2>${g.titolo} <span class="muted">· ${g.sub}</span></h2>
     ${CONTATORI.map(c=>`<h3>${c.n}</h3><table><thead><tr><th></th><th>F1<br><span style="font-weight:400">(A1)</span></th><th>F2<br><span style="font-weight:400">(A2)</span></th><th>F3<br><span style="font-weight:400">(A3)</span></th></tr></thead><tbody>${c.righe.map(([k,t])=>`<tr><td class="n"><b>${t}</b></td>${[0,1,2].map(i=>`<td><input inputmode="decimal" autocomplete="off" data-c="${g.imp}_${k}_${i}"${prevFv(g.imp,k,i)} value="${esc(val(g.imp,k,i))}"></td>`).join("")}</tr>`).join("")}</tbody></table>`).join("")}</div>`).join("");
-  const sub=SUB.map(([k,t])=>`<div style="margin-top:10px"><label for="s_${k}">${t}</label><input id="s_${k}" inputmode="decimal" autocomplete="off" data-c="s_${k}"${prevSub(k)} value="${esc(b&&b.campi["s_"+k]||"")}"></div>`).join("");
+  const sub=SUB.map(([k,t])=>`<div style="margin-top:10px"><label for="s_${k}">${t}</label><input id="s_${k}" inputmode="decimal" autocomplete="off" data-c="s_${k}"${prevSub(k)} value="${esc(b&&b.campi["s_"+k]||"")}">${ultSub(k)}</div>`).join("");
   const mp=mesiPeriodo(),per=b?b.periodo:mp[0];
   app.innerHTML=testa("Energia elettrica / Fotovoltaico")+`<div class="alert warn" style="margin-top:0"><b>Leggi il periodo precedente.</b> Sul display del contatore scegli i valori del <b>periodo precedente</b> (quelli di fine mese), non quelli attuali. Se leggi oggi, sono i valori di <b>${nomeMese(mp[0])}</b>.</div>
     <div class="card"><label for="periodo">Mese a cui si riferiscono i valori</label><select id="periodo">${mp.map(x=>`<option value="${x}" ${x===per?"selected":""}>${nomeMese(x)}</option>`).join("")}</select>
