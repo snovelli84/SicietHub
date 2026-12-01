@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SICIET Pagamenti Fornitori</title>
+<style>
+:root{--bg:#f4f6f9;--card:#fff;--ink:#1b2430;--muted:#5a6676;--line:#dde3ea;--brand:#1f4e8c;--ok:#17794a;--ok-bg:#e3f4ea;--att:#9a5b00;--att-bg:#fdf0d5;--crit:#b3261e;--crit-bg:#fbe4e2;--neutro-bg:#eceff3}
+@media (prefers-color-scheme:dark){:root{--bg:#10151c;--card:#1a212b;--ink:#e8edf3;--muted:#9aa7b8;--line:#2c3644;--brand:#7fb0ee;--ok:#5fd394;--ok-bg:#16301f;--att:#f0b44c;--att-bg:#33270f;--crit:#ff8a80;--crit-bg:#3a1a18;--neutro-bg:#242d39}}
+*{box-sizing:border-box}
+body{margin:0;font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--ink)}
+header{background:var(--card);border-bottom:1px solid var(--line);padding:.8rem 1rem;display:flex;gap:1rem;align-items:center;flex-wrap:wrap}
+header h1{margin:0;font-size:1.25rem} .muto{color:var(--muted);font-size:.88rem}
+main{max-width:1600px;margin:0 auto;padding:1rem}
+.riquadro{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:.9rem 1rem;margin-bottom:1rem}
+.riquadro h2{margin:0 0 .6rem;font-size:1.05rem}
+.comandi{display:flex;gap:1rem;flex-wrap:wrap;align-items:center}
+.comandi label{display:flex;gap:.35rem;align-items:center}
+select,input,button{font:inherit;color:inherit}
+select,input{background:var(--bg);border:1px solid var(--line);border-radius:5px;padding:.25rem .4rem}
+.pulsante{padding:.35rem .8rem;border-radius:6px;border:1px solid var(--brand);background:var(--brand);color:#fff;cursor:pointer;text-decoration:none;display:inline-block}
+.pulsante.vuoto{background:none;color:var(--brand)}
+.indicatori{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(170px,100%),1fr));gap:.8rem;margin-bottom:1rem}
+.indicatori .riquadro{margin:0} .et{color:var(--muted);font-size:.85rem} .val{font-size:1.4rem;font-weight:650;margin:.1rem 0}
+.scorre{overflow:auto;max-height:68vh;border:1px solid var(--line);border-radius:8px}
+table{border-collapse:collapse;width:100%;font-size:.87rem}
+th,td{padding:.35rem .5rem;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}
+th{position:sticky;top:0;background:var(--card);cursor:pointer;z-index:1}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
+td.lungo{white-space:normal;min-width:16rem}
+tbody tr.riga{cursor:pointer} tbody tr.riga:hover td{background:var(--neutro-bg)}
+.etichetta{display:inline-block;padding:.05rem .45rem;border-radius:999px;font-size:.76rem;background:var(--neutro-bg)}
+.etichetta.rosso{background:var(--crit-bg);color:var(--crit)} .etichetta.giallo{background:var(--att-bg);color:var(--att)} .etichetta.verde{background:var(--ok-bg);color:var(--ok)}
+.rosso-t{color:var(--crit)}
+dialog{width:min(1250px,97vw);max-height:92vh;border:1px solid var(--line);border-radius:12px;background:var(--bg);color:var(--ink);padding:0}
+dialog::backdrop{background:rgba(10,15,22,.55)}
+.testa{position:sticky;top:0;background:var(--card);padding:.7rem 1rem;border-bottom:1px solid var(--line);display:flex;gap:1rem;align-items:flex-start;z-index:2}
+.testa h3{margin:0;font-size:1.05rem} .testa button{margin-left:auto}
+.corpo{padding:1rem;display:grid;gap:1rem}
+.colonne{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(380px,100%),1fr));gap:1rem}
+.anteprima{width:100%;height:70vh;border:1px solid var(--line);border-radius:8px;background:#fff}
+dl.dati{display:grid;grid-template-columns:max-content 1fr;gap:.25rem .9rem;margin:0} dl.dati dt{color:var(--muted)} dl.dati dd{margin:0}
+.fascia-prova{background:var(--att-bg);color:var(--att);padding:.45rem 1rem;font-size:.9rem;border-bottom:1px solid var(--line)}
+.decidi{display:grid;gap:.5rem;margin-top:.5rem} .decidi textarea{width:100%;min-height:3.5rem;font:inherit;background:var(--bg);color:inherit;border:1px solid var(--line);border-radius:5px;padding:.3rem}
+.pulsante.verde{background:var(--ok);border-color:var(--ok)} .pulsante.rosso{background:var(--crit);border-color:var(--crit)}
+.quota{border:1px solid var(--line);border-radius:8px;padding:.6rem .8rem;margin-bottom:.6rem}
+.storia li{margin:.2rem 0} pre.corpo-mail{white-space:pre-wrap;font:inherit;font-size:.85rem;margin:.3rem 0 0;color:var(--muted)}
+@media (max-width:640px){main{padding:.6rem}}
+</style>
+</head>
+<body>
+<header><h1>SICIET Pagamenti Fornitori</h1><span class="muto" id="agg"></span>
+  <label class="comandi">Chi sei <select id="chi"><option value="">— scegli —</option></select></label>
+  <button type="button" class="pulsante vuoto" id="b-mail" hidden>Registro mail</button>
+  <span class="comandi" style="margin-left:auto"><label>Soglia di autorizzazione <input type="number" id="soglia" min="0" step="50" style="width:7rem"> €</label><button type="button" class="pulsante vuoto" id="salva-soglia">Salva</button><span class="muto" id="esito"></span></span></header>
+<div class="fascia-prova" id="fascia" hidden>⚠︎ <strong>Modalità prova, senza login:</strong> l'identità si sceglie in alto e non è protetta. Le mail non vengono spedite: si vedono nel «Registro mail». Con gli accessi AD l'identità verrà dal login.</div>
+<main>
+  <div class="riquadro comandi">
+    <label>Responsabile <select id="f-resp"><option value="">tutti</option></select></label>
+    <label>Scadenza <select id="f-scad"><option value="">tutte</option><option value="scadute">scadute</option><option value="15">entro 15 giorni</option><option value="30">entro 30 giorni</option><option value="60">entro 60 giorni</option><option value="sospette">scadenza sospetta</option></select></label>
+    <label>Stato <select id="f-stato"><option value="">tutti</option><option value="libere">non bloccate</option><option value="bloccate">bloccate in Mago</option><option value="pdf">con PDF</option></select></label>
+    <label>Esito <select id="f-esito"><option value="">tutti</option><option value="da_valutare">da valutare</option><option value="parziale">autorizzate in parte</option><option value="autorizzata">autorizzate</option><option value="da_bloccare">non autorizzate da bloccare</option><option value="bloccata_in_mago">bloccate in Mago</option><option value="risolta">risolte</option></select></label>
+    <label><input type="checkbox" id="f-soglia" checked> solo sopra soglia</label>
+    <label>Cerca <input id="f-q" placeholder="fornitore, numero, commessa…" size="26"></label>
+  </div>
+  <div class="indicatori" id="kpi"></div>
+  <div class="riquadro"><h2 id="t-titolo">Fatture da pagare</h2><div class="scorre" id="tab"></div>
+    <p class="muto">Fatture e note di credito fornitori non ancora pagate (Mago, aggiornamento ogni 30 minuti). Importi «da pagare» IVA compresa, al netto dei pagamenti parziali. Responsabile = capo della commessa (dati di SICIET Commesse); spese generali, commesse interne, in economia o di ex capi: Amministrazione. Clic su una riga per il dettaglio, le righe e il PDF.</p></div>
+</main>
+<dialog id="dlg-mail"><div class="testa"><div><h3>Registro mail</h3><div class="muto" id="m-s"></div></div><button type="button" class="pulsante" id="m-x">Chiudi ✕</button></div><div class="corpo" id="m-c"></div></dialog>
+<dialog id="dlg"><div class="testa"><div><h3 id="d-t"></h3><div class="muto" id="d-s"></div></div><button type="button" class="pulsante" id="d-x">Chiudi ✕</button></div><div class="corpo" id="d-c"></div></dialog>
+<script>
+const $=s=>document.querySelector(s);
+const nf2=new Intl.NumberFormat("it-IT",{minimumFractionDigits:2,maximumFractionDigits:2}), nf0=new Intl.NumberFormat("it-IT",{maximumFractionDigits:0});
+const eur=n=>n==null?"—":nf2.format(n)+" €", eur0=n=>n==null?"—":nf0.format(Math.round(n))+" €";
+const dt=s=>s?s.slice(8,10)+"/"+s.slice(5,7)+"/"+s.slice(0,4):"—";
+const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+let D=null, ord={k:"scadenza",dir:1}, APERTA=null;
+const ESITO={sotto_soglia:["","sotto soglia"],da_valutare:["giallo","da valutare"],parziale:["giallo","autorizzata in parte"],autorizzata:["verde","autorizzata"],
+  da_bloccare:["rosso","NON autorizzata: da bloccare"],bloccata_in_mago:["verde","non autorizzata, bloccata in Mago ✓"],risolta:["","risolta"]};
+const tagEsito=st=>{const [c,t]=ESITO[st]||["",st]; return `<span class="etichetta ${c}">${esc(t)}</span>`;};
+const chi=()=>$("#chi").value;
+const leggiLS=k=>{try{return localStorage.getItem(k)||"";}catch(e){return "";}}, scriviLS=(k,v)=>{try{localStorage.setItem(k,v);}catch(e){}};
+const COLS=[["esito","Esito"],["scadenza","Scadenza"],["fornitore","Fornitore"],["numero_fornitore","N. fornitore"],["numero","Protocollo"],["data","Data"],["commessa","Commessa"],["responsabile","Responsabile"],["imponibile","Imponibile"],["da_pagare","Da pagare"],["pagamento","Pagamento"],["allegati","PDF"],["stato","Stato"]];
+const ORD_ES={da_bloccare:0,da_valutare:1,parziale:2,bloccata_in_mago:3,autorizzata:4,risolta:5,sotto_soglia:6};
+const val=(f,k)=>k==="esito"?ORD_ES[f.stato]:k==="commessa"?f.commesse.map(c=>c.commessa).join(", "):k==="responsabile"?f.responsabili.join(", "):k==="allegati"?f.allegati.length:k==="stato"?(f.bloccata_mago?2:f.scaduta?1:0):f[k];
+async function carica(){
+  const r=await fetch("/api/fatture"), j=await r.json();
+  if(!r.ok){ $("#tab").innerHTML=`<p class="rosso-t" style="padding:1rem">${esc(j.errore||"Errore")}</p>`; return; }
+  D=j; $("#agg").textContent=`dati Mago al ${D.estratto_il.replace("T"," ").slice(0,16)}`;
+  $("#soglia").value=D.impostazioni.soglia_euro;
+  const resp=[...new Set(D.fatture.flatMap(f=>f.responsabili))].sort((a,b)=>a==="Amministrazione"?-1:b==="Amministrazione"?1:a.localeCompare(b,"it"));
+  const v=$("#f-resp").value; $("#f-resp").innerHTML=`<option value="">tutti</option>`+resp.map(x=>`<option>${esc(x)}</option>`).join(""); $("#f-resp").value=v;
+  const c0=chi()||leggiLS("pf-chi"); $("#chi").innerHTML=`<option value="">— scegli —</option>`+D.autorizzazioni.identita.map(x=>`<option>${esc(x)}</option>`).join(""); $("#chi").value=c0;
+  $("#fascia").hidden=!D.autorizzazioni.modalita_prova; aggiornaChi(false);
+  disegna();
+}
+function aggiornaChi(ridisegna=true){
+  const c=chi(); scriviLS("pf-chi",c); $("#b-mail").hidden=c!=="Amministrazione";
+  if(c&&c!=="Amministrazione"){ $("#f-resp").value=c; }
+  if(ridisegna) disegna();
+}
+function filtrate(){
+  const es=$("#f-esito").value, resp=$("#f-resp").value, sc=$("#f-scad").value, st=$("#f-stato").value, q=$("#f-q").value.toLowerCase(), soglia=$("#f-soglia").checked?(+D.impostazioni.soglia_euro||0):-Infinity;
+  return D.fatture.filter(f=>(!es||f.stato===es)&&(!resp||f.responsabili.includes(resp))&&Math.abs(f.da_pagare)>=soglia
+    &&(!sc||(sc==="scadute"?f.scaduta&&!f.scadenza_sospetta:sc==="sospette"?f.scadenza_sospetta:(f.giorni_alla_scadenza!=null&&f.giorni_alla_scadenza>=0&&f.giorni_alla_scadenza<=+sc)))
+    &&(!st||(st==="bloccate"?f.bloccata_mago:st==="libere"?!f.bloccata_mago:f.allegati.length>0))
+    &&(!q||[f.fornitore,f.numero,f.numero_fornitore,...f.commesse.map(c=>c.commessa+" "+c.descrizione)].join(" ").toLowerCase().includes(q)));
+}
+function stato(f){ const t=[];
+  if(f.bloccata_mago) t.push(`<span class="etichetta rosso">bloccata in Mago</span>`);
+  if(f.scadenza_sospetta) t.push(`<span class="etichetta giallo" title="La scadenza in Mago è anteriore alla data della fattura: probabile errore di inserimento">scadenza sospetta</span>`);
+  else if(f.scaduta) t.push(`<span class="etichetta rosso">scaduta da ${-f.giorni_alla_scadenza} gg</span>`);
+  else if(f.giorni_alla_scadenza!=null&&f.giorni_alla_scadenza<=15) t.push(`<span class="etichetta giallo">tra ${f.giorni_alla_scadenza} gg</span>`);
+  if(f.tipo!=="Fattura") t.push(`<span class="etichetta">${esc(f.tipo)}</span>`);
+  return t.join(" "); }
+function disegna(){
+  const L=filtrate().sort((a,b)=>{const x=val(a,ord.k),y=val(b,ord.k); if(x==null) return 1; if(y==null) return -1; return (typeof x==="string"?x.localeCompare(y,"it"):x-y)*ord.dir;});
+  const somma=a=>a.reduce((s,f)=>s+f.da_pagare,0), sc=L.filter(f=>f.scaduta&&!f.scadenza_sospetta), p15=L.filter(f=>f.giorni_alla_scadenza!=null&&f.giorni_alla_scadenza>=0&&f.giorni_alla_scadenza<=15);
+  const dv=L.filter(f=>f.stato==="da_valutare"||f.stato==="parziale"), db=L.filter(f=>f.stato==="da_bloccare");
+  $("#kpi").innerHTML=[["Fatture in elenco",nf0.format(L.length),eur0(somma(L))],["Da valutare",nf0.format(dv.length),eur0(somma(dv))],["Non autorizzate da bloccare",nf0.format(db.length),eur0(somma(db))],["Scadute",nf0.format(sc.length),eur0(somma(sc))],["Scadono entro 15 giorni",nf0.format(p15.length),eur0(somma(p15))],
+    ["Scadenze sospette",nf0.format(L.filter(f=>f.scadenza_sospetta).length),"da correggere in Mago"],["Bloccate in Mago",nf0.format(L.filter(f=>f.bloccata_mago).length),""],["Con PDF",nf0.format(L.filter(f=>f.allegati.length).length),"di cortesia o del Digital Hub"]]
+    .map(([e,v,s])=>`<div class="riquadro"><div class="et">${e}</div><div class="val">${v}</div><div class="muto">${s}</div></div>`).join("");
+  $("#t-titolo").textContent=`Fatture da pagare · ${L.length}${$("#f-soglia").checked?` sopra ${eur0(D.impostazioni.soglia_euro)}`:""}`;
+  $("#tab").innerHTML=`<table><thead><tr>${COLS.map(([k,n])=>`<th data-k="${k}" class="${["imponibile","da_pagare","allegati"].includes(k)?"n":""}">${n}${ord.k===k?(ord.dir>0?" ▲":" ▼"):""}</th>`).join("")}</tr></thead><tbody>${
+    L.map(f=>`<tr class="riga" data-id="${f.id}"><td>${tagEsito(f.stato)}</td><td>${dt(f.scadenza)}</td><td>${esc(f.fornitore)}</td><td>${esc(f.numero_fornitore)}</td><td>${esc(f.numero)}</td><td>${dt(f.data)}</td>
+      <td>${f.commesse.map(c=>esc(c.commessa||"—")).join(", ")}</td><td>${f.responsabili.map(esc).join(", ")}</td><td class="n">${eur(f.imponibile)}</td><td class="n">${eur(f.da_pagare)}</td>
+      <td>${esc(f.pagamento)}</td><td class="n">${f.allegati.length?"📎 "+f.allegati.length:""}</td><td>${stato(f)}</td></tr>`).join("")||`<tr><td colspan="${COLS.length}">Nessuna fattura con questi filtri.</td></tr>`}</tbody></table>`;
+}
+async function apri(id){
+  const f=D.fatture.find(x=>x.id===id); if(!f) return;
+  $("#d-t").textContent=`${f.tipo} ${f.numero_fornitore||f.numero} · ${f.fornitore}`;
+  $("#d-s").innerHTML=`protocollo ${esc(f.numero)} del ${dt(f.data)} · da pagare ${eur(f.da_pagare)} · scadenza ${dt(f.scadenza)} ${stato(f)}`;
+  const pdf=f.allegati.find(a=>a.estensione===".pdf");
+  const bott=(a)=>`<a class="pulsante vuoto" href="/api/allegato/${a.id}" target="_blank" rel="noopener">${a.estensione===".pdf"?"Apri PDF":"Scarica"} · ${esc(a.nome)}</a>`;
+  $("#d-c").innerHTML=`<div class="colonne">
+    <div class="riquadro"><h2>Dati</h2><dl class="dati"><dt>Fornitore</dt><dd>${esc(f.fornitore)} (${esc(f.fornitore_codice)})</dd><dt>Documento</dt><dd>${esc(f.tipo)} n. ${esc(f.numero_fornitore)} · protocollo ${esc(f.numero)} del ${dt(f.data)}</dd>
+      <dt>Imponibile / totale</dt><dd>${eur(f.imponibile)} / ${eur(f.totale)}</dd><dt>Da pagare</dt><dd><strong>${eur(f.da_pagare)}</strong></dd><dt>Scadenza</dt><dd>${dt(f.scadenza)} ${stato(f)}</dd><dt>Pagamento</dt><dd>${esc(f.pagamento)}</dd></dl></div>
+    <div class="riquadro"><h2>Commesse e responsabili</h2><div class="scorre" style="max-height:none"><table><thead><tr><th>Commessa</th><th>Descrizione</th><th>Responsabile</th><th class="n">Imponibile</th><th class="n">Quota</th></tr></thead><tbody>${
+      f.commesse.map(c=>`<tr><td>${esc(c.commessa||"—")}${c.varianti.length>1||(c.varianti[0]&&c.varianti[0]!==c.commessa)?`<br><span class="muto">${esc(c.varianti.join(", "))}</span>`:""}</td><td class="lungo">${esc(c.descrizione||(c.commessa?"":"spese generali / senza commessa"))}</td><td>${esc(c.responsabile)}</td><td class="n">${eur(c.imponibile)}</td><td class="n">${nf0.format(c.quota*100)} %</td></tr>`).join("")}</tbody></table></div></div></div>
+    <div class="riquadro"><h2>Autorizzazione al pagamento ${tagEsito(f.stato)}</h2><div id="d-aut"></div></div>
+    <div class="riquadro"><h2>Documenti</h2><p style="display:flex;gap:.5rem;flex-wrap:wrap;margin:0">${f.allegati.map(bott).join("")||'<span class="muto">Nessun allegato archiviato in Mago per questa fattura.</span>'}</p>
+      ${f.ordini.length?`<p class="muto" style="margin:.7rem 0 .3rem">Ordini a fornitore collegati:</p><p style="display:flex;gap:.5rem;flex-wrap:wrap;margin:0">${f.ordini.map(o=>`<span class="etichetta">ordine ${esc(o.numero)}</span> ${o.allegati.map(bott).join(" ")}`).join(" ")}</p>`:""}</div>
+    ${pdf?`<div class="riquadro"><h2>Anteprima: ${esc(pdf.nome)}</h2><iframe class="anteprima" src="/api/allegato/${pdf.id}" title="Anteprima PDF"></iframe></div>`:""}
+    <div class="riquadro"><h2>Righe della fattura</h2><div id="d-righe" class="muto">${f.documento_id?"Carico le righe da Mago…":"Nessun documento di acquisto collegato a questa partita."}</div></div>`;
+  APERTA=f.id; sezioneAutorizzazione(f);
+  if(!$("#dlg").open) $("#dlg").showModal();
+  if(!f.documento_id) return;
+  const r=await fetch("/api/fattura/"+f.documento_id), j=await r.json();
+  if(!r.ok){ $("#d-righe").textContent=j.errore||"Errore"; return; }
+  $("#d-righe").classList.remove("muto");
+  $("#d-righe").innerHTML=`<div class="scorre" style="max-height:50vh"><table><thead><tr><th>#</th><th>Tipo</th><th>Descrizione</th><th>Articolo</th><th>UM</th><th class="n">Q.tà</th><th class="n">Prezzo</th><th>Sconto</th><th class="n">Imponibile</th><th>Commessa</th><th>Ordine</th><th>Bolla</th></tr></thead><tbody>${
+    j.righe.map(x=>`<tr><td>${x.riga}</td><td>${esc(x.tipo)}</td><td class="lungo">${esc(x.descrizione)}</td><td>${esc(x.articolo)}</td><td>${esc(x.um)}</td><td class="n">${x.quantita?nf2.format(x.quantita):""}</td><td class="n">${x.prezzo?eur(x.prezzo):""}</td><td>${esc(x.sconto)}</td><td class="n">${x.imponibile?eur(x.imponibile):""}</td><td>${esc(x.commessa)}</td><td>${esc(x.ordine)}${x.posizione_ordine?" / "+x.posizione_ordine:""}</td><td>${esc(x.bolla)}</td></tr>`).join("")}</tbody>
+    <tfoot><tr><td colspan="8"><strong>Totali</strong></td><td class="n"><strong>${eur(j.imponibile)}</strong></td><td colspan="3">IVA ${eur(j.iva)} · totale ${eur(j.totale)}</td></tr></tfoot></table></div>`;
+}
+function sezioneAutorizzazione(f){
+  const c=chi(), sotto=f.stato==="sotto_soglia", A=D.autorizzazioni;
+  let h=sotto?`<p class="muto">Importo sotto la soglia di ${eur0(D.impostazioni.soglia_euro)}: l'autorizzazione non è richiesta.</p>`:"";
+  if(!sotto) h+=f.commesse.map(q=>{ const d=q.decisione, mia=c&&c===q.responsabile;
+    return `<div class="quota"><strong>${esc(q.commessa||"senza commessa")}</strong> · ${esc(q.responsabile)} · quota imponibile della fattura ${eur(q.imponibile)}<br>
+      ${d?`${d.esito==="autorizzata"?'<span class="etichetta verde">autorizzata</span>':'<span class="etichetta rosso">non autorizzata</span>'} da ${esc(d.chi)} il ${esc(d.quando.replace("T"," ").slice(0,16))}${d.motivo?` · motivo: <strong>${esc(d.motivo)}</strong>`:""}${d.nota?` · «${esc(d.nota)}»`:""}`:'<span class="etichetta giallo">da valutare</span>'}
+      ${mia?`<div class="decidi" data-q="${esc(q.commessa)}"><div class="comandi"><button type="button" class="pulsante verde" data-es="autorizzata">✅ Autorizzo</button><button type="button" class="pulsante rosso" data-es="non_autorizzata">❌ Non autorizzo</button>${d?'<span class="muto">puoi cambiare la decisione</span>':""}</div>
+        <div class="no-aut" hidden><label>Motivo <select class="motivo"><option value="">— scegli —</option>${A.motivi.map(m=>`<option>${esc(m)}</option>`).join("")}</select></label>
+        <textarea class="nota" placeholder="Spiega il motivo (obbligatorio con «Altro»)" maxlength="1000"></textarea><button type="button" class="pulsante rosso" data-conferma="1">Conferma: NON autorizzo</button></div></div>`
+      :(c?"":'<p class="muto">Scegli in alto «Chi sei» per decidere.</p>')}</div>`; }).join("");
+  if(c==="Amministrazione"&&["da_bloccare","bloccata_in_mago","risolta"].includes(f.stato))
+    h+=`<div class="quota"><strong>Amministrazione</strong>${f.amministrazione?` · ultima azione: ${esc(f.amministrazione.azione.replace("_"," "))} il ${esc(f.amministrazione.quando.replace("T"," ").slice(0,16))}${f.amministrazione.nota?` · «${esc(f.amministrazione.nota)}»`:""}`:""}
+      <div class="decidi"><textarea class="nota-amm" placeholder="Nota (facoltativa)"></textarea><div class="comandi">
+      <button type="button" class="pulsante vuoto" data-amm="presa_in_carico">Presa in carico</button><button type="button" class="pulsante verde" data-amm="risolta">Segna risolta</button><button type="button" class="pulsante vuoto" data-amm="riaperta">Riapri</button><button type="button" class="pulsante vuoto" data-amm="nota">Aggiungi nota</button></div>
+      <p class="muto">Il blocco del pagamento si mette in Mago: l'app lo legge entro 30 minuti e segna «bloccata in Mago».</p></div></div>`;
+  h+=`<details><summary>Storico della fattura</summary><div id="d-storia" class="muto">carico…</div></details>`;
+  $("#d-aut").innerHTML=h;
+  fetch("/api/storico/"+f.id).then(r=>r.json()).then(s=>{ const ev=[...s.decisioni.map(d=>[d.quando,`${d.chi}: ${d.esito==="autorizzata"?"autorizzata":"NON autorizzata"} (commessa ${d.commessa||"—"})${d.motivo?" · "+d.motivo:""}${d.nota?" · «"+d.nota+"»":""}${d.attiva?"":" — sostituita"} · postazione ${d.postazione}`]),
+      ...s.amministrazione.map(a=>[a.quando,`Amministrazione: ${a.azione.replace("_"," ")}${a.nota?" · «"+a.nota+"»":""} · postazione ${a.postazione}`]),
+      ...s.mail.map(m=>[m.quando,`Mail a ${m.destinatario}: «${m.oggetto}» (${m.esito_invio})`])].sort((a,b)=>b[0].localeCompare(a[0]));
+    const el=$("#d-storia"); if(el) el.innerHTML=ev.length?`<ul class="storia">${ev.map(([q,t])=>`<li>${esc(q.replace("T"," ").slice(0,16))} · ${esc(t)}</li>`).join("")}</ul>`:"Nessun evento."; });
+}
+let inCorso=false;
+async function invia(url,corpo){
+  if(inCorso) return false;                                  // evita i doppi clic
+  inCorso=true; document.querySelectorAll("#d-aut button").forEach(b=>b.disabled=true);
+  try{ return await inviaOra(url,corpo); } finally{ inCorso=false; }
+}
+async function inviaOra(url,corpo){
+  const r=await fetch(url,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({...corpo,identita:chi()})}), j=await r.json();
+  if(!r.ok){ alert(j.errore||"Errore"); document.querySelectorAll("#d-aut button").forEach(b=>b.disabled=false); return false; }
+  const id=APERTA; await carica(); if(id) apri(id); return true;
+}
+document.addEventListener("click",e=>{
+  const b=e.target.closest("[data-es]");
+  if(b){ const box=b.closest(".decidi"), q=box.dataset.q;
+    if(b.dataset.es==="autorizzata") return invia("/api/decisione",{fattura_id:APERTA,commessa:q,esito:"autorizzata"});
+    box.querySelector(".no-aut").hidden=false; return; }
+  const cf=e.target.closest("[data-conferma]");
+  if(cf){ const box=cf.closest(".decidi"); return invia("/api/decisione",{fattura_id:APERTA,commessa:box.dataset.q,esito:"non_autorizzata",motivo:box.querySelector(".motivo").value,nota:box.querySelector(".nota").value}); }
+  const am=e.target.closest("[data-amm]");
+  if(am) return invia("/api/amministrazione",{fattura_id:APERTA,azione:am.dataset.amm,nota:(document.querySelector(".nota-amm")||{}).value||""});
+  const th=e.target.closest("th[data-k]"); if(th){ const k=th.dataset.k; ord.dir=ord.k===k?-ord.dir:1; ord.k=k; return disegna(); }
+  const tr=e.target.closest("tr.riga"); if(tr) apri(+tr.dataset.id);
+});
+$("#d-x").addEventListener("click",()=>$("#dlg").close());
+$("#m-x").addEventListener("click",()=>$("#dlg-mail").close());
+$("#chi").addEventListener("change",()=>aggiornaChi());
+$("#b-mail").addEventListener("click",async()=>{ const L=await (await fetch("/api/mail")).json();
+  $("#m-s").textContent=`${L.length} mail registrate · ${D.autorizzazioni.invio_mail?"invio attivo":"modalità prova: nessuna mail viene spedita"}`;
+  $("#m-c").innerHTML=L.length?L.map(m=>`<div class="quota"><strong>${esc(m.oggetto)}</strong><br><span class="muto">${esc(m.quando.replace("T"," ").slice(0,16))} · a ${esc(m.destinatario)} · ${esc(m.esito_invio)}</span><pre class="corpo-mail">${esc(m.corpo)}</pre></div>`).join(""):'<p class="muto">Nessuna mail.</p>';
+  $("#dlg-mail").showModal(); });
+$("#dlg").addEventListener("close",()=>{ $("#d-c").innerHTML=""; APERTA=null; });
+["#f-esito","#f-resp","#f-scad","#f-stato","#f-soglia"].forEach(id=>$(id).addEventListener("change",disegna)); $("#f-q").addEventListener("input",disegna);
+$("#salva-soglia").addEventListener("click",async()=>{
+  const v=Number($("#soglia").value); const r=await fetch("/api/impostazioni",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({soglia_euro:v})}), j=await r.json();
+  $("#esito").textContent=r.ok?"soglia salvata":(j.errore||"errore"); if(r.ok){ D.impostazioni=j.impostazioni; disegna(); }
+});
+carica();
+</script>
+</body>
+</html>

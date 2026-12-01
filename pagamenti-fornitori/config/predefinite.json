@@ -1,0 +1,52 @@
+{
+  "_nota": "Valori predefiniti (versionati, senza dati). Le impostazioni modificate stanno in data/impostazioni.json (NON versionato).",
+  "mago": {
+    "tipo_fornitore": 3211265,
+    "tipo_rata": 5505024,
+    "tipo_chiusura": 5505025,
+    "segno_dare": 4980736,
+    "pagamenti": {
+      "2686977": "Rimessa diretta",
+      "2686980": "Cambiale",
+      "2686981": "Ricevuta bancaria",
+      "2686982": "Bonifico",
+      "2686989": "RID"
+    },
+    "tipi_documento": {
+      "9830401": "Fattura",
+      "9830402": "Nota di credito",
+      "9830406": "Fattura di acconto",
+      "9830400": "Bolla di carico"
+    },
+    "tipi_riga": {
+      "3538944": "Nota",
+      "3538945": "Riferimento",
+      "3538946": "Servizio",
+      "3538947": "Merce",
+      "3538948": "Descrizione"
+    },
+    "vista_allegati": "SICIET_DMS_M4.dbo.vw_SICIET_AllegatiAcquisti"
+  },
+  "responsabile_senza_capo": "Amministrazione",
+  "impostazioni": {
+    "soglia_euro": 500
+  },
+  "autorizzazioni": {
+    "modalita_prova": true,
+    "motivi_non_autorizzo": [
+      "Lavoro non eseguito o non completato",
+      "Materiale non ricevuto",
+      "Materiale non conforme",
+      "Prezzo o quantità diversi dall'ordine",
+      "Non è della mia commessa",
+      "Fattura doppia",
+      "Altro"
+    ],
+    "solleciti_giorni_prima": [
+      15,
+      7
+    ],
+    "mail_amministrazione": "amministrazione@siciet.it",
+    "invio_mail": false
+  }
+}

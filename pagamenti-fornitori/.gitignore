@@ -1,0 +1,4 @@
+# Dati aziendali riservati (fatture, decisioni, impostazioni): MAI nel repository (servito come sito web)
+data/
+__pycache__/
+*.pyc
