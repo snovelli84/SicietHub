@@ -38,10 +38,15 @@ def main(argv):
     ok = sum(1 for v in ver if v["ok"])
     print(f"{len(commesse)} commesse; controlli sui valori noti: {ok}/{len(ver)} corretti")
     for v in ver:
-        print(("  OK   " if v["ok"] else "  DIFF ") + f"{v['commessa']} {v['voce']:14s} atteso {v['atteso']:>15,.2f}  ottenuto "
+        print(("  AGG  " if v.get("aggiornato") else "  OK   " if v["ok"] else "  DIFF ") + f"{v['commessa']} {v['voce']:14s} atteso {v['atteso']:>15,.2f}  ottenuto "
               + (f"{v['ottenuto']:>15,.2f}" if v["ottenuto"] is not None else "          (assente)"))
+    n_agg = sum(1 for v in ver if v.get("aggiornato"))
+    if n_agg:
+        print(f"  ({n_agg} valori di commesse aperte cambiati in Mago: riferimento aggiornato automaticamente)")
     if "--verifica" in argv:
         return
+    if f_att.exists():
+        sorgente_sql.aggiorna_riferimenti(f_att, attesi, ver, datetime.now().isoformat(timespec="seconds"))
     (R / "data").mkdir(exist_ok=True)
     adesso = datetime.now()
     json.dump(dict(modalita="sql", estratto_il=adesso.isoformat(timespec="seconds"), commesse=commesse, fatturato_tipologie=ft,

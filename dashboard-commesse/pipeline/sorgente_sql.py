@@ -12,8 +12,10 @@ Regole verificate sui dati reali (Prospetto Margine Economico):
   * ordine  = TaxableAmount delle righe d'ordine non annullate
   * fatturato su ordini = TaxableAmount delle righe di fattura collegate a un ordine (SaleOrdId <> 0)
 """
+import json
 import re
 import unicodedata
+from pathlib import Path
 import subprocess
 import sys
 from collections import defaultdict
@@ -690,6 +692,9 @@ def costruisci(raw, cfg, override=None, oggi=None):
 
 # ---------------------------------------------------------------- controllo con i valori noti
 def verifica(commesse, attesi, tol=0.05):
+    """Confronto con i valori di riferimento. Commesse CHIUSE: confronto rigido (una differenza è un'anomalia).
+    Commesse APERTE: i valori cambiano con i nuovi documenti in Mago, quindi una differenza non è un errore:
+    il riferimento segue Mago (aggiornato=True; il file locale viene riscritto da aggiorna_riferimenti)."""
     per = {c["codice"]: c for c in commesse}
     campo = dict(costi="costi", costi_riepilogo="costi_riepilogo", ricavi="ricavi", ordine_totale="ordine_totale_sql", fatt_ordini="fatt_ordini_sql")
     out = []
@@ -699,6 +704,23 @@ def verifica(commesse, attesi, tol=0.05):
         c = per.get(cod)
         for k, atteso in vals.items():
             ottenuto = c[campo[k]] if c else None
-            out.append(dict(commessa=cod, voce=k, atteso=atteso, ottenuto=ottenuto,
-                            ok=ottenuto is not None and abs(ottenuto - atteso) <= tol))
+            uguale = ottenuto is not None and abs(ottenuto - atteso) <= tol
+            segue = bool(c) and c["stato"] == "Aperta" and ottenuto is not None and not uguale
+            out.append(dict(commessa=cod, voce=k, atteso=atteso, ottenuto=ottenuto, ok=uguale or segue, aggiornato=segue))
     return out
+
+
+def aggiorna_riferimenti(percorso, attesi, ver, quando):
+    """Riscrive il file locale dei valori di riferimento con i valori di Mago delle commesse aperte cambiate."""
+    cambi = [v for v in ver if v.get("aggiornato")]
+    if not cambi:
+        return 0
+    for v in cambi:
+        attesi[v["commessa"]][v["voce"]] = round(v["ottenuto"], 2)
+    storico = attesi.setdefault("_aggiornamenti_automatici", [])
+    storico.extend(f"{quando[:16]} {v['commessa']} {v['voce']}: {v['atteso']:.2f} -> {v['ottenuto']:.2f} (commessa aperta, da Mago)" for v in cambi)
+    attesi["_aggiornamenti_automatici"] = storico[-100:]
+    tmp = Path(percorso).with_suffix(".tmp")
+    tmp.write_text(json.dumps(attesi, ensure_ascii=False, indent=1), encoding="utf-8")
+    tmp.replace(percorso)
+    return len(cambi)

@@ -148,6 +148,16 @@ class SqlTest(unittest.TestCase):
         c = self.c["S1001"]                                # principale INSTALEL, variante S1001V01 QUADRIEL
         self.assertEqual((c["tipologia"], c["tipologia_descr"], c["tipologie_varianti"]), ("INSTALEL", "Installazioni elettriche", ["QUADRIEL"]))
 
+    def test_verifica_segue_mago_per_le_aperte(self):
+        att = {"S1001": {"ricavi": 800.0}, "S1002": {"ricavi": 400.0}}       # S1001 chiusa (900 in Mago), S1002 aperta (500)
+        v = {x["commessa"]: x for x in S.verifica(self.com, att)}
+        self.assertEqual((v["S1001"]["ok"], v["S1001"]["aggiornato"]), (False, False))   # chiusa: differenza vera
+        self.assertEqual((v["S1002"]["ok"], v["S1002"]["aggiornato"]), (True, True))     # aperta: segue Mago
+        import tempfile, os
+        f = os.path.join(tempfile.mkdtemp(), "rif.json")
+        self.assertEqual(S.aggiorna_riferimenti(f, att, list(v.values()), "2026-12-01T10:00:00"), 1)
+        self.assertEqual(json.load(open(f))["S1002"]["ricavi"], 500.0)
+
     def test_nomi_tipologie(self):
         raw = dict(tipologie_nomi=[("INSTALEL", "INSTALLAZIONI ELETTRICHE"), ("BIOMASSA", ""), ("NUOVA", "nuova tipologia")])
         n = S.nomi_tipologie(raw, CFG["sql"])
