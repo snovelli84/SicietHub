@@ -70,7 +70,7 @@ Q = {
     # Incassi (partite clienti): fattura -> partita (PymtSchedId) -> rate (scadenze) e incassi
     "incassi_testate": ("SELECT h.SaleDocId, h.DocNo, h.DocumentDate, h.DocumentType, h.PymtSchedId, p.TotalAmount, p.Settled, p.CreditNote "
                         "FROM MA_SaleDoc h JOIN MA_PyblsRcvbls p ON p.PymtSchedId = h.PymtSchedId WHERE h.PymtSchedId <> 0"),
-    "incassi_rate": ("SELECT d.PymtSchedId, d.InstallmentType, d.InstallmentDate, d.Amount FROM MA_PyblsRcvblsDetails d "
+    "incassi_rate": ("SELECT d.PymtSchedId, d.InstallmentType, d.InstallmentDate, d.Amount, d.InstallmentNo, d.PaymentTerm FROM MA_PyblsRcvblsDetails d "
                      "JOIN MA_SaleDoc h ON h.PymtSchedId = d.PymtSchedId WHERE h.PymtSchedId <> 0"),
     "incassi_righe": ("SELECT d.SaleDocId, d.Job, SUM(d.TaxableAmount) FROM MA_SaleDocDetail d "
                       "JOIN MA_SaleDoc h ON h.SaleDocId = d.SaleDocId WHERE h.PymtSchedId <> 0 GROUP BY d.SaleDocId, d.Job"),
@@ -79,7 +79,7 @@ Q = {
     # ATTENZIONE: se un documento riguarda più commesse la vista ripete l'importo INTERO della rata su ognuna;
     # SumTotalAmount è la quota della commessa sul totale del documento e serve a ripartire (vedi _cash_flow_per_gruppo)
     "cashflow": ("SELECT Job, CustSuppType, PymtSchedId, InstallmentType, DebitCreditSign, InstallmentDate, PayableAmountInBaseCurr, "
-                 "CASE WHEN CAST(Notes AS NVARCHAR(50)) = 'Rapportino' THEN 1 ELSE 0 END, SumTotalAmount "
+                 "CASE WHEN CAST(Notes AS NVARCHAR(50)) = 'Rapportino' THEN 1 ELSE 0 END, SumTotalAmount, InstallmentNo, PaymentTerm "
                  "FROM Vw_MA_PyblsRcvblsDetails WHERE Job IS NOT NULL AND Job <> ''"),
     # Descrizioni ufficiali delle tipologie (gruppi commessa)
     "tipologie_nomi": "SELECT GroupCode, Description FROM MA_JobGroups",
@@ -258,18 +258,29 @@ def _incassi_per_gruppo(raw, s, oggi, pref, gruppo):
     proporzione (fattura incassata al 40% -> 40% dell'imponibile). Fatture con più commesse: ripartite per imponibile di riga."""
     rata_t, inc_t = s.get("partite_rata", 5505024), s.get("partite_incasso", 5505025)
     tipi = {int(k): v for k, v in (s.get("tipi_doc_vendita") or {}).items()}
-    rate, incassi = defaultdict(list), defaultdict(list)
-    for pid, tipo, data, imp in raw.get("incassi_rate", []):
+    riba = s.get("pagamento_riba", 2686981)
+    oggi_s = oggi.isoformat()
+    rate, incassi, info_rata, riba_future = defaultdict(list), defaultdict(list), {}, set()
+    righe_r = raw.get("incassi_rate", [])
+    for pid, tipo, data, imp, *x in righe_r:
+        if tipo == rata_t:
+            info_rata[(pid, x[0] if x else None)] = (_data(data), x[1] if len(x) > 1 else None)
+    for pid, tipo, data, imp, *x in righe_r:
         d = _data(data)
         if tipo == rata_t:
             rate[pid].append((d, _f(imp)))
         elif tipo == inc_t:
+            scad, pt = info_rata.get((pid, x[0] if x else None), (None, None))
+            if pt == riba and scad:                        # RiBa mai anticipate: incassate alla scadenza, non alla presentazione
+                if scad > oggi_s:
+                    riba_future.add(pid)                   # presentata ma non ancora scaduta: non è un incasso
+                    continue
+                d = scad
             incassi[pid].append((d, _f(imp)))
     righe = defaultdict(dict)
     for sid, job, imp in raw.get("incassi_righe", []):
         if job:
             righe[sid][job] = righe[sid].get(job, 0.0) + _f(imp)
-    oggi_s = oggi.isoformat()
     giorni = lambda a, b: (date.fromisoformat(b) - date.fromisoformat(a)).days
     out = defaultdict(list)
     visti = set()
@@ -283,7 +294,7 @@ def _incassi_per_gruppo(raw, s, oggi, pref, gruppo):
         if tot_l <= 0:
             continue
         pagato = sum(v for _, v in incassi.get(pid, []))
-        saldata = str(saldata) == "1"
+        saldata = str(saldata) == "1" and pid not in riba_future   # Mago la segna saldata già alla presentazione della RiBa
         inc_l = tot_l if saldata else min(pagato, tot_l)
         res_l = round(tot_l - inc_l, 2)
         cum, scadenza, scad_l = 0.0, None, 0.0
@@ -353,10 +364,21 @@ def _cash_flow_per_gruppo(raw, s, oggi, pref, gruppo):
             return 1.0
         tot = sum(q.values())
         return q[job] / tot if tot > 0 else 1.0 / len(q)
+    riba = s.get("pagamento_riba", 2686981)
+    info_rata = {}
+    for job, tipo_cs, pid, tipo, segno, data, imp, rapp, *st in righe:
+        if tipo == rata_t and int(rapp or 0) != 1:
+            info_rata[(pid, st[1] if len(st) > 1 else None)] = (_data(data), st[2] if len(st) > 2 else None)
     for job, tipo_cs, pid, tipo, segno, data, imp, rapp, *st in righe:
         if not job or job.startswith(pref):
             continue
         g, d, v = gruppo(job), _data(data), _f(imp)
+        if tipo == chi_t and tipo_cs == cli_t and int(rapp or 0) != 1:
+            scad, pt = info_rata.get((pid, st[1] if len(st) > 1 else None), (None, None))
+            if pt == riba and scad:                        # RiBa clienti: incasso alla scadenza (non vengono anticipate)
+                if scad > oggi.isoformat():
+                    continue                               # presentata, non ancora scaduta: resta tra gli incassi previsti
+                d = scad
         if int(rapp or 0) != 1:
             v *= quota(pid, tipo_cs, job)
         if not d:
@@ -597,20 +619,26 @@ def costruisci(raw, cfg, override=None, oggi=None):
         if base["cli"] in interni:
             escluse["interne"].append(g); continue
         nomi_sta = [j["stato"] for j in rilevanti]
-        if not ha_mov and any(n == "Sospesa" for n in nomi_sta) and all(n in ("Chiusa", "Sospesa") for n in nomi_sta):
+        # sospese = lavori mai fatti: fuori dalla dashboard se la principale è sospesa e nessun'altra riga è attiva
+        # (anche con qualche movimento), oppure se senza movimenti ci sono solo righe sospese o chiuse
+        principale_sospesa = base["stato"] == "Sospesa" and all(
+            j["stato"] in ("Chiusa", "Sospesa") or j["disabilitata"] for j in jobs)
+        if principale_sospesa or (not ha_mov and any(n == "Sospesa" for n in nomi_sta)
+                                  and all(n in ("Chiusa", "Sospesa") for n in nomi_sta)):
             escluse["sospese"].append(g); continue
         cod_resp = manager.get(base["job"]) or next((manager.get(j["job"]) for j in jobs if manager.get(j["job"])), "")
         capo = s["responsabili"].get(cod_resp, cod_resp) or "(non assegnato)"
         if capo != "(non assegnato)" and not any(a in _norm_nome(capo) for a in attivi):
             escluse["capi_non_attivi"].append(g); continue
 
-        aperta_prima = any(n != "Chiusa" for n in nomi_sta)
+        # una riga disabilitata in Mago non tiene aperta la commessa (es. S1120RB sospesa e disabilitata)
+        aperta_prima = any(j["stato"] != "Chiusa" and not j["disabilitata"] for j in rilevanti)
         if not aperta_prima and not ha_mov and g not in ord_g:      # chiusa, mai usata: non interessa alla dashboard
             escluse["chiuse_senza_movimenti"].append(g); continue
         costi = round(sum(mov_job[j["job"]]["costi"] for j in jobs if j["job"] in mov_job), 2)
         ricavi = round(sum(mov_job[j["job"]]["ricavi"] for j in jobs if j["job"] in mov_job), 2)
         mlc = round(ricavi - costi, 2)
-        aperta = any(n != "Chiusa" for n in nomi_sta)
+        aperta = aperta_prima
 
         # date: apertura dalla commessa base; chiusura = ultimo passaggio a «Chiusa» nello storico stati
         apertura = base["creazione"] or min((j["creazione"] for j in jobs if j["creazione"]), default=None)

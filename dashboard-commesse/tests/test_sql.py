@@ -27,8 +27,8 @@ def db():
     CREATE TABLE Vw_EstrattoContoVariantiFATT (CommessaAcq, DtaDocAcq, EnumTipoDocumento, ActionOnEconomicAnalysis, Annullato, ImponibileAcq, NrDocAcq);
     CREATE TABLE MA_SaleDoc (TBModified, SaleDocId, DocumentType, DocNo, DocumentDate, PymtSchedId);
     CREATE TABLE MA_PyblsRcvbls (PymtSchedId, TotalAmount, Settled, CreditNote);
-    CREATE TABLE MA_PyblsRcvblsDetails (PymtSchedId, InstallmentType, InstallmentDate, Amount);
-    CREATE TABLE Vw_MA_PyblsRcvblsDetails (Job, CustSuppType, PymtSchedId, InstallmentType, DebitCreditSign, InstallmentDate, PayableAmountInBaseCurr, Notes, SumTotalAmount);
+    CREATE TABLE MA_PyblsRcvblsDetails (PymtSchedId, InstallmentType, InstallmentDate, Amount, InstallmentNo, PaymentTerm);
+    CREATE TABLE Vw_MA_PyblsRcvblsDetails (Job, CustSuppType, PymtSchedId, InstallmentType, DebitCreditSign, InstallmentDate, PayableAmountInBaseCurr, Notes, SumTotalAmount, InstallmentNo, PaymentTerm);
     CREATE TABLE MA_SaleOrd (SaleOrdId, OrderDate);
     CREATE TABLE MA_SaleOrdDetails (SaleOrdId, Job, TaxableAmount, ExpectedDeliveryDate, Cancelled);
     CREATE TABLE MA_SaleDocDetail (Job, TaxableAmount, SaleOrdId, SaleDocId, Description);
@@ -37,12 +37,15 @@ def db():
     jobs = [  # codice, descr, cliente, creazione, consegna, stato, disabilitata, manager
         ("S1001", "Chiusa con nota di credito", "00356", "2021-06-08", "2022-12-31", CHIUSA, "0", "S0066"),
         ("S1001V01", "Variante", "00356", "2021-07-01", "1799-12-31", CHIUSA, "0", "S0066"),
+        ("S1001RB", "Variante sospesa e disabilitata", "00356", "2021-07-01", "1799-12-31", SOSP, "1", "S0066"),
         ("S1002", "Aperta con residuo", "00356", "2025-01-10", "1799-12-31", INCORSO, "0", "S0011"),
         ("S1003", "Aperta da chiudere", "00356", "2025-02-10", "1799-12-31", INCORSO, "0", "S0011"),
         ("S1004", "Aperta senza movimenti", "00356", "2026-11-17", "1799-12-31", INCORSO, "0", "S0399"),
         ("S1005", "Capo non piu in azienda", "00356", "2024-01-01", "1799-12-31", INCORSO, "0", "S0183"),
         ("S1006", "Interna", "00010", "2024-01-01", "1799-12-31", INCORSO, "0", "S0066"),
         ("S1007", "Sospesa senza movimenti", "00356", "2012-01-01", "1799-12-31", SOSP, "1", "S0066"),
+        ("S1011", "Sospesa con movimenti", "00356", "2020-01-01", "1799-12-31", SOSP, "0", "S0066"),
+        ("S1011V01", "Variante chiusa", "00356", "2020-02-01", "1799-12-31", CHIUSA, "0", "S0066"),
         ("SM0001", "Economia", "00356", "2024-01-01", "1799-12-31", INCORSO, "0", "S0066"),
         ("S1008", "Chiusa senza storico ne consegna", "00356", "2023-01-01", "1799-12-31", CHIUSA, "0", "S0066"),
         ("S1009", "Aperta con acconto non stornato", "00356", "2026-09-01", "1799-12-31", INCORSO, "0", "S0066"),
@@ -56,11 +59,13 @@ def db():
     c.executemany("INSERT INTO IM_JobsCostsRevenuesSummary (Job,PeriodYear,PeriodMonth,DocumentType,TotalCosts,TotalRevenues) VALUES (?,?,?,?,?,?)", [
         ("S1001", 2021, 6, RIC, 0, 1000.0), ("S1001", 2022, 2, NC, 0, 100.0),          # ricavi = 1000 - 100
         ("S1001", 2021, 6, 111, 400.0, 0), ("S1001V01", 2021, 8, 111, 50.0, 0),          # costi 450
+        ("S1001RB", 2021, 9, 111, 0.0, 0),                                              # variante disabilitata con un movimento a zero
         ("S1001", 2028, 3, 111, 155.2, 0), ("S1001", 1820, 5, 111, 520.8, 0),             # periodi impossibili: esclusi
         ("S1002", 2026, 11, RIC, 0, 500.0), ("S1002", 2026, 11, 111, 200.0, 0),            # mese corrente incluso
         ("S1003", 2026, 5, RIC, 0, 997.0), ("S1003", 2026, 5, 111, 100.0, 0),
         ("S1005", 2026, 5, RIC, 0, 10.0), ("S1008", 2024, 1, RIC, 0, 50.0), ("SM0001", 2026, 1, RIC, 0, 99.0),
         ("S1006", 2026, 1, 111, 5.0, 0),
+        ("S1011", 2020, 3, 111, 5209.0, 0),                                             # sospesa ma con costi
         ("S1009", 2026, 9, ACC, 0, 1000.0),                                               # acconto 20% su ordine 5000
         ("S1010", 2025, 4, ACC, 0, 200.0), ("S1010", 2025, 5, RIC, 0, 800.0)])            # finale 1000 con storno -200
     c.execute("UPDATE IM_JobsCostsRevenuesSummary SET TBModified = '2026-11-30 08:55:58'")
@@ -85,7 +90,7 @@ def db():
         (10, DOC_ACC, "000448", "2026-09-28", 100), (11, DOC_ACC, "000187", "2025-04-11", 0), (12, 3407874, "000234", "2025-05-07", 101)])
     RATA, INC = CFG["sql"]["partite_rata"], CFG["sql"]["partite_incasso"]
     c.executemany("INSERT INTO MA_PyblsRcvbls VALUES (?,?,?,?)", [(100, 1220.0, "1", "0"), (101, 976.0, "0", "0")])
-    c.executemany("INSERT INTO MA_PyblsRcvblsDetails VALUES (?,?,?,?)", [
+    c.executemany("INSERT INTO MA_PyblsRcvblsDetails (PymtSchedId, InstallmentType, InstallmentDate, Amount) VALUES (?,?,?,?)", [
         (100, RATA, "2026-10-31", 1220.0), (100, INC, "2026-11-25 00:00:01", 1220.0),   # acconto IVA compresa, incassato con 25 giorni di ritardo
         (101, RATA, "2025-06-30", 976.0), (101, INC, "2025-07-10", 488.0)])             # finale: metà incassata, il resto scaduto
     DARE, AVERE, CLI, FOR = 4980736, 4980737, 3211264, 3211265
@@ -95,9 +100,20 @@ def db():
         ("S1010", FOR, 200, RATA, AVERE, "2025-05-15", 500.0, None), ("S1010", FOR, 200, INC, DARE, "2025-06-15", 500.0, None),
         ("S1010", CLI, 100, RATA, AVERE, "2025-05-20", 300.0, "Rapportino")])         # rapportino: stesso numero di una partita vera
     # fattura fornitore da 900 su tre commesse: la vista ripete la rata intera (900) per ognuna; quote 600 / 200 / 100
-    c.executemany("INSERT INTO Vw_MA_PyblsRcvblsDetails VALUES (?,?,?,?,?,?,?,?,?)", [
+    c.executemany("INSERT INTO Vw_MA_PyblsRcvblsDetails (Job, CustSuppType, PymtSchedId, InstallmentType, DebitCreditSign, InstallmentDate, PayableAmountInBaseCurr, Notes, SumTotalAmount) VALUES (?,?,?,?,?,?,?,?,?)", [
         (j, FOR, 300, t, sg, d, 900.0, None, q) for j, q in (("S1009", 600.0), ("S1009V01", 200.0), ("S1002", 100.0))
         for t, sg, d in ((RATA, AVERE, "2026-10-10"), (INC, DARE, "2026-11-10"))])
+    # RiBa del cliente su S1002: presentata il 10/11, scade il 31/12 (futura) -> non incassata; altra RiBa scaduta il 31/10 -> incassata il 31/10
+    RIBA = 2686981
+    c.executemany("INSERT INTO MA_SaleDoc VALUES (NULL,?,?,?,?,?)", [(13, 3407874, "000300", "2026-09-30", 102)])
+    c.executemany("INSERT INTO MA_SaleDocDetail VALUES (?,?,?,?,?)", [("S1002", 820.0, 0, 13, "Lavori")])
+    c.executemany("INSERT INTO MA_PyblsRcvbls VALUES (?,?,?,?)", [(102, 1000.0, "1", "0")])
+    c.executemany("INSERT INTO MA_PyblsRcvblsDetails VALUES (?,?,?,?,?,?)", [
+        (102, RATA, "2026-10-31", 500.0, 1, RIBA), (102, INC, "2026-09-10", 500.0, 1, RIBA),
+        (102, RATA, "2026-12-31", 500.0, 2, RIBA), (102, INC, "2026-11-10", 500.0, 2, RIBA)])
+    c.executemany("INSERT INTO Vw_MA_PyblsRcvblsDetails VALUES (?,?,?,?,?,?,?,?,?,?,?)", [
+        ("S1002", CLI, 102, RATA, DARE, "2026-10-31", 500.0, None, 820.0, 1, RIBA), ("S1002", CLI, 102, INC, AVERE, "2026-09-10", 500.0, None, 820.0, 1, RIBA),
+        ("S1002", CLI, 102, RATA, DARE, "2026-12-31", 500.0, None, 820.0, 2, RIBA), ("S1002", CLI, 102, INC, AVERE, "2026-11-10", 500.0, None, 820.0, 2, RIBA)])
     c.execute("INSERT INTO MA_SaleOrd VALUES (1,'2025-01-20'),(2,'2025-02-20'),(3,'2026-09-07'),(4,'2025-04-01')")
     c.executemany("INSERT INTO MA_SaleOrdDetails VALUES (?,?,?,?,?)", [
         (1, "S1002", 1000.0, "2027-02-28", "0"), (1, "S1002", 300.0, "2027-02-28", "1"),   # riga annullata: ignorata
@@ -173,6 +189,23 @@ class SqlTest(unittest.TestCase):
         self.assertEqual(ft["mesi"]["2026-05"]["INSTALEL"][2], 10.0)          # S1005: capo non più in azienda -> «altre»
         self.assertEqual(ft["mesi"]["2026-09"]["INSTALEL"][0], 1000.0)        # S1009: fattura di acconto
 
+    def test_riba_alla_scadenza(self):
+        cf = self.c["S1002"]["cash_flow"]
+        self.assertEqual(cf["mesi"]["2026-10"][0], 500.0)                  # RiBa scaduta: incassata alla scadenza (non a settembre)
+        self.assertNotIn("2026-09", cf["mesi"])
+        self.assertEqual(cf["mesi"]["2026-12"][3], 500.0)                  # RiBa presentata ma futura: incasso previsto a dicembre
+        f = self.c["S1002"]["fatture_incassi"][0]
+        self.assertEqual((f["saldata"], f["data_incasso"]), (False, "2026-10-31"))
+        self.assertAlmostEqual(f["residuo"], 410.0)                        # metà dell'imponibile ancora da incassare
+
+    def test_variante_disabilitata_non_tiene_aperta(self):
+        c = self.c["S1001"]                                                # S1001RB sospesa e disabilitata (come S1120RB)
+        self.assertEqual((c["stato"], c["chiusura"]), ("Chiusa", "2026-10-22"))
+
+    def test_sospesa_con_movimenti_esclusa(self):
+        self.assertNotIn("S1011", self.c)                                  # lavoro mai fatto: non compare anche se ha costi
+        self.assertIn("S1011", self.esc["sospese"])
+
     def test_cash_flow(self):
         cf = self.c["S1010"]["cash_flow"]
         self.assertEqual((cf["incassi"], cf["pagamenti_fornitori"], cf["personale"]), (488.0, 500.0, 300.0))
@@ -205,7 +238,7 @@ class SqlTest(unittest.TestCase):
         c = self.c["S1004"]
         self.assertTrue(c["in_avvio"] and "aperta_senza_ordini" in c["anomalie"] and c["capo"] == "DESSÌ ALESSANDRO")
         self.assertNotIn("S1005", self.c); self.assertEqual(self.esc["capi_non_attivi"], ["S1005"])
-        self.assertEqual(self.esc["interne"], ["S1006"]); self.assertEqual(self.esc["sospese"], ["S1007"])
+        self.assertEqual(self.esc["interne"], ["S1006"]); self.assertEqual(self.esc["sospese"], ["S1007", "S1011"])
         self.assertFalse([k for k in self.c if k.startswith("SM")])
         self.assertTrue(self.c["S1001"]["dato_da_verificare"])
 

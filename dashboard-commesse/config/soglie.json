@@ -62,6 +62,7 @@
       "TELECONTR": "Telecontrollo", "QUADRIEL": "Quadri elettrici", "MANUT": "Manutenzione", "FORNITURA": "Fornitura materiali",
       "PROGETTAZ": "Progettazione", "VENDITA": "Vendita materiali", "LAVOFF": "Lavorazioni in officina", "ILLPUBB": "Illuminazione pubblica",
       "BIOMASSA": "Biomassa"},
+    "pagamento_riba": 2686981,
     "partite_rata": 5505024,
     "partite_incasso": 5505025,
     "tipi_doc_vendita": {"3407874": "Fattura", "3407876": "Nota di credito", "3407883": "Fattura di acconto", "3407889": "Fattura"},
