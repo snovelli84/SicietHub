@@ -137,7 +137,7 @@ Lo script descrive lo stato voluto: rieseguendolo con `-NonAprireAlLogin` l'aper
 
 ## Pagina Direzione
 
-[`direzione/`](direzione/index.html) (`https://hub.siciet.it/direzione/`) raccoglie i collegamenti ai servizi interni per la direzione: SICIET Commesse, SICIET Cash Flow Aziendale e SICIET Aria (sul Mac Mini in sede, `10.10.60.14`), SICIET Energia e SICIET PDR 125 (online, con le loro password). Non è collegata dal portale e non è indicizzata dai motori di ricerca.
+[`direzione/`](direzione/index.html) (`https://hub.siciet.it/direzione/`) raccoglie i collegamenti ai servizi interni per la direzione: SICIET Commesse, SICIET Cash Flow Aziendale, SICIET Pagamenti Fornitori e SICIET Aria (sul Mac Mini in sede, `10.10.60.14`), SICIET Energia e SICIET PDR 125 (online, con le loro password). Non è collegata dal portale e non è indicizzata dai motori di ricerca.
 
 - I collegamenti compaiono **solo dalla rete aziendale** (stesso controllo dell'IP del portale, `SICIET_OFFICE_IPS`); fuori sede compare "Disponibile solo dalla rete aziendale".
 - **Non è una protezione**: il codice della pagina è pubblico. I servizi restano protetti dalle loro password e quelli sul Mac Mini non sono raggiungibili da fuori.
