@@ -141,5 +141,6 @@ Lo script descrive lo stato voluto: rieseguendolo con `-NonAprireAlLogin` l'aper
 
 - I collegamenti compaiono **solo dalla rete aziendale** (stesso controllo dell'IP del portale, `SICIET_OFFICE_IPS`); fuori sede compare "Disponibile solo dalla rete aziendale".
 - **Non è una protezione**: il codice della pagina è pubblico. I servizi restano protetti dalle loro password e quelli sul Mac Mini non sono raggiungibili da fuori.
+- **Loghi** (cartella `direzione/logo/`, copiati dalla grafica comune del Mac Mini): atomo SICIET (`mark.png`) + barra + scritta vettoriale del servizio (`commesse.svg`, `cashflow.svg`, `pagamenti.svg`, `energia.svg`), con le stesse proporzioni del lockup di Commesse; Aria usa il suo logo quadrato (`aria.png`). SICIET PDR 125 non ha un logo proprio (i suoi file sono una copia del logo «HUB») e per ora mostra un simbolo. Se un'immagine non si carica compare il simbolo di riserva.
 - I servizi si configurano in `SERVIZI_DIREZIONE`, all'inizio dello script della pagina (nome, descrizione, `url`, `dove`: `macmini` / `online`, icona). Con `url` vuoto la scheda mostra "Indirizzo da configurare".
 - Accesso con Microsoft 365 (fase successiva): va messo **davanti** alla pagina, per esempio con Cloudflare Access collegato a Entra ID, senza modificarla.
