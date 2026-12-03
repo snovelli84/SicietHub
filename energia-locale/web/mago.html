@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SICIET Energia · Da Mago</title>
+<link rel="icon" type="image/png" href="/design/logo/favicon-32.png">
+<link rel="stylesheet" href="/design/siciet.css">
+</head>
+<body>
+<header><div class="top"><h1><span class="lockup"><img alt="" src="/design/logo/mark.png"><span class="rule" aria-hidden="true"></span><img class="scritta" alt="" src="/design/logo/energia.svg"></span><span class="sr">SICIET Energia · Da Mago</span></h1>
+<span class="agg"><strong>Costi Enel da Mago</strong></span><a class="vai" href="/">← torna a Energia</a></div></header>
+<main>
+<div class="card"><h2>Da confermare</h2>
+<p class="nota">Fatture Enel di quest'anno, senza commessa, che non risultano ancora in Energia. Il mese proposto è quello prima della data della fattura. Si registra solo il costo: kWh e Smc si inseriscono come sempre.</p>
+<p id="stato" class="nota">Lettura da Mago…</p>
+<div class="scorre"><table><thead><tr><th>Fattura</th><th>Data</th><th>Fornitura</th><th>Mese</th><th class="n">Imponibile €</th><th class="n">IVA inclusa €</th><th>Nota</th><th></th></tr></thead><tbody id="righe"></tbody></table></div>
+</div>
+</main>
+<script>
+const MESI=["gen","feb","mar","apr","mag","giu","lug","ago","set","ott","nov","dic"];
+const esc=s=>String(s==null?"":s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const eur=v=>v.toLocaleString("it-IT",{minimumFractionDigits:2,maximumFractionDigits:2});
+const nome=()=>{try{return localStorage.getItem("siciet_energia_nome")||""}catch(e){return ""}};
+async function carica(){
+  const st=document.getElementById("stato"),tb=document.getElementById("righe");
+  try{
+    const r=await fetch("/api/mago/enel"),j=await r.json();
+    if(!r.ok)throw new Error(j.error);
+    st.textContent=j.proposte.length?"":"Niente di nuovo: tutte le fatture sono già in Energia.";
+    tb.innerHTML=j.proposte.map(p=>`<tr><td>${esc(p.numero)}</td><td>${p.data.split("-").reverse().join("/")}</td><td>${p.vettore==="gas"?"Gas":p.vettore==="elettrico"?"Luce":"?"}</td><td>${MESI[p.mese-1]} ${p.anno}</td><td class="n">${eur(p.imponibile)}</td><td class="n">${eur(p.totale)}</td><td>${p.problema?`<span class="tag att">${esc(p.problema)}</span>`:""}</td><td>${p.problema?"":`<button class="btn" data-n="${esc(p.numero)}" data-a="conferma">Conferma</button> `}<button class="btn vuoto" data-n="${esc(p.numero)}" data-a="scarta">Scarta</button></td></tr>`).join("");
+  }catch(e){st.textContent="Non riesco a leggere da Mago: "+e.message}
+}
+document.getElementById("righe").onclick=async e=>{
+  const b=e.target.closest("button");if(!b)return;
+  if(b.dataset.a==="scarta"&&!confirm("Scartare la fattura "+b.dataset.n+"? Non verrà più proposta."))return;
+  b.disabled=true;
+  const r=await fetch("/api/mago/enel",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({numero:b.dataset.n,azione:b.dataset.a,operatore:nome()})});
+  if(!r.ok)alert((await r.json()).error);
+  carica();
+};
+carica();
+</script>
+</body>
+</html>

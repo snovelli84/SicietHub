@@ -5,6 +5,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import archivio as A      # noqa: E402
+import importa_mago as M  # noqa: E402
+import ponte as P         # noqa: E402
 import server as S        # noqa: E402
 
 
@@ -38,6 +40,35 @@ class Pagina(unittest.TestCase):
         self.assertNotIn("workers.dev/api\",", html)
         self.assertNotIn('id="pwd" type', html)
         self.assertNotIn('getElementById("pwd")', html)
+
+
+class Ponte(unittest.TestCase):
+    def test_fuori_tornano_solo_le_letture(self):
+        with tempfile.TemporaryDirectory() as d:
+            db = Path(d) / "energia.db"
+            A.salva([dict(tipo="base", chiave="letture_fv", dati={"v": []}), dict(tipo="base", chiave="flotta", dati={"v": []}),
+                     dict(tipo="fv", chiave="2026|1", dati={})], "x", db=db)
+            P.INVIATO = Path(d) / "inviato.json"
+            self.assertEqual([v["chiave"] for v, _ in P.da_rimandare(db)], ["letture_fv"])
+
+    def test_prima_del_passaggio_non_si_decide(self):
+        self.assertIn("invAccetta=invSalvaModifica=invEsito", S.pagina(passaggio=False))
+        self.assertNotIn("invAccetta=invSalvaModifica=invEsito", S.pagina(passaggio=True))
+
+
+class Mago(unittest.TestCase):
+    def test_proposte_e_voce(self):
+        f = lambda n, d, imp, x: dict(numero=n, data=d, nota_credito=False, imponibile=imp, totale=imp * 1.22, descrizione=x)
+        voci = [dict(tipo="mensile", chiave="2026|9|gas", dati=dict(anno=2026, mese=9, vettore="gas", costo=48.4, note="fattura 111")),
+                dict(tipo="mensile", chiave="2026|10|elettrico", dati=dict(anno=2026, mese=10, vettore="elettrico", quantita=3000, costo=None, note="E-Distribuzione"))]
+        p = M.proposte([f("111", "2026-10-19", 48.4, "GAS NATURALE"), f("222", "2026-11-18", 900.0, "ENERGIA ELETTRICA"),
+                        f("333", "2026-11-18", 45.0, "ENERGIA ELETTRICA"), f("444", "2026-10-20", 50.0, "GAS NATURALE"),
+                        f("555", "2027-01-15", 60.0, "GAS NATURALE")], voci)
+        self.assertEqual([x["numero"] for x in p], ["222", "333", "444", "555"])      # la 111 c'è già
+        self.assertEqual([bool(x["problema"]) for x in p], [False, True, True, False])
+        self.assertEqual((p[3]["anno"], p[3]["mese"]), (2026, 12))
+        v = M.voce_mensile(p[0], voci)["dati"]
+        self.assertEqual((v["quantita"], v["costo"]), (3000, 900.0))                   # i kWh già presenti restano
 
 
 if __name__ == "__main__":

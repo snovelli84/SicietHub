@@ -37,6 +37,8 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--file")
     a = ap.parse_args()
+    if (QUI / "data" / "passaggio.json").exists():
+        sys.exit("Passaggio già fatto: la copia da Cloudflare sovrascriverebbe i dati locali.")
     if a.file:
         voci = json.loads(Path(a.file).read_text(encoding="utf-8"))
     else:
