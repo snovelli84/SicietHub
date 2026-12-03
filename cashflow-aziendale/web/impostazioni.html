@@ -4,38 +4,24 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Impostazioni CashFlow</title>
+<link rel="icon" type="image/png" href="/design/logo/favicon-32.png">
+<link rel="apple-touch-icon" href="/design/logo/apple-touch-icon.png">
+<link rel="stylesheet" href="/design/siciet.css">
 <style>
-:root{--bg:#f4f6f9;--card:#fff;--ink:#1b2430;--muted:#5a6676;--line:#dde3ea;--brand:#1f4e8c;--ok:#17794a;--ok-bg:#e3f4ea;--att:#9a5b00;--att-bg:#fdf0d5;--crit:#b3261e;--crit-bg:#fbe4e2;--neutro-bg:#eceff3}
-@media (prefers-color-scheme:dark){:root{--bg:#10151c;--card:#1a212b;--ink:#e8edf3;--muted:#9aa7b8;--line:#2c3644;--brand:#7fb0ee;--ok:#5fd394;--ok-bg:#16301f;--att:#f0b44c;--att-bg:#33270f;--crit:#ff8a80;--crit-bg:#3a1a18;--neutro-bg:#242d39}}
-*{box-sizing:border-box}
-body{margin:0;font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--ink)}
-header{background:var(--card);border-bottom:1px solid var(--line);padding:.8rem 1rem;display:flex;gap:1rem;align-items:center;flex-wrap:wrap}
-header h1{margin:0;font-size:1.25rem} header a{color:var(--brand)}
-main{max-width:1400px;margin:0 auto;padding:1rem}
-.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:.9rem 1rem;margin-bottom:1rem}
-.card h2{margin:0 0 .4rem;font-size:1.05rem}
-.nota{color:var(--muted);font-size:.85rem;margin:.2rem 0 .6rem}
-.tab{overflow:auto;border:1px solid var(--line);border-radius:8px}
 table{border-collapse:collapse;width:100%;font-size:.88rem}
 th,td{padding:.35rem .5rem;border-bottom:1px solid var(--line);text-align:left;vertical-align:middle}
 th{background:var(--card);white-space:nowrap}
 td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
-input,select,button{font:inherit;color:inherit}
-input,select{background:var(--bg);border:1px solid var(--line);border-radius:5px;padding:.25rem .4rem;max-width:100%}
 input.num{width:9.5rem;text-align:right} input.data{width:9.5rem} input.conti{width:11rem} input.lungo{width:100%}
-.btn{padding:.4rem .9rem;border-radius:6px;border:1px solid var(--brand);background:var(--brand);color:#fff;cursor:pointer}
 .btn.sec{background:none;color:var(--brand)} .btn.pic{padding:.15rem .5rem;font-size:.82rem}
 .barra{position:sticky;bottom:0;background:var(--card);border-top:1px solid var(--line);padding:.7rem 1rem;display:flex;gap:1rem;align-items:center;flex-wrap:wrap}
 .esito{margin:0} .esito.ok{color:var(--ok)} .esito.err{color:var(--crit)}
-.tag{display:inline-block;padding:.05rem .45rem;border-radius:999px;font-size:.78rem;background:var(--neutro-bg)}
-.tag.att{background:var(--att-bg);color:var(--att)}
 .griglia{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr));gap:.6rem 1.2rem}
 .griglia label{display:flex;flex-direction:column;gap:.2rem}
-.neg{color:var(--crit)}
 </style>
 </head>
 <body>
-<header><h1>Impostazioni · SICIET CashFlow Aziendale</h1><a href="/">← torna al cruscotto</a></header>
+<header><div class="top"><h1><span class="lockup"><img alt="" src="/design/logo/mark.png"><span class="rule" aria-hidden="true"></span><img class="scritta" alt="" src="/design/logo/cashflow.svg"></span><span class="sr">Impostazioni · SICIET CashFlow Aziendale</span></h1><span class="agg"><strong>Impostazioni</strong></span><a class="vai" href="/">← torna al cruscotto</a></div></header>
 <main>
   <div class="card">
     <h2>Saldo iniziale (BANCHE)</h2>

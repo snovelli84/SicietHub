@@ -1,0 +1,91 @@
+/* SICIET – stile comune dei servizi (Commesse, CashFlow, Pagamenti Fornitori e i prossimi).
+   Riferimento: la dashboard SICIET Commesse. Colori e componenti vivono qui; ogni app aggiunge solo le sue regole.
+   Si carica con <link rel="stylesheet" href="/design/siciet.css">. Le classi sono doppie dove le app avevano nomi
+   diversi (.card/.riquadro, .btn/.pulsante, .tag/.etichetta). Evitare nomi di classe che sembrino pubblicità. */
+:root{
+  --bg:#f4f6f9; --card:#fff; --ink:#1b2430; --muted:#5a6676; --line:#dde3ea;
+  --brand:#1f4e8c; --serie:#2f6fb3; --serie2:#8aa9cf;
+  --ok:#17794a; --ok-bg:#e3f4ea; --att:#9a5b00; --att-bg:#fdf0d5; --crit:#b3261e; --crit-bg:#fbe4e2;
+  --neutro:#4a5565; --neutro-bg:#eceff3; --logo-plate:transparent;
+  --raggio:10px;
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    --bg:#10151c; --card:#1a212b; --ink:#e8edf3; --muted:#9aa7b8; --line:#2c3644;
+    --brand:#7fb0ee; --serie:#6ea6e6; --serie2:#3d5f87;
+    --ok:#5fd394; --ok-bg:#16301f; --att:#f0b44c; --att-bg:#33270f; --crit:#ff8a80; --crit-bg:#3a1a18;
+    --neutro:#aab6c6; --neutro-bg:#242d39; --logo-plate:#ffffff;
+  }
+}
+*{box-sizing:border-box}
+html{font-size:16px}
+body{margin:0;background:var(--bg);color:var(--ink);font:1rem/1.45 system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+button:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-visible,a:focus-visible{outline:3px solid var(--brand);outline-offset:2px}
+select,input,button,textarea{font:inherit;color:inherit}
+select,input,textarea{background:var(--bg);border:1px solid var(--line);border-radius:5px;padding:.25rem .4rem}
+a{color:var(--brand)}
+
+/* testata: marchio + scritta del servizio + stato aggiornamento a destra */
+header{background:var(--card);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:5}
+.top{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem 1.25rem;padding:.75rem 1rem;max-width:1600px;margin:0 auto}
+header h1{font-size:1.2rem;margin:0;color:var(--brand)}
+.agg{color:var(--muted);font-size:.9rem;margin-left:auto}
+.agg strong{color:var(--ink)}
+.top .vai{color:var(--brand);text-decoration:none;white-space:nowrap}
+.top .vai:hover{text-decoration:underline}
+.lockup{display:inline-flex;align-items:center;gap:10px;background:var(--logo-plate);border-radius:8px;padding:4px 10px 4px 6px}
+.lockup img{height:32px;width:auto;display:block}
+.lockup .rule{width:2px;height:26px;border-radius:1px;background:linear-gradient(180deg,#1472B8 0%,#82BA3A 100%)}
+.lockup svg,.lockup img.scritta{height:15px;width:auto;display:block}
+@media (max-width:640px){.lockup img{height:26px}.lockup svg,.lockup img.scritta{height:12px}.lockup .rule{height:20px}}
+nav.schede{display:flex;gap:.25rem;overflow-x:auto;padding:0 1rem;max-width:1600px;margin:0 auto}
+nav.schede button,nav.schede a{border:0;background:none;color:var(--muted);padding:.65rem .9rem;font:inherit;cursor:pointer;border-bottom:3px solid transparent;white-space:nowrap;text-decoration:none}
+nav.schede [aria-selected="true"],nav.schede .attiva{color:var(--brand);border-color:var(--brand);font-weight:600}
+main{max-width:1600px;margin:0 auto;padding:1rem}
+h2{font-size:1.25rem;margin:.25rem 0 .75rem}
+h3{font-size:1rem;margin:0 0 .5rem}
+.muto,.nota{color:var(--muted);font-size:.88rem}
+
+/* riquadri, comandi, pulsanti */
+.card,.riquadro{background:var(--card);border:1px solid var(--line);border-radius:var(--raggio);padding:.9rem 1rem;margin-bottom:1rem}
+.card h2,.riquadro h2{margin:0 0 .6rem;font-size:1.05rem}
+.filtri,.comandi{display:flex;gap:1rem;flex-wrap:wrap;align-items:center}
+.filtri label,.comandi label{display:flex;gap:.35rem;align-items:center}
+.btn,.pulsante{padding:.4rem .9rem;border-radius:6px;border:1px solid var(--brand);background:var(--brand);color:#fff;cursor:pointer;text-decoration:none;display:inline-block}
+.btn:disabled,.pulsante:disabled{opacity:.5;cursor:default}
+.pulsante.vuoto,.btn.vuoto,.btn.sec{background:none;color:var(--brand)}
+.pulsante.verde,.btn.verde{background:var(--ok);border-color:var(--ok)}
+.pulsante.rosso,.btn.rosso{background:var(--crit);border-color:var(--crit)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) :is(.btn,.pulsante):not(.vuoto):not(.sec){color:#0d1a2b}}
+
+/* indicatori */
+.kpi,.indicatori{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(190px,100%),1fr));gap:.8rem;margin-bottom:1rem}
+.kpi .card,.indicatori .riquadro{margin:0}
+.et{color:var(--muted);font-size:.85rem} .kpi .et{color:var(--muted);font-size:.85rem}
+.val,.kpi .val{font-size:1.45rem;font-weight:650;margin:.15rem 0}
+.kpi .sub{color:var(--muted);font-size:.82rem}
+.neg,.rosso-t{color:var(--crit)} .pos{color:var(--ok)}
+
+/* avvisi */
+.avvisi p{margin:.3rem 0;padding:.45rem .7rem;border-radius:6px;background:var(--att-bg);color:var(--att)}
+.avvisi p.crit{background:var(--crit-bg);color:var(--crit)}
+.fascia-prova{background:var(--att-bg);color:var(--att);padding:.45rem 1rem;font-size:.9rem;border-bottom:1px solid var(--line)}
+
+/* tabelle */
+.tab,.scorre{overflow:auto;max-height:70vh;border:1px solid var(--line);border-radius:8px}
+table{border-collapse:collapse;width:100%;font-size:.88rem}
+th,td{padding:.35rem .55rem;border-bottom:1px solid var(--line);white-space:nowrap;text-align:left}
+th{position:sticky;top:0;background:var(--card);z-index:1}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
+tr.tot td{font-weight:650;background:var(--neutro-bg)}
+
+/* etichette */
+.tag,.etichetta{display:inline-block;padding:.05rem .45rem;border-radius:999px;font-size:.78rem;background:var(--neutro-bg)}
+.tag.att,.etichetta.giallo{background:var(--att-bg);color:var(--att)}
+.tag.ok,.etichetta.verde{background:var(--ok-bg);color:var(--ok)}
+.tag.crit,.etichetta.rosso{background:var(--crit-bg);color:var(--crit)}
+
+/* finestre */
+dialog{border:1px solid var(--line);border-radius:12px;background:var(--bg);color:var(--ink);padding:0}
+dialog::backdrop{background:rgba(10,15,22,.55)}

@@ -22,6 +22,17 @@ from pagamenti import decisioni as DEC
 
 RADICE = Path(__file__).resolve().parent
 DATI, WEB = RADICE / "data", RADICE / "web"
+
+DESIGN = RADICE.parent / "design"
+TIPI_DESIGN = {".css": "text/css; charset=utf-8", ".svg": "image/svg+xml", ".png": "image/png"}
+
+
+def file_design(percorso):
+    """Foglio di stile e loghi comuni (cartella ../design), solo css/svg/png."""
+    f = (DESIGN / percorso).resolve()
+    if DESIGN.resolve() not in f.parents or f.suffix not in TIPI_DESIGN or not f.is_file():
+        return None
+    return f.read_bytes(), TIPI_DESIGN[f.suffix]
 F_FATT, F_IMP, F_REG = DATI / "fatture.json", DATI / "impostazioni.json", DATI / "registro_modifiche.jsonl"
 BLOCCO = threading.Lock()
 TIPI_FILE = {".pdf": "application/pdf", ".txt": "text/plain; charset=utf-8", ".csv": "text/csv; charset=utf-8",
@@ -94,6 +105,9 @@ class Gestore(BaseHTTPRequestHandler):
         try:
             if u.path in ("/", "/index.html"):
                 return self._invia(200, (WEB / "index.html").read_bytes(), "text/html; charset=utf-8")
+            if u.path.startswith("/design/"):
+                d = file_design(u.path[len("/design/"):])
+                return self._invia(200, d[0], d[1]) if d else self._invia(404, {"errore": "file non trovato"})
             if u.path == "/api/fatture":
                 d = _json(F_FATT)
                 if d is None:

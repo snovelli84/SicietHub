@@ -21,6 +21,17 @@ DATI = RADICE / "data"
 WEB = RADICE / "web"
 LIB = RADICE.parent / "dashboard-commesse" / "web" / "lib"
 LIB_AMMESSE = {"chart.umd.js", "xlsx.mini.min.js"}
+
+DESIGN = RADICE.parent / "design"
+TIPI_DESIGN = {".css": "text/css; charset=utf-8", ".svg": "image/svg+xml", ".png": "image/png"}
+
+
+def file_design(percorso):
+    """Foglio di stile e loghi comuni (cartella ../design), solo css/svg/png."""
+    f = (DESIGN / percorso).resolve()
+    if DESIGN.resolve() not in f.parents or f.suffix not in TIPI_DESIGN or not f.is_file():
+        return None
+    return f.read_bytes(), TIPI_DESIGN[f.suffix]
 F_ESTR, F_IMP, F_REG = DATI / "estrazione.json", DATI / "impostazioni.json", DATI / "registro_modifiche.jsonl"
 BLOCCO = threading.Lock()
 RE_DATA = re.compile(r"^\d{4}-\d{2}-\d{2}$")
@@ -197,6 +208,9 @@ class Gestore(BaseHTTPRequestHandler):
                 return self._invia(200, (WEB / "index.html").read_bytes(), "text/html; charset=utf-8")
             if u.path in ("/impostazioni", "/impostazioni.html"):
                 return self._invia(200, (WEB / "impostazioni.html").read_bytes(), "text/html; charset=utf-8")
+            if u.path.startswith("/design/"):
+                d = file_design(u.path[len("/design/"):])
+                return self._invia(200, d[0], d[1]) if d else self._invia(404, {"errore": "file non trovato"})
             if u.path.startswith("/lib/") and u.path[5:] in LIB_AMMESSE:
                 return self._invia(200, (LIB / u.path[5:]).read_bytes(), "application/javascript; charset=utf-8")
             if u.path == "/api/cashflow":

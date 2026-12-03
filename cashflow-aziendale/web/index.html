@@ -4,26 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>SICIET CashFlow Aziendale</title>
+<link rel="icon" type="image/png" href="/design/logo/favicon-32.png">
+<link rel="apple-touch-icon" href="/design/logo/apple-touch-icon.png">
+<link rel="stylesheet" href="/design/siciet.css">
 <style>
-:root{--bg:#f4f6f9;--card:#fff;--ink:#1b2430;--muted:#5a6676;--line:#dde3ea;--brand:#1f4e8c;--ok:#17794a;--ok-bg:#e3f4ea;--att:#9a5b00;--att-bg:#fdf0d5;--crit:#b3261e;--crit-bg:#fbe4e2;--neutro-bg:#eceff3}
-@media (prefers-color-scheme:dark){:root{--bg:#10151c;--card:#1a212b;--ink:#e8edf3;--muted:#9aa7b8;--line:#2c3644;--brand:#7fb0ee;--ok:#5fd394;--ok-bg:#16301f;--att:#f0b44c;--att-bg:#33270f;--crit:#ff8a80;--crit-bg:#3a1a18;--neutro-bg:#242d39}}
-*{box-sizing:border-box}
-body{margin:0;font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--ink)}
-header{background:var(--card);border-bottom:1px solid var(--line);padding:.8rem 1rem;display:flex;gap:1rem;align-items:center;flex-wrap:wrap}
-header h1{margin:0;font-size:1.25rem} header .agg{color:var(--muted);font-size:.9rem} header a{margin-left:auto;color:var(--brand)}
-main{max-width:1500px;margin:0 auto;padding:1rem}
-.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:.9rem 1rem;margin-bottom:1rem}
-.card h2{margin:0 0 .6rem;font-size:1.05rem}
-.filtri{display:flex;gap:1rem;flex-wrap:wrap;align-items:center}
-.filtri label{display:flex;gap:.35rem;align-items:center}
-select,input,button{font:inherit}
-.btn{padding:.4rem .9rem;border-radius:6px;border:1px solid var(--brand);background:var(--brand);color:#fff;cursor:pointer}
-.kpi{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(190px,100%),1fr));gap:.8rem;margin-bottom:1rem}
-.kpi .card{margin:0} .kpi .et{color:var(--muted);font-size:.85rem} .kpi .val{font-size:1.45rem;font-weight:650;margin:.15rem 0} .kpi .sub{color:var(--muted);font-size:.82rem}
-.neg{color:var(--crit)} .pos{color:var(--ok)}
-.avvisi p{margin:.3rem 0;padding:.45rem .7rem;border-radius:6px;background:var(--att-bg);color:var(--att)}
-.avvisi p.crit{background:var(--crit-bg);color:var(--crit)}
-.tab{overflow:auto;max-height:70vh;border:1px solid var(--line);border-radius:8px}
 table{border-collapse:collapse;width:100%;font-size:.88rem}
 th,td{padding:.35rem .55rem;border-bottom:1px solid var(--line);white-space:nowrap;text-align:left}
 th{position:sticky;top:0;background:var(--card);z-index:1}
@@ -33,11 +17,7 @@ td.cliccabile{cursor:pointer} td.cliccabile:hover{outline:2px solid var(--brand)
 th.sx,td.sx{position:sticky;left:0;background:var(--card);z-index:2}
 .chart{position:relative;height:360px}
 .due{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(420px,100%),1fr));gap:1rem}
-.nota{color:var(--muted);font-size:.85rem}
-.tag{display:inline-block;padding:.05rem .45rem;border-radius:999px;font-size:.78rem;background:var(--neutro-bg)}
-.tag.att{background:var(--att-bg);color:var(--att)} .tag.ok{background:var(--ok-bg);color:var(--ok)}
 dialog{width:min(1200px,96vw);max-height:90vh;border:1px solid var(--line);border-radius:12px;background:var(--bg);color:var(--ink);padding:0}
-dialog::backdrop{background:rgba(10,15,22,.55)}
 dialog .dh{position:sticky;top:0;background:var(--card);padding:.7rem 1rem;border-bottom:1px solid var(--line);display:flex;gap:1rem;align-items:center}
 dialog .dh h3{margin:0;font-size:1.05rem} dialog .dh button{margin-left:auto}
 dialog .dc{padding:1rem}
@@ -49,7 +29,7 @@ th.colonna-arretrati{top:0;z-index:3} th.sx{z-index:3}
 </style>
 </head>
 <body>
-<header><h1>SICIET CashFlow Aziendale</h1><span class="agg" id="agg"></span><a href="/impostazioni">⚙︎ Impostazioni</a></header>
+<header><div class="top"><h1><span class="lockup"><img alt="" src="/design/logo/mark.png"><span class="rule" aria-hidden="true"></span><img class="scritta" alt="" src="/design/logo/cashflow.svg"></span><span class="sr">SICIET CashFlow Aziendale</span></h1><span class="agg" id="agg"></span><a class="vai" href="/impostazioni">⚙︎ Impostazioni</a></div></header>
 <main>
   <div class="card filtri">
     <label>Orizzonte <select id="f-oriz"><option>6</option><option>12</option><option>18</option><option>24</option><option>36</option></select> mesi</label>
