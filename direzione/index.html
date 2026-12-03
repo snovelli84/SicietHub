@@ -92,13 +92,13 @@ main{
 
 .service{
   display:flex;
-  align-items:center;
-  gap:14px;
+  flex-direction:column;
+  gap:12px;
   background:var(--card);
   border:1px solid var(--border);
   border-radius:18px;
   box-shadow:var(--shadow);
-  padding:16px;
+  padding:14px;
   color:inherit;
   text-decoration:none;
   transition:transform .15s;
@@ -107,17 +107,37 @@ main{
 a.service:hover{transform:translateY(-2px)}
 a.service:focus-visible{outline:3px solid var(--brand);outline-offset:2px}
 .service.disabled .service-name,.service.disabled .service-desc{color:var(--muted)}
-.service.disabled .service-icon{filter:grayscale(1);opacity:.6}
-.service-icon{
-  flex:none;
-  width:56px;height:56px;
-  border-radius:14px;
-  background:var(--chip);
-  display:flex;align-items:center;justify-content:center;
-  font-size:30px;
+.service.disabled .service-logo{filter:grayscale(1);opacity:.6}
+
+/* Piastra del logo: sempre bianca (i loghi sono pensati per lo sfondo chiaro) */
+.service-logo{
+  height:72px;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  padding:0 12px;
+  border-radius:12px;
+  background:#fff;
+  border:1px solid var(--border);
   overflow:hidden;
 }
-.service-icon img{width:100%;height:100%;object-fit:cover}
+.service-logo.emoji{background:var(--chip);font-size:36px}
+.service-logo img.quadrato{width:66px;height:66px;display:block}
+
+/* Lockup: atomo SICIET | scritta del servizio (stesse proporzioni del lockup di Commesse) */
+.lockup{
+  font-size:clamp(26px,9.2vw,36px); /* = altezza dell'atomo */
+  height:1em;
+  max-width:100%;
+  display:flex;
+  align-items:center;
+  gap:.235em;
+}
+.lockup .atomo{height:1em;width:auto;flex:none;display:block}
+.lockup .barra{flex:none;width:.04em;min-width:2px;height:.706em;background:#3C8F8C}
+.lockup .nome{height:.588em;width:auto;min-width:0;display:block}
+
+.service-foot{display:flex;align-items:center;gap:10px}
 .service-body{flex:1;min-width:0;display:grid;gap:4px}
 .service-name{font-weight:700;font-size:17px}
 .service-desc{color:var(--muted);font-size:14px}
@@ -176,7 +196,10 @@ footer{text-align:center;padding:24px 16px;color:var(--muted);font-size:12px}
  *   url                indirizzo del servizio; vuoto = "Indirizzo da configurare"
  *                      (Mac Mini in sede: 10.10.60.14, un servizio per porta)
  *   dove               "macmini" (sul Mac Mini in sede) oppure "online"
- *   icona / emoji      immagine quadrata (percorso o URL) oppure simbolo di riserva
+ *   logo               { scritta: "logo/xxx.svg" } = atomo SICIET + barra + scritta del
+ *                      servizio; { immagine: "logo/xxx.png" } = logo quadrato.
+ *                      I file stanno in direzione/logo/.
+ *   emoji              simbolo di riserva, se il logo manca o non si carica
  */
 var SERVIZI_DIREZIONE = [
   {
@@ -184,6 +207,7 @@ var SERVIZI_DIREZIONE = [
     descrizione: "Andamento delle commesse e margini per capo commessa.",
     url: "http://10.10.60.14:8080/",
     dove: "macmini",
+    logo: { scritta: "logo/commesse.svg" },
     emoji: "📊"
   },
   {
@@ -191,6 +215,7 @@ var SERVIZI_DIREZIONE = [
     descrizione: "Andamento e previsione dei flussi di cassa aziendali.",
     url: "http://10.10.60.14:8081/",
     dove: "macmini",
+    logo: { scritta: "logo/cashflow.svg" },
     emoji: "💶"
   },
   {
@@ -198,14 +223,15 @@ var SERVIZI_DIREZIONE = [
     descrizione: "Scadenze e pagamenti ai fornitori.",
     url: "http://10.10.60.14:8082/",
     dove: "macmini",
+    logo: { scritta: "logo/pagamenti.svg" },
     emoji: "🧾"
   },
   {
     nome: "SICIET Energia",
     descrizione: "Consumi energetici, fotovoltaico, flotta e indicatori MGE.",
-    url: "../energia/",
-    dove: "online",
-    icona: "../energia/icons/icon-192.png",
+    url: "http://10.10.60.14:8083/", // nuova versione sul Mac Mini (prima ../energia/)
+    dove: "macmini",
+    logo: { scritta: "logo/energia.svg" },
     emoji: "⚡"
   },
   {
@@ -213,7 +239,7 @@ var SERVIZI_DIREZIONE = [
     descrizione: "Indicatori ed evidenze per l'audit UNI/PdR 125 sulla parità di genere.",
     url: "../pdr/",
     dove: "online",
-    icona: "../pdr/icons/icon-192.png",
+    // Nessun logo proprio: i file di PDR 125 sono una copia del logo "HUB".
     emoji: "⚖️"
   },
   {
@@ -221,6 +247,7 @@ var SERVIZI_DIREZIONE = [
     descrizione: "Applicazione SICIET Aria.",
     url: "http://10.10.60.14/",
     dove: "macmini",
+    logo: { immagine: "logo/aria.png" },
     emoji: "🌬️"
   }
 ];
@@ -237,14 +264,31 @@ var SERVIZI_DIREZIONE = [
     return e;
   }
 
-  function icon(s){
-    var box = el("div", "service-icon", s.emoji || "🔗");
+  function logo(s){
+    var box = el("div", "service-logo");
     box.setAttribute("aria-hidden", "true");
-    if(s.icona){
-      var img = new Image();
-      img.alt = "";
-      img.onload = function(){ box.textContent = ""; box.appendChild(img); };
-      img.src = s.icona;
+    function fallback(){
+      box.className = "service-logo emoji";
+      box.textContent = s.emoji || "🔗";
+    }
+    function img(src, cls){
+      var i = new Image();
+      i.alt = "";
+      if(cls) i.className = cls;
+      i.onerror = fallback;
+      i.src = src;
+      return i;
+    }
+    if(s.logo && s.logo.scritta){
+      var l = el("div", "lockup");
+      l.appendChild(img("logo/mark.png", "atomo"));
+      l.appendChild(el("div", "barra"));
+      l.appendChild(img(s.logo.scritta, "nome"));
+      box.appendChild(l);
+    }else if(s.logo && s.logo.immagine){
+      box.appendChild(img(s.logo.immagine, "quadrato"));
+    }else{
+      fallback();
     }
     return box;
   }
@@ -269,9 +313,11 @@ var SERVIZI_DIREZIONE = [
       body.appendChild(el("div", "service-name", s.nome));
       body.appendChild(el("div", "service-desc", s.descrizione));
       body.appendChild(badge(s));
-      card.appendChild(icon(s));
-      card.appendChild(body);
-      if(s.url) card.appendChild(el("span", "chev", "›"));
+      var foot = el("div", "service-foot");
+      foot.appendChild(body);
+      if(s.url) foot.appendChild(el("span", "chev", "›"));
+      card.appendChild(logo(s));
+      card.appendChild(foot);
       grid.appendChild(card);
     });
   }
