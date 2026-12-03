@@ -115,6 +115,8 @@ La cartella [`hr/`](hr/) contiene **SICIET HR** (comunicazione delle nuove assun
 
 La cartella [`inventrack/`](inventrack/) contiene **SICIET InvenTrack** (inventario del magazzino generale e dei magazzini di commessa: report del gestionale, conteggio dal telefono, Excel delle differenze), all'indirizzo `https://hub.siciet.it/inventrack/` e protetta da password: vedi [`inventrack/README.md`](inventrack/README.md). Non compare nel portale.
 
+La cartella [`pdr/`](pdr/) contiene **SICIET PDR 125** (stato ed evidenze degli indicatori dell'audit UNI/PdR 125:2022 sulla parità di genere, punteggio stimato e scheda stampabile), raggiungibile solo all'indirizzo `https://hub.siciet.it/pdr/`. Non compare nel portale: vedi [`pdr/README.md`](pdr/README.md).
+
 La cartella [`energia/`](energia/) contiene **SICIET Energia** (dashboard dei consumi di elettricità, gas, carburanti, fotovoltaico e flotta, con la scheda di monitoraggio degli indicatori e l'inserimento mese per mese), all'indirizzo `https://hub.siciet.it/energia/`. Non compare nel portale. I dati **non sono nel repository**: stanno nel database di un servizio Cloudflare protetto da password, oppure (finché il servizio non è attivato) solo nel browser del dispositivo: vedi [`energia/README.md`](energia/README.md).
 
 ## Webapp installata sui PC (NinjaOne)
@@ -132,3 +134,12 @@ Parametri facoltativi (campo *Parametri preimpostati* dello script), solo se ser
 - `-Rimuovi`: toglie la webapp e le aperture automatiche impostate dallo script.
 
 Lo script descrive lo stato voluto: rieseguendolo con `-NonAprireAlLogin` l'apertura all'accesso viene tolta.
+
+## Pagina Direzione
+
+[`direzione/`](direzione/index.html) (`https://hub.siciet.it/direzione/`) raccoglie i collegamenti ai servizi interni per la direzione: SICIET Commesse, SICIET Cash Flow Aziendale, SICIET Pagamenti Fornitori e SICIET Aria (sul Mac Mini in sede, `10.10.60.14`), SICIET Energia e SICIET PDR 125 (online, con le loro password). Non è collegata dal portale e non è indicizzata dai motori di ricerca.
+
+- I collegamenti compaiono **solo dalla rete aziendale** (stesso controllo dell'IP del portale, `SICIET_OFFICE_IPS`); fuori sede compare "Disponibile solo dalla rete aziendale".
+- **Non è una protezione**: il codice della pagina è pubblico. I servizi restano protetti dalle loro password e quelli sul Mac Mini non sono raggiungibili da fuori.
+- I servizi si configurano in `SERVIZI_DIREZIONE`, all'inizio dello script della pagina (nome, descrizione, `url`, `dove`: `macmini` / `online`, icona). Con `url` vuoto la scheda mostra "Indirizzo da configurare".
+- Accesso con Microsoft 365 (fase successiva): va messo **davanti** alla pagina, per esempio con Cloudflare Access collegato a Entra ID, senza modificarla.
