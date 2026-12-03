@@ -21,6 +21,29 @@ QUI = Path(__file__).resolve().parent
 DESIGN = QUI.parent / "design"
 # collegamento ai costi Enel in testata e «Prendi da Mago» (Q8) nella scheda Carburanti: stesso caricatore, anteprima e conferma
 DA_MAGO = r"""
+// i soli file delle carte (Q8, Enilive) di Mago con transazioni non ancora in archivio
+async function q8Nuovi(){
+  const r=await fetch("/api/mago/q8"),j=await r.json();
+  if(!r.ok)throw new Error(j.error);
+  const letti=[];
+  for(const x of j.files){
+    const f=new File([Uint8Array.from(atob(x.b64),c=>c.charCodeAt(0))],x.nome);
+    try{letti.push({f,docs:await leggiFileCarburanti(f)})}catch(e){console.warn(x.nome,e.message)}
+  }
+  const nuova=x=>{const y=+x.d.slice(0,4),m=+x.d.slice(5,7),a=D.carb_tx.find(r=>r.anno===y&&r.mese===m&&r.fonte===x.f);
+    return !(a&&a.tx.some(z=>z.id===x.id))};
+  const pj=new Set();
+  letti.forEach(l=>l.docs.forEach(d=>{if(d.fonte!=="Q8ACC"&&d.tx.some(nuova))pj.add(d.documento)}));
+  return {fatture:[...pj],files:letti.filter(l=>l.docs.some(d=>pj.has(d.fonte==="Q8ACC"?d.pj:d.documento))).map(l=>l.f)};
+}
+// segnala in testata le fatture Q8 da importare (aspetta che i dati della pagina siano caricati)
+(async()=>{
+  for(let i=0;i<60&&!(D&&D.carb_tx&&D.mensili.length);i++)await new Promise(ok=>setTimeout(ok,500));
+  try{
+    const n=(await q8Nuovi()).fatture.length;
+    if(n)document.getElementById("agg").parentNode.insertAdjacentHTML("beforeend",'<br><small><b>'+(n===1?"1 fattura carburante nuova":n+" fatture carburante nuove")+'</b> da importare: scheda Carburanti</small>');
+  }catch(e){console.error(e)}
+})();
 // in testata: quando è stato letto Mago (lettura all'apertura della pagina, non scrive niente)
 document.getElementById("agg").parentNode.insertAdjacentHTML("beforeend",'<br><small id="magoLetto">Lettura da Mago…</small>');
 fetch("/api/mago/enel").then(async r=>{
@@ -32,17 +55,26 @@ document.getElementById("btnExp").insertAdjacentHTML("beforebegin",'<a class="bt
 const disegnaCarburanti=VIEWS.carb[1];
 VIEWS.carb[1]=()=>{
   disegnaCarburanti();
+  const k5=document.getElementById("k5");
+  if(k5){
+    const manca=[];
+    [...new Set(D.carb_tx.map(r=>r.anno*100+r.mese))].sort().forEach(k=>{
+      const arch=D.carb_tx.filter(r=>r.anno*100+r.mese===k).reduce((s,r)=>s+r.tx.reduce((a,x)=>a+x.l,0),0);
+      const tot=D.mensili.filter(r=>r.anno*100+r.mese===k&&CARB.includes(r.vettore)).reduce((s,r)=>s+(r.quantita||0),0);
+      if(tot&&arch<tot*0.9)manca.push(MESI[k%100-1]+" "+Math.floor(k/100)+" ("+Math.round(arch/tot*100)+"%)");
+    });
+    if(manca.length)k5.closest(".card").insertAdjacentHTML("beforeend",'<p class="muted"><b>Mesi incompleti in questo grafico</b> (quota del totale del mese presente nel dettaglio per carta): '+manca.join(", ")+'. Non sono cali dei consumi.</p>');
+  }
   const t=document.querySelector("#cbForm .tools");if(!t)return;
-  t.insertAdjacentHTML("beforeend",'<button type="button" class="btn" id="cbMago">Prendi i file Q8 da Mago</button>');
+  t.insertAdjacentHTML("beforeend",'<button type="button" class="btn" id="cbMago">Prendi le fatture Q8 ed Enilive da Mago</button>');
   document.getElementById("cbMago").onclick=async e=>{
     e.target.disabled=true;e.target.textContent="Lettura da Mago…";
     try{
-      const r=await fetch("/api/mago/q8"),j=await r.json();
-      if(!r.ok)throw new Error(j.error);
-      if(!j.files.length)throw new Error("Nessun file Q8 trovato in Mago.");
-      await leggiCarburanti(j.files.map(f=>new File([Uint8Array.from(atob(f.b64),c=>c.charCodeAt(0))],f.nome)));
+      const n=await q8Nuovi();
+      if(n.files.length)await leggiCarburanti(n.files);
+      else document.getElementById("cbAnt").innerHTML='<p class="muted">Nessuna fattura Q8 o Enilive nuova in Mago: quelle presenti sono già registrate.</p>';
     }catch(err){alert(err.message)}
-    e.target.disabled=false;e.target.textContent="Prendi i file Q8 da Mago";
+    e.target.disabled=false;e.target.textContent="Prendi le fatture Q8 ed Enilive da Mago";
   };
 };
 """
@@ -82,8 +114,26 @@ VESTE = ('<link rel="stylesheet" href="/design/siciet-adatta.css">\n'
          '<script>addEventListener("DOMContentLoaded",()=>{if(window.Chart&&innerWidth>=2200)Chart.defaults.font.size=15})</script>\n</head>')
 
 
+ENILIVE = (
+    (r"m=r.match(/^(\d\d)\.(\d\d)\.(\d\d) (\d\d:\d\d)", r"m=r.replace(/^(\d\d\.\d\d\.\d\d) F /,'$1 ').match(/^(\d\d)\.(\d\d)\.(\d\d) (\d\d:\d\d)"),
+    (r"([A-Z+]+) ([\d.]+) ([\d.]+,\d+) ([\d.]+,\d+)", r"([A-Z+]+) (?:([\d.]+) )?([\d.]+,\d+) ([\d.]+,\d+)"),
+    (r'km:parseInt(m[10].replace', r'km:parseInt((m[10]||"").replace'),
+    # AdBlue (codice ENI0045, abbreviato «ADBLU» nelle righe)
+    (r"(.+?) (27\d{6}) ([A-Z+]+)", r"(.+?) (27\d{6}|ENI0045) ([A-Z+]+)"),
+    (r"r.matchAll(/(27\d{6}) ", r"r.matchAll(/(27\d{6}|ENI0045) "),
+    (r'if(/ADBLUE/.test(s))', r'if(/ADBLU/.test(s))'),
+    # il controllo somma i prodotti dello stesso carburante (DIESEL e DIESL+ sono entrambi gasolio)
+    (r"Object.entries(d.sommario).forEach(", 'Object.values(Object.entries(d.sommario).reduce((o,[cod,s])=>{const k=normCarb(cod+" "+s.desc),'
+     'g=o[k]||(o[k]={cod,desc:"",litri:0,totale:0});g.desc+=(g.desc?" + ":"")+s.desc;g.litri+=s.litri;g.totale+=s.totale;return o},{})).map(g=>[g.cod,g]).forEach('),
+)
+
+
 def vesti(html):
-    """Stile comune SICIET (design/siciet-adatta.css) e marchio degli altri servizi."""
+    """Stile comune SICIET (design/siciet-adatta.css) e marchio degli altri servizi; correzioni al lettore Enilive."""
+    for cerca, metti in ENILIVE:
+        if html.count(cerca) != 1:
+            raise RuntimeError(f"pagina cambiata, punto da adattare non trovato: {cerca[:40]}")
+        html = html.replace(cerca, metti)
     for cerca, metti in ((r'<a class="lockup" href="\./"[^\n]*?</a>', LOCKUP), (r"</head>", VESTE)):
         html, n = re.subn(cerca, lambda _: metti, html)
         if n != 1:
@@ -129,7 +179,7 @@ class Gestore(BaseHTTPRequestHandler):
                 return self._invia(200, (DESIGN / m.group(1)).read_bytes(), tipo)
             if u.path in ("/api/mago/enel", "/api/mago/q8"):
                 try:
-                    return self._invia(200, {"proposte": M.elenco()} if u.path.endswith("enel") else {"files": M.file_q8()})
+                    return self._invia(200, {"proposte": M.elenco()} if u.path.endswith("enel") else {"files": M.file_carte()})
                 except Exception as e:                          # noqa: BLE001
                     print("ERRORE Mago", repr(e))
                     return self._invia(502, {"error": "Mago non risponde: riprova tra poco."})

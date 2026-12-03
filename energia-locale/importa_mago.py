@@ -1,7 +1,7 @@
 """Dati per Energia presi da Mago, in SOLA LETTURA (connessione e utente di SICIET Pagamenti Fornitori).
 
 1. Costi Enel di luce e gas della sede: proposte da confermare (mai sovrascritto un valore già presente).
-2. Carte Q8: gli allegati delle fatture (transazioni e riepilogo), letti poi dal caricatore della pagina."""
+2. Carte Q8 ed Enilive: gli allegati delle fatture, letti poi dal caricatore della pagina."""
 import base64
 import json
 import re
@@ -13,7 +13,7 @@ import archivio as A
 
 PAGAMENTI = Path(__file__).resolve().parent.parent / "pagamenti-fornitori"
 SCARTATE = A.DB.parent / "mago_scartate.json"
-ENEL, Q8 = "01556", "01667"
+ENEL, Q8, ENILIVE = "01556", "01667", "02867"
 NOTA_CREDITO = 9830402
 SOGLIA_SEDE_LUCE = 200.0          # sotto: è la piccola fornitura di un altro punto di prelievo, non la sede
 SITO = "S1 Sede Orbetello (Via Puglia 6)"
@@ -102,20 +102,23 @@ def voce_mensile(p, voci):
     return dict(tipo="mensile", chiave=chiave, dati=d)
 
 
-def file_q8(dal=None):
-    """Allegati delle fatture Q8 (archivi zip con estensione .CSV), in base64 per il caricatore della pagina."""
-    dal = dal or f"{date.today().year}-01-01"
-    ids = [r[0] for r in _righe("SELECT PurchaseDocId FROM MA_PurchaseDoc WHERE Supplier = ? AND DocumentDate >= ?", Q8, dal)]
+def _allegati(fornitore, estensione, dal):
+    ids = [r[0] for r in _righe("SELECT PurchaseDocId FROM MA_PurchaseDoc WHERE Supplier = ? AND DocumentDate >= ?", fornitore, dal)]
     if not ids:
         return []
-    chiavi = [f"PurchaseDocId:{int(i)};" for i in ids]
-    segni = ",".join("?" * len(chiavi))
-    r = _righe(f"SELECT Name, ExtensionType, BinaryContent FROM SICIET_DMS_M4.dbo.vw_SICIET_AllegatiAcquisti "
-               f"WHERE PrimaryKeyValue IN ({segni}) AND LOWER(ExtensionType) = '.csv'", *chiavi)
+    segni = ",".join("?" * len(ids))
+    return _righe(f"SELECT Name, ExtensionType, BinaryContent FROM SICIET_DMS_M4.dbo.vw_SICIET_AllegatiAcquisti "
+                  f"WHERE PrimaryKeyValue IN ({segni}) AND LOWER(ExtensionType) = ?", *[f"PurchaseDocId:{int(i)};" for i in ids], estensione)
+
+
+def file_carte(dal=None):
+    """Allegati delle fatture delle carte carburante (Q8: zip con estensione .CSV; Enilive: PDF), in base64 per la pagina."""
+    dal = dal or f"{date.today().year}-01-01"
     visti, out = set(), []
-    for nome, est, contenuto in r:
-        b = bytes(contenuto or b"")
-        if b and b not in visti:
-            visti.add(b)
-            out.append(dict(nome=nome if nome.lower().endswith(".csv") else nome + ".CSV", b64=base64.b64encode(b).decode()))
+    for fornitore, est in ((Q8, ".csv"), (ENILIVE, ".pdf")):
+        for nome, _, contenuto in _allegati(fornitore, est, dal):
+            b = bytes(contenuto or b"")
+            if b and b not in visti:
+                visti.add(b)
+                out.append(dict(nome=nome if nome.lower().endswith(est) else nome + est, b64=base64.b64encode(b).decode()))
     return out
