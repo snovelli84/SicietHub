@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>it.siciet.hr.server</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/Users/siciet_ai/SicietHub/dashboard-commesse/.venv/bin/python</string>
+    <string>/Users/siciet_ai/SicietHub/hr-locale/server.py</string>
+    <string>--porta</string><string>8085</string>
+    <string>--indirizzo</string><string>0.0.0.0</string>
+  </array>
+  <key>WorkingDirectory</key><string>/Users/siciet_ai/SicietHub/hr-locale</string>
+  <key>EnvironmentVariables</key><dict><key>PYTHONUNBUFFERED</key><string>1</string><key>LANG</key><string>it_IT.UTF-8</string></dict>
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key><true/>
+  <key>ThrottleInterval</key><integer>30</integer>
+  <key>StandardOutPath</key><string>/Users/siciet_ai/Library/Logs/hr/server.log</string>
+  <key>StandardErrorPath</key><string>/Users/siciet_ai/Library/Logs/hr/server.log</string>
+</dict>
+</plist>

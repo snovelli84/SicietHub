@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SICIET HR</title>
+<link rel="icon" type="image/png" href="/design/logo/favicon-32.png">
+<link rel="stylesheet" href="/design/siciet.css">
+<style>
+tr.p{cursor:pointer}tr.p:hover{background:var(--neutro-bg)}
+td.det{padding:.5rem .8rem;background:var(--bg);white-space:normal}
+td.det table{background:var(--card)}
+.val.crit{color:var(--crit)}
+</style>
+</head>
+<body>
+<header><div class="top"><h1><span class="lockup"><img alt="" src="/design/logo/mark.png"><span class="rule" aria-hidden="true"></span><img class="scritta" alt="" src="/design/logo/hr.svg"></span><span class="sr">SICIET HR</span></h1>
+<span class="agg" id="agg"></span></div></header>
+<main>
+<div class="card"><div class="comandi">
+<label>Mese <select id="mese"></select></label>
+<label>Chi inserisce <input id="chi" placeholder="Nome e cognome"></label>
+<label>Cerca <input id="cerca" type="search" placeholder="cognome"></label>
+<label><input type="checkbox" id="soli" checked> solo con giorni da chiarire</label>
+<label class="btn">Carica il PDF dei cartellini<input type="file" id="file" accept="application/pdf,.pdf" hidden></label>
+<a class="btn vuoto" id="csv">Esporta per Excel</a>
+</div>
+<p class="nota">In Sfera esporta «Cartellini» di un mese in PDF e caricalo qui. Ricaricare lo stesso mese aggiorna i cartellini; causali e abbinamenti restano.</p></div>
+<div id="avvisi" class="avvisi"></div>
+<div class="indicatori" id="kpi"></div>
+<div class="card"><div class="scorre"><table><thead><tr><th>Dipendente</th><th>Tipo</th><th class="n">Scoperti</th><th class="n">Incomplete</th><th class="n">Senza rapportino</th><th class="n">Fuori sede</th><th class="n">Giustificati</th><th class="n">In regola</th><th></th></tr></thead><tbody id="righe"></tbody></table></div></div>
+</main>
+<footer class="nota" style="text-align:center;padding:0 1rem 1.5rem" id="ver">SICIET HR</footer>
+<script>
+const $=id=>document.getElementById(id);
+const esc=s=>String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const dataOra=s=>s?`${s.slice(8,10)}/${s.slice(5,7)}/${s.slice(0,4)} ${s.slice(11,16)}`:"—";
+const giorno=s=>`${s.slice(8,10)}/${s.slice(5,7)}`;
+const MESI=["gennaio","febbraio","marzo","aprile","maggio","giugno","luglio","agosto","settembre","ottobre","novembre","dicembre"];
+const STATI={scoperto:["crit","scoperto"],incompleta:["att","timbratura incompleta"],"senza rapportino":["att","senza rapportino"],"fuori sede":["","fuori sede (rapportino)"],ok:["ok","in regola"]};
+const ls={get(k){try{return localStorage.getItem(k)||""}catch(e){return ""}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
+let D=null,aperto="";
+async function api(url,corpo){
+  const r=await fetch(url,corpo?{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({operatore:$("chi").value.trim(),...corpo})}:undefined);
+  const j=await r.json();if(!r.ok)throw new Error(j.error||"Errore");return j;
+}
+async function stato(scegli){
+  const s=await api("/api/stato");
+  $("ver").textContent="SICIET HR · versione "+s.versione;
+  $("mese").innerHTML=s.mesi.map(m=>`<option value="${m}">${MESI[+m.slice(5)-1]} ${m.slice(0,4)}</option>`).join("");
+  if(scegli)$("mese").value=scegli;
+  if(s.mesi.length)await carica();else{$("agg").textContent="Nessun mese caricato"}
+}
+async function carica(){
+  $("agg").textContent="Lettura…";
+  try{D=await api("/api/mese?mese="+$("mese").value)}catch(e){$("agg").textContent=e.message;return}
+  $("csv").href="/api/esporta?mese="+D.mese;
+  $("agg").textContent=`Dati Mago aggiornati al ${dataOra(D.mago_letto_il)} · cartellini caricati il ${dataOra(D.caricato_il)}`;
+  disegna();
+}
+const n=(p,k)=>p.conta[k]||0;
+const daChiarire=p=>n(p,"scoperto")+n(p,"incompleta")+n(p,"senza rapportino");
+function disegna(){
+  const somma=k=>D.persone.reduce((s,p)=>s+n(p,k),0);
+  $("kpi").innerHTML=[["Dipendenti",D.persone.length],["Giorni scoperti",somma("scoperto"),"crit"],["Timbrature incomplete",somma("incompleta")],["Senza rapportino",somma("senza rapportino")],["Giustificati",somma("giustificato")]].map(([t,v,c])=>`<div class="riquadro"><div class="et">${t}</div><div class="val ${c&&v?c:""}">${v}</div></div>`).join("");
+  const abb=D.persone.filter(p=>p.da_abbinare),dubbi=D.persone.filter(p=>p.lettura_dubbia);
+  $("avvisi").innerHTML=(abb.length?`<p>${abb.length} persone non sono abbinate a Mago (aprile la riga per indicare il codice): ${abb.map(p=>esc(p.cognome+" "+p.nome)).join(", ")}</p>`:"")+(dubbi.length?`<p>Per ${dubbi.length} persone le ore lette non coincidono con il totale stampato: controllare il cartellino di ${dubbi.map(p=>esc(p.cognome+" "+p.nome)).join(", ")}</p>`:"");
+  const q=$("cerca").value.trim().toLowerCase();
+  const lista=D.persone.filter(p=>(!q||(p.cognome+" "+p.nome).toLowerCase().includes(q))&&(!$("soli").checked||daChiarire(p)||p.da_abbinare||p.badge===aperto));
+  const num=(v,c)=>`<td class="n">${v?(c?`<span class="tag ${c}">${v}</span>`:v):"—"}</td>`;
+  $("righe").innerHTML=lista.map(p=>`<tr class="p" data-b="${p.badge}" tabindex="0"><td>${esc(p.cognome)} ${esc(p.nome)}</td><td>${p.amministrativo?"amministrativo":p.da_abbinare?'<span class="tag att">da abbinare</span>':"con rapportini"}</td>${num(n(p,"scoperto"),"crit")}${num(n(p,"incompleta"),"att")}${num(n(p,"senza rapportino"),"att")}${num(n(p,"fuori sede"))}${num(n(p,"giustificato"),"ok")}${num(n(p,"ok"))}<td>${p.badge===aperto?"▲":"▼"}</td></tr>${p.badge===aperto?dettaglio(p):""}`).join("")||`<tr><td colspan="9">Nessuno da mostrare.</td></tr>`;
+}
+function dettaglio(p){
+  const giorni=p.giorni.filter(g=>g.stato!=="ok"||g.causale);
+  return `<tr><td class="det" colspan="9" data-b="${p.badge}">
+  <div class="comandi" style="margin-bottom:.5rem"><label>Codice Mago <input class="cod" value="${esc(p.codici.join(", "))}" size="14"></label><label><input type="checkbox" class="amm" ${p.amministrativo?"checked":""}> amministrativo (niente rapportini)</label><button class="btn salvaP">Salva</button>
+  <span class="nota">${p.nomi_mago.length?"In Mago: "+esc(p.nomi_mago.join(" · ")):""}${p.proposte.length?"Forse: "+p.proposte.map(x=>esc(x.codice+" "+x.nome)).join(" · "):""}</span></div>
+  <table><thead><tr><th>Giorno</th><th>Timbrature</th><th class="n">Ore cartellino</th><th class="n">Ore rapportino</th><th>Situazione</th><th>Causale</th><th>Nota</th></tr></thead><tbody>
+  ${giorni.map(g=>`<tr data-d="${g.data}"><td>${g.g} ${giorno(g.data)}</td><td>${esc(g.timbrature.join("  "))||"—"}</td><td class="n">${g.ore_cartellino||"—"}</td><td class="n">${g.ore_rapportino||"—"}</td><td><span class="tag ${g.causale?"ok":STATI[g.stato][0]}">${STATI[g.stato][1]}</span></td>
+  <td><select class="cau" aria-label="Causale"><option value="">—</option>${D.causali.map(c=>`<option ${c===g.causale?"selected":""}>${c}</option>`).join("")}</select></td><td><input class="nt" aria-label="Nota" value="${esc(g.nota)}" maxlength="200"></td></tr>`).join("")||`<tr><td colspan="7">Tutti i giorni in regola.</td></tr>`}
+  </tbody></table></td></tr>`;
+}
+$("righe").addEventListener("click",async e=>{
+  const r=e.target.closest("tr.p");
+  if(r){aperto=aperto===r.dataset.b?"":r.dataset.b;disegna();return}
+  if(e.target.classList.contains("salvaP")){
+    const td=e.target.closest("td.det");
+    try{await api("/api/persona",{badge:td.dataset.b,codici:td.querySelector(".cod").value.split(","),amministrativo:td.querySelector(".amm").checked});await carica()}catch(err){alert(err.message)}
+  }
+});
+$("righe").addEventListener("keydown",e=>{if(e.key==="Enter"&&e.target.matches("tr.p"))e.target.click()});
+$("righe").addEventListener("change",async e=>{
+  if(!e.target.matches(".cau,.nt"))return;
+  const tr=e.target.closest("tr[data-d]"),badge=e.target.closest("td.det").dataset.b,causale=tr.querySelector(".cau").value,nota=tr.querySelector(".nt").value;
+  const g=D.persone.find(p=>p.badge===badge).giorni.find(x=>x.data===tr.dataset.d);
+  if(!causale&&!g.causale)return;
+  if(!$("chi").value.trim()){alert("Scrivi prima il tuo nome in «Chi inserisce».");$("chi").focus();disegna();return}
+  try{
+    await api("/api/causale",{badge,data:g.data,causale,nota});
+    const p=D.persone.find(p=>p.badge===badge),prima=g.causale&&g.stato!=="ok"?"giustificato":g.stato,dopo=causale&&g.stato!=="ok"?"giustificato":g.stato;
+    p.conta[prima]--;p.conta[dopo]=(p.conta[dopo]||0)+1;g.causale=causale;g.nota=causale?nota:"";disegna();
+  }catch(err){alert(err.message)}
+});
+$("file").onchange=e=>{
+  const f=e.target.files[0];e.target.value="";if(!f)return;
+  const r=new FileReader();
+  r.onload=async()=>{
+    $("agg").textContent="Lettura del PDF…";
+    try{const j=await api("/api/cartellini",{pdf:r.result.split(",")[1]});aperto="";await stato(j.mese)}catch(err){alert(err.message);$("agg").textContent=""}
+  };
+  r.readAsDataURL(f);
+};
+$("mese").onchange=()=>{aperto="";carica()};
+$("cerca").oninput=$("soli").onchange=()=>D&&disegna();
+$("chi").value=ls.get("siciet_hr_nome");$("chi").onchange=()=>ls.set("siciet_hr_nome",$("chi").value.trim());
+stato();
+</script>
+</body>
+</html>
