@@ -60,7 +60,7 @@ def copia_giornaliera(db=DB):
     """data/copie/energia-AAAA-MM-GG.db: lo stato prima delle modifiche del giorno."""
     if not db.exists():
         return None
-    dest = db.parent / "copie" / f"energia-{date.today().isoformat()}.db"
+    dest = db.parent / "copie" / f"{db.stem}-{date.today().isoformat()}.db"
     if not dest.exists():
         dest.parent.mkdir(exist_ok=True)
         with closing(sqlite3.connect(db)) as a, closing(sqlite3.connect(dest)) as b:
