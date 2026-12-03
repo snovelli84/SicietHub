@@ -50,6 +50,7 @@ th.colonna-arretrati{top:0;z-index:3} th.sx{z-index:3}
   <div class="card"><h2>Voci informative</h2><div id="t-voci"></div></div>
   <p class="nota" id="note"></p>
 </main>
+<footer class="nota" style="text-align:center;padding:0 1rem 1.5rem">SICIET CashFlow Aziendale · versione 1.0 (03/12/2026)</footer>
 <dialog id="dlg"><div class="dh"><h3 id="dlg-t"></h3><button type="button" class="btn" id="dlg-x">Chiudi ✕</button></div><div class="dc" id="dlg-c"></div></dialog>
 <script src="/lib/chart.umd.js"></script>
 <script src="/lib/xlsx.mini.min.js"></script>
@@ -77,7 +78,7 @@ async function carica(){
   disegna();
 }
 function disegna(){
-  $("#agg").textContent=`dati Mago al ${D.estratto_il?D.estratto_il.replace("T"," ").slice(0,16):"—"} · oggi ${dt(D.oggi)}`;
+  const dataOra=s=>s?`${s.slice(8,10)}/${s.slice(5,7)}/${s.slice(0,4)} ${s.slice(11,16)}`:"—";$("#agg").textContent=`Dati Mago aggiornati al ${dataOra(D.estratto_il)} · oggi ${dt(D.oggi)}`;
   const T=D.totali, av=[];
   D.banche.filter(b=>b.inclusa&&b.dati_vecchi&&b.saldo).forEach(b=>av.push(`<p>Banca ${esc(b.banca)} (${esc(b.descrizione)}): saldo al ${dt(b.data)}, più vecchio di 7 giorni. Controllare la prima nota o confermare un saldo in Impostazioni.</p>`));
   D.banche.filter(b=>b.inclusa&&b.differenza_da_proposta&&Math.abs(b.differenza_da_proposta)>1).forEach(b=>av.push(`<p>Banca ${esc(b.banca)}: il saldo confermato (${eur(b.saldo)} al ${dt(b.data)}) differisce di ${eur(b.differenza_da_proposta)} dalla proposta dei mastrini (${eur(b.proposta.importo)} al ${dt(b.proposta.data)}).</p>`));

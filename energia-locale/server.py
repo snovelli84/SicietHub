@@ -21,6 +21,13 @@ QUI = Path(__file__).resolve().parent
 DESIGN = QUI.parent / "design"
 # collegamento ai costi Enel in testata e «Prendi da Mago» (Q8) nella scheda Carburanti: stesso caricatore, anteprima e conferma
 DA_MAGO = r"""
+// in testata: quando è stato letto Mago (lettura all'apertura della pagina, non scrive niente)
+document.getElementById("agg").parentNode.insertAdjacentHTML("beforeend",'<br><small id="magoLetto">Lettura da Mago…</small>');
+fetch("/api/mago/enel").then(async r=>{
+  const j=await r.json();if(!r.ok)throw new Error(j.error);
+  const n=j.proposte.length;
+  document.getElementById("magoLetto").textContent="Dati Mago letti il "+new Date().toLocaleString("it-IT",{day:"2-digit",month:"2-digit",year:"numeric",hour:"2-digit",minute:"2-digit"})+" · "+(n?n+(n===1?" costo Enel da controllare":" costi Enel da controllare"):"nessun costo Enel da confermare");
+}).catch(()=>{document.getElementById("magoLetto").textContent="Mago non raggiungibile"});
 document.getElementById("btnExp").insertAdjacentHTML("beforebegin",'<a class="btn" href="/mago" style="text-decoration:none">Costi da Mago</a>');
 const disegnaCarburanti=VIEWS.carb[1];
 VIEWS.carb[1]=()=>{

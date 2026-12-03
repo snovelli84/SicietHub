@@ -9,7 +9,7 @@
 </head>
 <body>
 <header><div class="top"><h1><span class="lockup"><img alt="" src="/design/logo/mark.png"><span class="rule" aria-hidden="true"></span><img class="scritta" alt="" src="/design/logo/energia.svg"></span><span class="sr">SICIET Energia · Da Mago</span></h1>
-<span class="agg"><strong>Costi Enel da Mago</strong></span><a class="vai" href="/">← torna a Energia</a></div></header>
+<span class="agg"><strong>Costi Enel da Mago</strong> <span id="letto"></span></span><a class="vai" href="/">← torna a Energia</a></div></header>
 <main>
 <div class="card"><h2>Da confermare</h2>
 <p class="nota">Fatture Enel di quest'anno, senza commessa, che non risultano ancora in Energia. Il mese proposto è quello prima della data della fattura. Si registra solo il costo: kWh e Smc si inseriscono come sempre.</p>
@@ -17,6 +17,7 @@
 <div class="scorre"><table><thead><tr><th>Fattura</th><th>Data</th><th>Fornitura</th><th>Mese</th><th class="n">Imponibile €</th><th class="n">IVA inclusa €</th><th>Nota</th><th></th></tr></thead><tbody id="righe"></tbody></table></div>
 </div>
 </main>
+<footer class="nota" style="text-align:center;padding:0 1rem 1.5rem">SICIET Energia · Da Mago · versione 1.0 (03/12/2026)</footer>
 <script>
 const MESI=["gen","feb","mar","apr","mag","giu","lug","ago","set","ott","nov","dic"];
 const esc=s=>String(s==null?"":s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
@@ -27,6 +28,7 @@ async function carica(){
   try{
     const r=await fetch("/api/mago/enel"),j=await r.json();
     if(!r.ok)throw new Error(j.error);
+    document.getElementById("letto").textContent="· letti il "+new Date().toLocaleString("it-IT",{dateStyle:"short",timeStyle:"short"});
     st.textContent=j.proposte.length?"":"Niente di nuovo: tutte le fatture sono già in Energia.";
     tb.innerHTML=j.proposte.map(p=>`<tr><td>${esc(p.numero)}</td><td>${p.data.split("-").reverse().join("/")}</td><td>${p.vettore==="gas"?"Gas":p.vettore==="elettrico"?"Luce":"?"}</td><td>${MESI[p.mese-1]} ${p.anno}</td><td class="n">${eur(p.imponibile)}</td><td class="n">${eur(p.totale)}</td><td>${p.problema?`<span class="tag att">${esc(p.problema)}</span>`:""}</td><td>${p.problema?"":`<button class="btn" data-n="${esc(p.numero)}" data-a="conferma">Conferma</button> `}<button class="btn vuoto" data-n="${esc(p.numero)}" data-a="scarta">Scarta</button></td></tr>`).join("");
   }catch(e){st.textContent="Non riesco a leggere da Mago: "+e.message}

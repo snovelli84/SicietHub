@@ -420,7 +420,7 @@ const stMargine = p => p==null ? ["neutro","—","Nessun dato"] : p<S.margine_mi
 const badge = ([cl,ic,tx]) => `<span class="badge ${cl}">${ic} ${tx}</span>`;
 const tag = (t,cl="") => `<span class="tag ${cl}">${esc(t)}</span>`;
 
-function intestazioneDati(fonte){ $("#agg").textContent = DATI.aggiornato_al; $("#ver-agg").textContent = DATI.aggiornato_al + (fonte ? " (" + fonte + ")" : ""); }
+function intestazioneDati(fonte){ const e = !fonte && DATI.riconciliazione.estratto_il; $("#agg").textContent = DATI.aggiornato_al + (e ? " " + e.slice(11,16) : ""); $("#ver-agg").textContent = DATI.aggiornato_al + (fonte ? " (" + fonte + ")" : ""); }
 intestazioneDati("");
 
 /* ---------- navigazione ---------- */
