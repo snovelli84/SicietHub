@@ -71,5 +71,19 @@ class Mago(unittest.TestCase):
         self.assertEqual((v["quantita"], v["costo"]), (3000, 900.0))                   # i kWh già presenti restano
 
 
+class Acqua(unittest.TestCase):
+    def test_bolletta_con_rateo_e_nota_di_credito(self):
+        import importa_mago as M
+        D, V = M.DARE, M.AVERE
+        righe = [(1, "2026-01-31", "A", "05021000", V, 69.45), (1, "2026-01-31", "A", M.CONTO_ACQUA, D, 17.27),
+                 (1, "2026-01-31", "A", M.DA_RICEVERE, D, 45.87),
+                 (2, "2026-03-18", "B", "05021000", V, -268.83), (2, "2026-03-18", "B", M.CONTO_ACQUA, D, -161.39),
+                 (3, "2026-04-01", "", "05021000", D, 69.45)]          # pagamento: non è una bolletta
+        b = M.bollette_acqua(righe)
+        self.assertEqual([x["numero"] for x in b], ["B", "A"])
+        self.assertEqual((b[1]["imponibile"], b[1]["iva"], b[1]["totale"]), (63.14, 6.31, 69.45))
+        self.assertEqual(b[0]["totale"], -268.83)
+
+
 if __name__ == "__main__":
     unittest.main()

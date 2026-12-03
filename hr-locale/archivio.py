@@ -10,6 +10,7 @@ from incrocio import CAUSALI
 
 DATI = Path(__file__).resolve().parent / "data"
 _blocco = threading.Lock()
+PERSONA = r"\d{1,20}"                          # badge Sfera
 
 
 def _leggi(nome, vuoto):
@@ -56,18 +57,36 @@ def salva_cartellini(c, operatore, postazione):
         _storico(azione="cartellini", mese=c["mese"], persone=len(c["persone"]), operatore=operatore, postazione=postazione)
 
 
+def riepilogo(mese):
+    return _leggi(f"riepiloghi/{mese}.json", None)
+
+
+def salva_riepilogo(r, operatore, postazione):
+    with _blocco:
+        r["caricato_il"] = datetime.now().isoformat(timespec="seconds")
+        vecchio = DATI / "riepiloghi" / f"{r['mese']}.json"
+        if vecchio.exists():
+            (DATI / "copie").mkdir(exist_ok=True)
+            vecchio.replace(DATI / "copie" / f"riepilogo-{r['mese']}-{datetime.now():%Y%m%d-%H%M%S}.json")
+        _scrivi(f"riepiloghi/{r['mese']}.json", r)
+        _storico(azione="riepilogo", mese=r["mese"], persone=len(r["persone"]), operatore=operatore, postazione=postazione)
+
+
 def persone():
     return _leggi("persone.json", {})
 
 
-def salva_persona(badge, codici, amministrativo, operatore, postazione):
-    if not re.fullmatch(r"\d{1,20}", str(badge)) or not all(re.fullmatch(r"[\w\-]{1,20}", c) for c in codici) or len(codici) > 5:
+def salva_persona(badge, codici, amministrativo, operatore, postazione, azienda=None):
+    if not re.fullmatch(PERSONA, str(badge)) or not all(re.fullmatch(r"[\w\-]{1,20}", c) for c in codici) or len(codici) > 5:
         raise ValueError("Dati non validi.")
     with _blocco:
         p = persone()
-        p[str(badge)] = dict(codici=codici, amministrativo=bool(amministrativo))
+        azienda = azienda or p.get(str(badge), {}).get("azienda", "siciet")
+        if azienda not in ("siciet", "icem"):
+            raise ValueError("Dati non validi.")
+        p[str(badge)] = dict(codici=codici, amministrativo=bool(amministrativo), azienda=azienda)
         _scrivi("persone.json", p)
-        _storico(azione="persona", badge=str(badge), codici=codici, amministrativo=bool(amministrativo), operatore=operatore, postazione=postazione)
+        _storico(azione="persona", badge=str(badge), codici=codici, amministrativo=bool(amministrativo), azienda=azienda, operatore=operatore, postazione=postazione)
 
 
 def causali():
@@ -75,7 +94,7 @@ def causali():
 
 
 def salva_causale(badge, data, causale, nota, operatore, postazione):
-    if not re.fullmatch(r"\d{1,20}", str(badge)) or not re.fullmatch(r"\d{4}-\d\d-\d\d", str(data)) or causale not in ("",) + CAUSALI:
+    if not re.fullmatch(PERSONA, str(badge)) or not re.fullmatch(r"\d{4}-\d\d-\d\d", str(data)) or causale not in ("",) + CAUSALI:
         raise ValueError("Dati non validi.")
     with _blocco:
         c = causali()

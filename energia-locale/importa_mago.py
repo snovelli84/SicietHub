@@ -33,6 +33,37 @@ def _righe(sql, *p):
         conn.close()
 
 
+FIORA_ICEM, CONTO_ACQUA, DARE, AVERE = "00472", "06043000", 4980736, 4980737
+DA_RICEVERE = "05033100"          # quota della bolletta già messa a costo l'anno prima (rateo)
+
+
+def bollette_acqua(righe):
+    """Dalle righe di contabilità alle bollette: imponibile sul conto «Spese acqua», totale sulla riga del fornitore."""
+    per = {}
+    for idr, data, numero, conto, segno, importo in righe:
+        b = per.setdefault(idr, dict(data=str(data)[:10], numero=(numero or "").strip(), imponibile=0.0, totale=0.0, costo=False))
+        v = float(importo or 0)
+        if conto in (CONTO_ACQUA, DA_RICEVERE):
+            b["imponibile"] += v if segno == DARE else -v
+            b["costo"] = b["costo"] or conto == CONTO_ACQUA
+        else:                                   # righe del fornitore
+            b["totale"] += v if segno == AVERE else -v
+    out = [dict(data=b["data"], numero=b["numero"], imponibile=round(b["imponibile"], 2), totale=round(b["totale"], 2),
+                iva=round(b["totale"] - b["imponibile"], 2)) for b in per.values() if b["costo"]]
+    return sorted(out, key=lambda b: (b["data"], b["numero"]), reverse=True)
+
+
+def acqua_icem():
+    """L'Acquedotto del Fiora è pagato da ICEM: letto dalla contabilità ICEM, solo per mostrarlo (niente viene salvato).
+    Le sole registrazioni con il fornitore: restano fuori le scritture di chiusura e i ratei."""
+    return bollette_acqua(_righe(
+        "SELECT g.JournalEntryId, g.PostingDate, h.DocNo, g.Account, g.DebitCreditSign, g.Amount "
+        "FROM ICEM_M4.dbo.MA_JournalEntriesGLDetail g JOIN ICEM_M4.dbo.MA_JournalEntries h ON h.JournalEntryId = g.JournalEntryId "
+        "WHERE (g.Account IN (?, ?) OR (g.CustSuppType = 3211265 AND g.CustSupp = ?)) AND g.JournalEntryId IN "
+        "(SELECT f.JournalEntryId FROM ICEM_M4.dbo.MA_JournalEntriesGLDetail f WHERE f.CustSuppType = 3211265 AND f.CustSupp = ?)",
+        CONTO_ACQUA, DA_RICEVERE, FIORA_ICEM, FIORA_ICEM))
+
+
 def fatture_enel(dal):
     """Fatture Enel senza commessa (quelle su commessa riguardano lavori per clienti)."""
     r = _righe("SELECT h.SupplierDocNo, h.DocumentDate, h.DocumentType, s.TaxableAmount, s.TotalAmount, "

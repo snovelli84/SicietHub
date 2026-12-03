@@ -41,5 +41,9 @@ def main():
                f'<path fill="url(#g)" d="{d}"/></svg>')
         (out / f"{nome}.svg").write_text(svg, encoding="utf-8")
         print(nome, f"{w:.0f}x100")
+        if nome != "icem":          # le stesse scritte per ICEM, nel blu del suo marchio
+            (out / "icem" / f"{nome}.svg").write_text(
+                f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {w:.0f} 100" role="img" aria-label="{testo.title()}">'
+                f'<path fill="#0F70B7" d="{d}"/></svg>', encoding="utf-8")
 
 main()

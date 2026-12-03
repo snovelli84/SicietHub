@@ -52,6 +52,29 @@ fetch("/api/mago/enel").then(async r=>{
   document.getElementById("magoLetto").textContent="Dati Mago letti il "+new Date().toLocaleString("it-IT",{day:"2-digit",month:"2-digit",year:"numeric",hour:"2-digit",minute:"2-digit"})+" · "+(n?n+(n===1?" costo Enel da controllare":" costi Enel da controllare"):"nessun costo Enel da confermare");
 }).catch(()=>{document.getElementById("magoLetto").textContent="Mago non raggiungibile"});
 document.getElementById("btnExp").insertAdjacentHTML("beforebegin",'<a class="btn" href="/mago" style="text-decoration:none">Costi da Mago</a>');
+// scheda Acqua: le bollette del Fiora pagate da ICEM, lette da Mago ICEM (solo da vedere, non entrano nei consumi)
+const disegnaAcqua=VIEWS.acq[1];
+VIEWS.acq[1]=()=>{
+  disegnaAcqua();
+  const v=document.getElementById("view");
+  v.insertAdjacentHTML("beforeend",'<div class="card" id="aqIcem" style="margin-top:12px"><h3>Acqua pagata da ICEM (da Mago ICEM)</h3><p class="muted">Lettura da Mago…</p></div>');
+  const box=document.getElementById("aqIcem");
+  fetch("/api/mago/acqua").then(async r=>{
+    const j=await r.json();if(!r.ok)throw new Error(j.error);
+    const e=n=>n.toLocaleString("it-IT",{style:"currency",currency:"EUR",useGrouping:"always"}),d=x=>x.split("-").reverse().join("/");
+    const h=x=>String(x).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+    const anni={};
+    j.bollette.forEach(b=>{const a=anni[b.data.slice(0,4)]||(anni[b.data.slice(0,4)]={n:0,imp:0,tot:0});a.n++;a.imp+=b.imponibile;a.tot+=b.totale});
+    const num='style="text-align:right"';
+    const tab=(t,righe)=>'<div style="overflow:auto;max-height:420px"><table><thead><tr>'+t+'</tr></thead><tbody>'+righe+'</tbody></table></div>';
+    box.innerHTML='<h3>Acqua pagata da ICEM (da Mago ICEM)</h3><p class="muted">Acquedotto del Fiora, dalla contabilità ICEM. Mago non riporta m³ né periodo: queste righe non entrano nel calcolo dei consumi.</p>'
+      +tab('<th class="l">Anno (registrazione)</th><th '+num+'>Bollette</th><th '+num+'>€ imponibile</th><th '+num+'>€ con IVA</th>',
+        Object.keys(anni).sort().reverse().map(a=>'<tr><td class="l">'+a+'</td><td '+num+'>'+anni[a].n+'</td><td '+num+'>'+e(anni[a].imp)+'</td><td '+num+'>'+e(anni[a].tot)+'</td></tr>').join(""))
+      +'<details style="margin-top:10px"><summary style="cursor:pointer">Elenco delle bollette ('+j.bollette.length+')</summary>'
+      +tab('<th class="l">Registrata il</th><th class="l">N. documento</th><th '+num+'>€ imponibile</th><th '+num+'>€ IVA</th><th '+num+'>€ totale</th>',
+        j.bollette.map(b=>'<tr><td class="l">'+d(b.data)+'</td><td class="l">'+h(b.numero)+(b.totale<0?" (credito)":"")+'</td><td '+num+'>'+e(b.imponibile)+'</td><td '+num+'>'+e(b.iva)+'</td><td '+num+'>'+e(b.totale)+'</td></tr>').join(""))+'</details>';
+  }).catch(()=>{box.innerHTML='<h3>Acqua pagata da ICEM (da Mago ICEM)</h3><p class="muted">Mago non raggiungibile: riprova tra poco.</p>'});
+};
 const disegnaCarburanti=VIEWS.carb[1];
 VIEWS.carb[1]=()=>{
   disegnaCarburanti();
@@ -177,8 +200,10 @@ class Gestore(BaseHTTPRequestHandler):
             if m and (DESIGN / m.group(1)).is_file():
                 tipo = {"css": "text/css; charset=utf-8", "svg": "image/svg+xml", "png": "image/png"}[m.group(2)]
                 return self._invia(200, (DESIGN / m.group(1)).read_bytes(), tipo)
-            if u.path in ("/api/mago/enel", "/api/mago/q8"):
+            if u.path in ("/api/mago/enel", "/api/mago/q8", "/api/mago/acqua"):
                 try:
+                    if u.path.endswith("acqua"):
+                        return self._invia(200, {"bollette": M.acqua_icem()})
                     return self._invia(200, {"proposte": M.elenco()} if u.path.endswith("enel") else {"files": M.file_carte()})
                 except Exception as e:                          # noqa: BLE001
                     print("ERRORE Mago", repr(e))

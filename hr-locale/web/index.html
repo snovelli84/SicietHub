@@ -7,113 +7,266 @@
 <link rel="icon" type="image/png" href="/design/logo/favicon-32.png">
 <link rel="stylesheet" href="/design/siciet.css">
 <style>
-tr.p{cursor:pointer}tr.p:hover{background:var(--neutro-bg)}
-td.det{padding:.5rem .8rem;background:var(--bg);white-space:normal}
-td.det table{background:var(--card)}
-.val.crit{color:var(--crit)}
+[hidden]{display:none!important}
+.barra{display:flex;flex-wrap:wrap;gap:.7rem 1rem;align-items:center}
+.barra .destra{margin-left:auto;display:flex;gap:.5rem;flex-wrap:wrap}
+.val.crit{color:var(--crit)}.val.att{color:var(--att)}
+/* stati del giorno: colore e sigla insieme, mai il solo colore */
+.s-r{background:var(--crit-bg);color:var(--crit)}
+.s-t{background:var(--att-bg);color:var(--att)}
+.s-ok{background:var(--ok-bg);color:var(--ok)}
+.s-g,.s-f{background:color-mix(in srgb,var(--serie) 18%,var(--card));color:var(--brand)}
+.s-v{background:var(--neutro-bg);color:var(--muted)}
+.legenda{display:flex;flex-wrap:wrap;gap:.4rem 1.1rem;align-items:center;font-size:.85rem;margin:0 0 .6rem}
+.q{display:inline-grid;place-items:center;min-width:1.65rem;height:1.65rem;border-radius:5px;font-size:.78rem;font-weight:650}
+/* panoramica */
+#matrice{overflow:auto;max-height:72vh}
+#matrice table{width:auto;min-width:100%}
+#matrice th,#matrice td{padding:2px;text-align:center;border-bottom:1px solid var(--line)}
+#matrice th.nome,#matrice td.nome{position:sticky;left:0;background:var(--card);text-align:left;padding:2px .7rem 2px .2rem;z-index:2}
+#matrice thead th{z-index:3;font-size:.75rem;line-height:1.15}
+#matrice thead th.fs{color:var(--muted);font-weight:400}
+button.q{border:0;cursor:pointer;font-family:inherit}
+button.q:hover{filter:brightness(.92);outline:2px solid var(--brand)}
+button.nome{border:0;background:none;cursor:pointer;padding:.15rem 0;text-align:left;color:var(--ink)}
+button.nome:hover{color:var(--brand);text-decoration:underline}
+.tot{font-variant-numeric:tabular-nums;font-weight:650;padding:0 .5rem!important}
+/* scheda */
+#scheda{display:grid;grid-template-columns:17rem minmax(0,1fr) minmax(20rem,28rem);gap:1rem;align-items:start}
+@media (max-width:1250px){#scheda{grid-template-columns:15rem minmax(0,1fr)}#giorno{grid-column:1/-1}}
+@media (max-width:700px){#scheda{grid-template-columns:1fr}}
+#scheda>.card{margin:0}
+#elenco{max-height:70vh;overflow:auto;margin-top:.5rem}
+#elenco button{display:flex;width:100%;gap:.3rem;align-items:center;border:0;background:none;text-align:left;padding:.4rem .5rem;border-radius:6px;cursor:pointer}
+#elenco button span:first-child{flex:1}
+#elenco button[aria-current="true"]{background:var(--neutro-bg);font-weight:650}
+#elenco button:hover{background:var(--neutro-bg)}
+.conta{font-size:.78rem;border-radius:999px;padding:0 .4rem;font-variant-numeric:tabular-nums}
+.testa{display:flex;flex-wrap:wrap;gap:.5rem 1rem;align-items:center;margin-bottom:.7rem}
+.testa h2{margin:0;flex:1}
+.cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px}
+.cal .h{font-size:.78rem;color:var(--muted);text-align:center}
+.g{border:2px solid transparent;border-radius:8px;min-height:5.4rem;padding:.3rem .4rem;text-align:left;font:inherit;display:flex;flex-direction:column;gap:.1rem;cursor:pointer;overflow:hidden}
+.g b{font-size:1rem}.g small{font-size:.74rem;line-height:1.25}
+.g[aria-pressed="true"]{border-color:var(--brand)}
+div.g{cursor:default;background:none;color:var(--muted);border:1px dashed var(--line)}
+@media (max-width:900px){.g small{display:none}.g{min-height:3.2rem}}
+dl{display:grid;grid-template-columns:auto 1fr;gap:.35rem .8rem;margin:.5rem 0}
+dt{color:var(--muted)}dd{margin:0;font-variant-numeric:tabular-nums}
+.timbro{display:inline-block;border:1px solid var(--line);border-radius:5px;padding:0 .4rem;margin:0 .25rem .25rem 0}
+#giorno select,#giorno input[type=text]{width:100%;margin:.2rem 0 .6rem}
+#giorno table td{white-space:normal;vertical-align:top}
+.stato{display:inline-block;border-radius:6px;padding:.2rem .6rem;font-weight:600}
 </style>
 </head>
 <body>
 <header><div class="top"><h1><span class="lockup"><img alt="" src="/design/logo/mark.png"><span class="rule" aria-hidden="true"></span><img class="scritta" alt="" src="/design/logo/hr.svg"></span><span class="sr">SICIET HR</span></h1>
-<span class="agg" id="agg"></span></div></header>
+<span class="agg" id="agg"></span></div>
+<nav class="schede" role="tablist"><button role="tab" id="t-pan">Panoramica</button><button role="tab" id="t-sch">Scheda dipendente</button></nav></header>
 <main>
-<div class="card"><div class="comandi">
+<div class="card barra">
 <label>Mese <select id="mese"></select></label>
 <label>Chi inserisce <input id="chi" placeholder="Nome e cognome"></label>
-<label>Cerca <input id="cerca" type="search" placeholder="cognome"></label>
-<label><input type="checkbox" id="soli" checked> solo con giorni da chiarire</label>
-<label class="btn">Carica il PDF dei cartellini<input type="file" id="file" accept="application/pdf,.pdf" hidden></label>
-<a class="btn vuoto" id="csv">Esporta per Excel</a>
-</div>
-<p class="nota">In Sfera esporta «Cartellini» di un mese in PDF e caricalo qui. Ricaricare lo stesso mese aggiorna i cartellini; causali e abbinamenti restano.</p></div>
+<span class="destra">
+<label class="btn">Carica cartellini (PDF)<input type="file" id="file" accept="application/pdf,.pdf" hidden></label>
+<label class="btn vuoto">Carica riepilogo Excel<input type="file" id="xls" accept=".xls" hidden></label>
+<a class="btn vuoto" id="csv">Esporta</a></span></div>
 <div id="avvisi" class="avvisi"></div>
+
+<section id="v-pan">
 <div class="indicatori" id="kpi"></div>
-<div class="card"><div class="scorre"><table><thead><tr><th>Dipendente</th><th>Tipo</th><th class="n">Scoperti</th><th class="n">Incomplete</th><th class="n">Senza rapportino</th><th class="n">Fuori sede</th><th class="n">Giustificati</th><th class="n">In regola</th><th></th></tr></thead><tbody id="righe"></tbody></table></div></div>
+<div class="card">
+<div class="barra" style="margin-bottom:.6rem"><label>Mostra <select id="filtro"></select></label><label>Cerca <input id="cerca" type="search" placeholder="cognome"></label><label>Ordina <select id="ordine"><option value="manca">più mancanze</option><option value="nome">cognome</option></select></label></div>
+<div class="legenda" id="legenda"></div>
+<div id="matrice"></div>
+<p class="nota">Clicca una casella per aprire il giorno, o un nome per la scheda. Durante il mese si controllano i rapportini di Mago (SICIET e ICEM) fino a ieri; con i cartellini di Sfera anche le timbrature (orario 8:00–12:00 e 13:30–17:30).</p></div>
+</section>
+
+<section id="v-sch" hidden><div id="scheda">
+<div class="card"><input id="cerca2" type="search" placeholder="Cerca dipendente" style="width:100%" aria-label="Cerca dipendente"><div id="elenco"></div></div>
+<div class="card" id="persona"></div>
+<div class="card" id="giorno"></div>
+</div></section>
 </main>
 <footer class="nota" style="text-align:center;padding:0 1rem 1.5rem" id="ver">SICIET HR</footer>
 <script>
 const $=id=>document.getElementById(id);
 const esc=s=>String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const dataOra=s=>s?`${s.slice(8,10)}/${s.slice(5,7)}/${s.slice(0,4)} ${s.slice(11,16)}`:"—";
-const giorno=s=>`${s.slice(8,10)}/${s.slice(5,7)}`;
+const dataOra=s=>s?`${s.slice(8,10)}/${s.slice(5,7)} ${s.slice(11,16)}`:"—";
 const MESI=["gennaio","febbraio","marzo","aprile","maggio","giugno","luglio","agosto","settembre","ottobre","novembre","dicembre"];
-const STATI={scoperto:["crit","scoperto"],incompleta:["att","timbratura incompleta"],"senza rapportino":["att","senza rapportino"],"fuori sede":["","fuori sede (rapportino)"],ok:["ok","in regola"]};
+const SETT=["Lu","Ma","Me","Gi","Ve","Sa","Do"],SETTE=["lunedì","martedì","mercoledì","giovedì","venerdì","sabato","domenica"];
+const oreMin=m=>`${Math.floor(m/60)}:${String(m%60).padStart(2,"0")}`;
+const oreDec=h=>oreMin(Math.round(h*60));
 const ls={get(k){try{return localStorage.getItem(k)||""}catch(e){return ""}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
-let D=null,aperto="";
+let D=null,vista="pan",badge="",data="";
+const AZIENDA=location.pathname.startsWith("/icem")?"icem":"siciet";
 async function api(url,corpo){
   const r=await fetch(url,corpo?{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({operatore:$("chi").value.trim(),...corpo})}:undefined);
   const j=await r.json();if(!r.ok)throw new Error(j.error||"Errore");return j;
 }
+const n=(p,k)=>p.conta[k]||0;
+const mancanze=p=>n(p,"rapportino")+n(p,"timbratura");
+const nome=p=>`${p.cognome} ${p.nome}`.trim();
+const giorniMese=()=>new Date(+D.mese.slice(0,4),+D.mese.slice(5),0).getDate();
+const iso=d=>`${D.mese}-${String(d).padStart(2,"0")}`;
+const settimana=s=>(new Date(s+"T12:00:00").getDay()+6)%7;
+
+/* come si presenta un giorno: [classe, sigla, parole] */
+function aspetto(g){
+  if(!g)return ["","",""];
+  if(g.giustificato)return ["s-g","G","giustificato"+(g.causale?": "+g.causale:"")];
+  if(g.manca_rapportino&&g.manca_timbratura)return ["s-r","RT","mancano rapportino e timbratura"];
+  if(g.manca_rapportino)return ["s-r","R","manca il rapportino"];
+  if(g.manca_timbratura)return ["s-t","T",g.timbrature.length?"timbrature da sistemare":"manca la timbratura"];
+  if(g.stato==="solo rapportino")return ["s-f","SR","solo rapportino (nessuna timbratura)"];
+  if(g.stato==="attesa")return ["s-v","…","in attesa del cartellino"];
+  if(g.stato==="festivo")return ["s-v","≠","sabato o festivo con ore"];
+  return ["s-ok","✓","in regola"];
+}
+
+function indicatori(){
+  const somma=k=>D.persone.reduce((s,p)=>s+n(p,k),0);
+  const v=[["Dipendenti",D.persone.length],["Con mancanze",D.persone.filter(mancanze).length],["Rapportini mancanti",somma("rapportino"),"crit"],["Timbrature da sistemare",D.caricato_il?somma("timbratura"):"—","att"],["Giorni giustificati",somma("giustificato")]];
+  if(D.riepilogo_il)v.push(["Excel diverso da Mago",somma("diff")]);
+  $("kpi").innerHTML=v.map(([t,x,c])=>`<div class="riquadro"><div class="et">${t}</div><div class="val ${c&&x&&x!=="—"?c:""}">${x}</div></div>`).join("");
+}
+function avvisi(){
+  const out=[],abb=D.persone.filter(p=>p.da_abbinare),dubbi=D.persone.filter(p=>p.lettura_dubbia);
+  if(!D.caricato_il)out.push("Cartellini di questo mese non ancora caricati: si controllano solo i rapportini.");
+  if(abb.length)out.push(`Da abbinare a Mago (si fa dalla scheda): ${abb.map(p=>esc(nome(p))).join(", ")}`);
+  if(dubbi.length)out.push(`Cartellini da controllare, il totale non torna: ${dubbi.map(p=>esc(nome(p))).join(", ")}`);
+  $("avvisi").innerHTML=out.map(t=>`<p>${t}</p>`).join("");
+}
+function visibili(){
+  const q=$("cerca").value.trim().toLowerCase(),f=$("filtro").value;
+  const l=D.persone.filter(p=>(!q||nome(p).toLowerCase().includes(q))&&(f==="tutti"||(f==="manca"&&mancanze(p))||(f==="rapportino"&&n(p,"rapportino"))||(f==="timbratura"&&n(p,"timbratura"))||(f==="diff"&&n(p,"diff"))));
+  return l.sort($("ordine").value==="nome"?(a,b)=>nome(a).localeCompare(nome(b),"it"):(a,b)=>mancanze(b)-mancanze(a)||nome(a).localeCompare(nome(b),"it"));
+}
+function matrice(){
+  const N=giorniMese(),l=visibili();
+  const testa=[...Array(N)].map((_,i)=>{const w=settimana(iso(i+1));return `<th class="${w>4?"fs":""}">${SETT[w]}<br>${i+1}</th>`}).join("");
+  $("matrice").innerHTML=l.length?`<table><thead><tr><th class="nome">Dipendente</th><th title="Rapportini mancanti">R</th><th title="Timbrature da sistemare">T</th>${testa}</tr></thead><tbody>${l.map(p=>{
+    const G=Object.fromEntries(p.giorni.map(g=>[g.data,g]));
+    return `<tr data-b="${p.badge}"><td class="nome"><button class="nome">${esc(nome(p))}</button>${p.amministrativo?' <span class="nota">amm.</span>':""}</td><td class="tot ${n(p,"rapportino")?"neg":""}">${n(p,"rapportino")||""}</td><td class="tot">${n(p,"timbratura")||""}</td>${[...Array(N)].map((_,i)=>{
+      const d=iso(i+1),g=G[d],[c,s,t]=aspetto(g);
+      return g?`<td><button class="q ${c}" data-d="${d}" title="${i+1}: ${esc(t)}${g.timbrature.length?" · "+g.timbrature.join(" "):""}" aria-label="${esc(nome(p))}, ${i+1}: ${esc(t)}">${s}</button></td>`:"<td></td>";
+    }).join("")}</tr>`}).join("")}</tbody></table>`:'<p class="nota">Nessuno da mostrare con questo filtro.</p>';
+}
+function legenda(){
+  $("legenda").innerHTML=[["s-r","R","manca rapportino"],["s-t","T","timbratura da sistemare"],["s-r","RT","mancano entrambi"],["s-ok","✓","in regola"],["s-f","SR","solo rapportino"],["s-g","G","giustificato"],["s-v","…","in attesa del cartellino"]]
+    .map(([c,s,t])=>`<span><span class="q ${c}">${s}</span> ${t}</span>`).join("");
+}
+
+function elenco(){
+  const q=$("cerca2").value.trim().toLowerCase();
+  $("elenco").innerHTML=[...D.persone].sort((a,b)=>nome(a).localeCompare(nome(b),"it")).filter(p=>!q||nome(p).toLowerCase().includes(q))
+    .map(p=>`<button data-b="${p.badge}" aria-current="${p.badge===badge}"><span>${esc(nome(p))}</span>${n(p,"rapportino")?`<span class="conta s-r" title="rapportini mancanti">R ${n(p,"rapportino")}</span>`:""}${n(p,"timbratura")?`<span class="conta s-t" title="timbrature da sistemare">T ${n(p,"timbratura")}</span>`:""}</button>`).join("");
+}
+function scheda(){
+  const p=D.persone.find(x=>x.badge===badge);
+  if(!p){$("persona").innerHTML='<p class="nota">Scegli un dipendente dall\'elenco.</p>';$("giorno").hidden=true;return}
+  $("giorno").hidden=false;
+  const G=Object.fromEntries(p.giorni.map(g=>[g.data,g]));
+  const vuoti=settimana(iso(1));
+  const caselle=[...Array(giorniMese())].map((_,i)=>{
+    const d=iso(i+1),g=G[d];
+    if(!g)return `<div class="g"><b>${i+1}</b></div>`;
+    const [c,s,t]=aspetto(g);
+    const breve=g.giustificato?g.causale:g.dettaglio||({"✓":"in regola",R:"manca rapportino",T:"manca timbratura",RT:"mancano entrambi",SR:"solo rapportino","…":"in attesa","≠":"ore nel festivo"})[s]||t;
+    const sopra=g.manca_rapportino&&g.manca_timbratura?"manca rapportino":g.manca_rapportino&&!p.amministrativo?"manca rapportino":"";
+    return `<button class="g ${c}" data-d="${d}" aria-pressed="${d===data}" aria-label="${i+1}: ${esc(t)}"><b>${i+1} <span style="float:right;font-size:.8rem">${s}</span></b><small>${esc(sopra||breve)}</small>${g.ore_rapportino?`<small>Mago ${g.ore_rapportino} h</small>`:""}${g.diff?'<small>Excel ≠ Mago</small>':""}</button>`;
+  }).join("");
+  $("persona").innerHTML=`<div class="testa"><h2>${esc(nome(p))}</h2><button class="btn vuoto" data-passo="-1" aria-label="Dipendente precedente">‹</button><button class="btn vuoto" data-passo="1" aria-label="Dipendente successivo">›</button></div>
+  <div class="testa"><span class="stato ${n(p,"rapportino")?"s-r":"s-v"}">${n(p,"rapportino")} rapportini mancanti</span><span class="stato ${n(p,"timbratura")?"s-t":"s-v"}">${D.caricato_il?n(p,"timbratura"):"—"} timbrature da sistemare</span><span class="stato s-v">${n(p,"giustificato")} giustificati</span>${p.amministrativo?'<span class="nota">amministrativo: niente rapportini</span>':""}</div>
+  <div class="cal">${SETT.map(s=>`<div class="h">${s}</div>`).join("")}${"<span></span>".repeat(vuoti)}${caselle}</div>
+  <details style="margin-top:1rem"${p.da_abbinare?" open":""}><summary>Azienda e abbinamento con Mago</summary>
+  <div class="barra" style="margin-top:.6rem"><label>Codice Mago <input id="cod" value="${esc(p.codici.join(", "))}" size="14"></label><label><input type="checkbox" id="amm" ${p.amministrativo?"checked":""}> amministrativo</label><label>Azienda <select id="az"><option value="siciet" ${p.azienda==="siciet"?"selected":""}>SICIET</option><option value="icem" ${p.azienda==="icem"?"selected":""}>ICEM</option></select></label><button class="btn" id="salvaP">Salva</button></div>
+  <p class="nota">${p.nomi_mago.length?"In Mago: "+esc(p.nomi_mago.join(" · ")):""}${p.proposte.length?" Forse: "+esc(p.proposte.map(x=>x.codice+" "+x.nome).join(" · ")):""}</p></details>`;
+  dettaglio(p,G[data]);
+}
+function dettaglio(p,g){
+  if(!g){$("giorno").innerHTML='<p class="nota">Clicca un giorno del calendario per vedere timbrature, commesse e inserire la causale.</p>';return}
+  const [c,,t]=aspetto(g),d=+g.data.slice(8);
+  const riga=(a,b)=>`<dt>${a}</dt><dd>${b}</dd>`;
+  $("giorno").innerHTML=`<h2>${SETTE[settimana(g.data)]} ${d} ${MESI[+g.data.slice(5,7)-1]}</h2>
+  <p><span class="stato ${c}">${esc(t)}</span></p>${g.dettaglio?`<p><strong>${esc(g.dettaglio)}</strong></p>`:""}
+  <dl>${riga("Timbrature",g.timbrature.length?g.timbrature.map(x=>`<span class="timbro">${x}</span>`).join(""):g.con_cartellino?"nessuna":"cartellino non ancora caricato")}
+  ${g.minuti_certi?riga("Ore timbrate",oreMin(g.minuti_certi)):""}${g.minuti_presunti!=null?riga("Ipotesi",`${oreMin(g.minuti_presunti)} ${esc(g.ipotesi)}`):""}
+  ${g.ore_cartellino?riga("Ore Sfera",oreDec(g.ore_cartellino)):""}${riga("Ore Mago",g.ore_rapportino?oreDec(g.ore_rapportino):"nessuna")}
+  ${g.ore_excel!=null?riga("Excel",`${oreDec(g.ore_excel)} ${esc(g.sigla)}${g.diff?` <span class="tag att">${g.diff}</span>`:""}`):""}</dl>
+  <div id="commesse"></div>
+  <label>Causale<select id="cau"><option value="">—</option>${D.causali.map(x=>`<option ${x===g.causale?"selected":""}>${x}</option>`).join("")}</select></label>
+  <label>Nota<input type="text" id="nota" maxlength="200" value="${esc(g.nota)}"></label>
+  ${g.origine==="Excel"?'<p class="nota">Causale letta dal riepilogo Excel.</p>':""}
+  <button class="btn" id="salvaC">Salva causale</button>`;
+  if(g.ore_rapportino)commesse(p.badge,g.data);
+}
+async function commesse(b,d){
+  const el=$("commesse");el.innerHTML='<p class="nota">Lettura commesse da Mago…</p>';
+  try{
+    const j=await api(`/api/commesse?persona=${b}&giorno=${d}`);
+    if(b!==badge||d!==data)return;
+    el.innerHTML=j.righe.length?`<h3>Commesse su Mago</h3><table><tbody>${j.righe.map(r=>{
+      const altre=[["straord.",r.straordinarie],["viaggio",r.viaggio],["assenza",r.assenza]].filter(x=>x[1]).map(x=>`${x[0]} ${oreDec(x[1])}`).join(", ");
+      return `<tr><td><strong>${esc(r.commessa)||"senza commessa"}</strong> <span class="tag">${esc(r.azienda)}</span><br><span class="nota">${esc(r.descrizione)} · rapp. ${esc(r.rapportino)}${altre?" · di cui "+altre:""}</span></td><td class="n">${oreDec(r.ordinarie+r.straordinarie+r.viaggio+r.assenza)}</td></tr>`}).join("")}</tbody></table>`:"";
+  }catch(e){el.textContent=e.message}
+}
+
+function disegna(){
+  for(const [v,t] of [["pan","t-pan"],["sch","t-sch"]]){$("v-"+v).hidden=vista!==v;$(t).setAttribute("aria-selected",vista===v)}
+  if(!D)return;
+  avvisi();indicatori();
+  if(vista==="pan"){legenda();matrice()}else{elenco();scheda()}
+}
+function apri(b,d){badge=b;data=d||"";vista="sch";disegna();scrollTo(0,0)}
 async function stato(scegli){
   const s=await api("/api/stato");
   $("ver").textContent="SICIET HR · versione "+s.versione;
   $("mese").innerHTML=s.mesi.map(m=>`<option value="${m}">${MESI[+m.slice(5)-1]} ${m.slice(0,4)}</option>`).join("");
   if(scegli)$("mese").value=scegli;
-  if(s.mesi.length)await carica();else{$("agg").textContent="Nessun mese caricato"}
+  if(s.mesi.length)await carica();else $("agg").textContent="Nessun mese caricato";
 }
 async function carica(){
   $("agg").textContent="Lettura…";
-  try{D=await api("/api/mese?mese="+$("mese").value)}catch(e){$("agg").textContent=e.message;return}
+  try{D=await api("/api/mese?mese="+$("mese").value);D.persone=D.persone.filter(p=>p.azienda===AZIENDA)}catch(e){$("agg").textContent=e.message;return}
   $("csv").href="/api/esporta?mese="+D.mese;
-  $("agg").textContent=`Dati Mago aggiornati al ${dataOra(D.mago_letto_il)} · cartellini caricati il ${dataOra(D.caricato_il)}`;
+  $("agg").textContent=`Mago ${dataOra(D.mago_letto_il)} · cartellini ${D.caricato_il?dataOra(D.caricato_il):"non caricati"}${D.riepilogo_il?" · Excel "+dataOra(D.riepilogo_il):""}`;
+  const f=$("filtro").value||"manca";
+  $("filtro").innerHTML=`<option value="manca">chi ha mancanze</option><option value="rapportino">manca il rapportino</option><option value="timbratura">timbrature da sistemare</option>${D.riepilogo_il?'<option value="diff">Excel diverso da Mago</option>':""}<option value="tutti">tutti</option>`;
+  $("filtro").value=f;if(!$("filtro").value)$("filtro").value="manca";
   disegna();
 }
-const n=(p,k)=>p.conta[k]||0;
-const daChiarire=p=>n(p,"scoperto")+n(p,"incompleta")+n(p,"senza rapportino");
-function disegna(){
-  const somma=k=>D.persone.reduce((s,p)=>s+n(p,k),0);
-  $("kpi").innerHTML=[["Dipendenti",D.persone.length],["Giorni scoperti",somma("scoperto"),"crit"],["Timbrature incomplete",somma("incompleta")],["Senza rapportino",somma("senza rapportino")],["Giustificati",somma("giustificato")]].map(([t,v,c])=>`<div class="riquadro"><div class="et">${t}</div><div class="val ${c&&v?c:""}">${v}</div></div>`).join("");
-  const abb=D.persone.filter(p=>p.da_abbinare),dubbi=D.persone.filter(p=>p.lettura_dubbia);
-  $("avvisi").innerHTML=(abb.length?`<p>${abb.length} persone non sono abbinate a Mago (aprile la riga per indicare il codice): ${abb.map(p=>esc(p.cognome+" "+p.nome)).join(", ")}</p>`:"")+(dubbi.length?`<p>Per ${dubbi.length} persone le ore lette non coincidono con il totale stampato: controllare il cartellino di ${dubbi.map(p=>esc(p.cognome+" "+p.nome)).join(", ")}</p>`:"");
-  const q=$("cerca").value.trim().toLowerCase();
-  const lista=D.persone.filter(p=>(!q||(p.cognome+" "+p.nome).toLowerCase().includes(q))&&(!$("soli").checked||daChiarire(p)||p.da_abbinare||p.badge===aperto));
-  const num=(v,c)=>`<td class="n">${v?(c?`<span class="tag ${c}">${v}</span>`:v):"—"}</td>`;
-  $("righe").innerHTML=lista.map(p=>`<tr class="p" data-b="${p.badge}" tabindex="0"><td>${esc(p.cognome)} ${esc(p.nome)}</td><td>${p.amministrativo?"amministrativo":p.da_abbinare?'<span class="tag att">da abbinare</span>':"con rapportini"}</td>${num(n(p,"scoperto"),"crit")}${num(n(p,"incompleta"),"att")}${num(n(p,"senza rapportino"),"att")}${num(n(p,"fuori sede"))}${num(n(p,"giustificato"),"ok")}${num(n(p,"ok"))}<td>${p.badge===aperto?"▲":"▼"}</td></tr>${p.badge===aperto?dettaglio(p):""}`).join("")||`<tr><td colspan="9">Nessuno da mostrare.</td></tr>`;
-}
-function dettaglio(p){
-  const giorni=p.giorni.filter(g=>g.stato!=="ok"||g.causale);
-  return `<tr><td class="det" colspan="9" data-b="${p.badge}">
-  <div class="comandi" style="margin-bottom:.5rem"><label>Codice Mago <input class="cod" value="${esc(p.codici.join(", "))}" size="14"></label><label><input type="checkbox" class="amm" ${p.amministrativo?"checked":""}> amministrativo (niente rapportini)</label><button class="btn salvaP">Salva</button>
-  <span class="nota">${p.nomi_mago.length?"In Mago: "+esc(p.nomi_mago.join(" · ")):""}${p.proposte.length?"Forse: "+p.proposte.map(x=>esc(x.codice+" "+x.nome)).join(" · "):""}</span></div>
-  <table><thead><tr><th>Giorno</th><th>Timbrature</th><th class="n">Ore cartellino</th><th class="n">Ore rapportino</th><th>Situazione</th><th>Causale</th><th>Nota</th></tr></thead><tbody>
-  ${giorni.map(g=>`<tr data-d="${g.data}"><td>${g.g} ${giorno(g.data)}</td><td>${esc(g.timbrature.join("  "))||"—"}</td><td class="n">${g.ore_cartellino||"—"}</td><td class="n">${g.ore_rapportino||"—"}</td><td><span class="tag ${g.causale?"ok":STATI[g.stato][0]}">${STATI[g.stato][1]}</span></td>
-  <td><select class="cau" aria-label="Causale"><option value="">—</option>${D.causali.map(c=>`<option ${c===g.causale?"selected":""}>${c}</option>`).join("")}</select></td><td><input class="nt" aria-label="Nota" value="${esc(g.nota)}" maxlength="200"></td></tr>`).join("")||`<tr><td colspan="7">Tutti i giorni in regola.</td></tr>`}
-  </tbody></table></td></tr>`;
-}
-$("righe").addEventListener("click",async e=>{
-  const r=e.target.closest("tr.p");
-  if(r){aperto=aperto===r.dataset.b?"":r.dataset.b;disegna();return}
-  if(e.target.classList.contains("salvaP")){
-    const td=e.target.closest("td.det");
-    try{await api("/api/persona",{badge:td.dataset.b,codici:td.querySelector(".cod").value.split(","),amministrativo:td.querySelector(".amm").checked});await carica()}catch(err){alert(err.message)}
-  }
-});
-$("righe").addEventListener("keydown",e=>{if(e.key==="Enter"&&e.target.matches("tr.p"))e.target.click()});
-$("righe").addEventListener("change",async e=>{
-  if(!e.target.matches(".cau,.nt"))return;
-  const tr=e.target.closest("tr[data-d]"),badge=e.target.closest("td.det").dataset.b,causale=tr.querySelector(".cau").value,nota=tr.querySelector(".nt").value;
-  const g=D.persone.find(p=>p.badge===badge).giorni.find(x=>x.data===tr.dataset.d);
-  if(!causale&&!g.causale)return;
-  if(!$("chi").value.trim()){alert("Scrivi prima il tuo nome in «Chi inserisce».");$("chi").focus();disegna();return}
-  try{
-    await api("/api/causale",{badge,data:g.data,causale,nota});
-    const p=D.persone.find(p=>p.badge===badge),prima=g.causale&&g.stato!=="ok"?"giustificato":g.stato,dopo=causale&&g.stato!=="ok"?"giustificato":g.stato;
-    p.conta[prima]--;p.conta[dopo]=(p.conta[dopo]||0)+1;g.causale=causale;g.nota=causale?nota:"";disegna();
-  }catch(err){alert(err.message)}
-});
-$("file").onchange=e=>{
-  const f=e.target.files[0];e.target.value="";if(!f)return;
-  const r=new FileReader();
-  r.onload=async()=>{
-    $("agg").textContent="Lettura del PDF…";
-    try{const j=await api("/api/cartellini",{pdf:r.result.split(",")[1]});aperto="";await stato(j.mese)}catch(err){alert(err.message);$("agg").textContent=""}
-  };
-  r.readAsDataURL(f);
+$("t-pan").onclick=()=>{vista="pan";disegna()};
+$("t-sch").onclick=()=>{vista="sch";if(!badge&&D)badge=visibili()[0]?.badge||"";disegna()};
+$("matrice").onclick=e=>{const b=e.target.closest("button");if(b)apri(b.closest("tr").dataset.b,b.dataset.d)};
+$("elenco").onclick=e=>{const b=e.target.closest("button");if(b){badge=b.dataset.b;data="";const y=$("elenco").scrollTop;disegna();$("elenco").scrollTop=y}};
+$("persona").onclick=async e=>{
+  const g=e.target.closest("button.g"),passo=e.target.dataset.passo;
+  if(g){data=g.dataset.d;scheda();return}
+  if(passo){const l=[...D.persone].sort((a,b)=>nome(a).localeCompare(nome(b),"it")),i=l.findIndex(p=>p.badge===badge);badge=l[(i+ +passo+l.length)%l.length].badge;data="";disegna();return}
+  if(e.target.id==="salvaP"){try{await api("/api/persona",{badge,codici:$("cod").value.split(","),amministrativo:$("amm").checked,azienda:$("az").value});await carica()}catch(err){alert(err.message)}}
 };
-$("mese").onchange=()=>{aperto="";carica()};
-$("cerca").oninput=$("soli").onchange=()=>D&&disegna();
+$("giorno").onclick=async e=>{
+  if(e.target.id!=="salvaC")return;
+  if(!$("chi").value.trim()){alert("Scrivi prima il tuo nome in «Chi inserisce».");$("chi").focus();return}
+  e.target.disabled=true;
+  try{await api("/api/causale",{badge,data,causale:$("cau").value,nota:$("nota").value});await carica()}catch(err){alert(err.message);e.target.disabled=false}
+};
+function leggiFile(id,url,campo,attesa,poi){
+  $(id).onchange=e=>{
+    const f=e.target.files[0];e.target.value="";if(!f)return;
+    const r=new FileReader();
+    r.onload=async()=>{$("agg").textContent=attesa;try{await poi(await api(url,{[campo]:r.result.split(",")[1]}))}catch(err){alert(err.message);$("agg").textContent=""}};
+    r.readAsDataURL(f);
+  };
+}
+leggiFile("file","/api/cartellini","pdf","Lettura del PDF…",j=>stato(j.mese));
+leggiFile("xls","/api/riepilogo","xls","Lettura del riepilogo…",j=>{if(!j.cartellini)alert("Riepilogo salvato: per vederlo carica anche i cartellini dello stesso mese.");return stato(j.cartellini?j.mese:$("mese").value)});
+$("mese").onchange=()=>{data="";carica()};
+$("cerca").oninput=$("filtro").onchange=$("ordine").onchange=()=>D&&matrice();
+$("cerca2").oninput=()=>D&&elenco();
 $("chi").value=ls.get("siciet_hr_nome");$("chi").onchange=()=>ls.set("siciet_hr_nome",$("chi").value.trim());
-stato();
+disegna();stato();
 </script>
 </body>
 </html>

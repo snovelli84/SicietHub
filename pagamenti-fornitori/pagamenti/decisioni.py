@@ -12,6 +12,8 @@ import threading
 from datetime import date, datetime
 from pathlib import Path
 
+from pagamenti import aziende
+
 RADICE = Path(__file__).resolve().parent.parent
 DB = RADICE / "data/decisioni.db"
 CFG = json.loads((RADICE / "config/predefinite.json").read_text(encoding="utf-8"))
@@ -35,8 +37,9 @@ CREATE TABLE IF NOT EXISTS solleciti (fattura_id INTEGER NOT NULL, commessa TEXT
 
 
 def _conn():
-    DB.parent.mkdir(exist_ok=True)
-    c = sqlite3.connect(DB, timeout=10)
+    db = aziende.percorso(DB)
+    db.parent.mkdir(exist_ok=True)
+    c = sqlite3.connect(db, timeout=10)
     c.row_factory = sqlite3.Row
     c.executescript(SCHEMA)
     return c

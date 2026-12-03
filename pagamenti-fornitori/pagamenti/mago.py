@@ -16,6 +16,7 @@ RADICE = Path(__file__).resolve().parent.parent
 COMMESSE = RADICE.parent / "dashboard-commesse"
 sys.path.insert(0, str(COMMESSE))
 from pipeline import sorgente_sql  # noqa: E402
+from pagamenti import aziende  # noqa: E402
 
 CFG = json.loads((RADICE / "config/predefinite.json").read_text(encoding="utf-8"))
 M = CFG["mago"]
@@ -73,17 +74,21 @@ def connetti():
     loc = COMMESSE / "config/sql.json"
     if loc.exists():
         sql.update(json.loads(loc.read_text(encoding="utf-8")))
+    if aziende.corrente() != "siciet":
+        sql["database"] = aziende.AZIENDE[aziende.corrente()]["db"]
     return sorgente_sql.connetti(sql)
 
 
 def _sel(conn, nome, params=()):
-    sorgente_sql.Q["_pagamenti"] = Q[nome]          # stesso controllo «solo SELECT» della pipeline delle commesse
-    return sorgente_sql._select(conn, "_pagamenti", params)
+    # stesso controllo «solo SELECT» della pipeline delle commesse; la vista degli allegati è quella dell'azienda
+    chiave = "_pagamenti_" + aziende.corrente() + "_" + nome
+    sorgente_sql.Q[chiave] = Q[nome].replace(VISTA, VISTA.replace("SICIET_DMS_M4", aziende.AZIENDE[aziende.corrente()]["dms"]))
+    return sorgente_sql._select(conn, chiave, params)
 
 
 def capi_commesse():
     """codice commessa (5 caratteri) -> capo, dal perimetro di SICIET Commesse."""
-    f = COMMESSE / "dist/ia/commesse.json"
+    f = COMMESSE / ("dist/ia/commesse.json" if aziende.corrente() == "siciet" else "dist/icem/ia/commesse.json")
     try:
         return {c["codice"]: c["capo"] for c in json.loads(f.read_text(encoding="utf-8"))["commesse"]}
     except (FileNotFoundError, KeyError, json.JSONDecodeError):
@@ -197,20 +202,34 @@ def estrai():
     finally:
         conn.close()
     dati = costruisci(raw, capi_commesse())
-    out = RADICE / "data/fatture.json"
-    out.parent.mkdir(exist_ok=True)
+    out = aziende.percorso(RADICE / "data/fatture.json")
+    out.parent.mkdir(parents=True, exist_ok=True)
     tmp = out.with_suffix(".tmp")
     tmp.write_text(json.dumps(dati, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     tmp.replace(out)
     n_all = sum(1 for f in dati["fatture"] if f["allegati"])
-    print(f"Estrazione {dati['estratto_il']}: {len(dati['fatture'])} fatture fornitori da pagare, {n_all} con allegati -> {out}")
+    print(f"Estrazione {aziende.corrente().upper()} {dati['estratto_il']}: {len(dati['fatture'])} fatture fornitori da pagare, {n_all} con allegati -> {out}")
     from pagamenti import decisioni
     try:
-        soglia = float(json.loads((RADICE / "data/impostazioni.json").read_text(encoding="utf-8")).get("soglia_euro"))
+        soglia = float(json.loads(aziende.percorso(RADICE / "data/impostazioni.json").read_text(encoding="utf-8")).get("soglia_euro"))
     except (FileNotFoundError, TypeError, ValueError, json.JSONDecodeError):
         soglia = float(CFG["impostazioni"]["soglia_euro"])
     n = decisioni.solleciti(dati["fatture"], soglia)
     print(f"Avvisi ai capi registrati: {n}")
+
+
+def estrai_tutte():
+    """SICIET e ICEM; un problema su una non ferma l'altra."""
+    errori = 0
+    for a in aziende.AZIENDE:
+        try:
+            with aziende.per(a):
+                estrai()
+        except Exception as e:                                  # noqa: BLE001
+            errori += 1
+            print(f"ERRORE estrazione {a.upper()}: {type(e).__name__} {str(e)[:200]}")
+    if errori:
+        sys.exit(1)
 
 
 def dettaglio(documento_id):
@@ -251,4 +270,4 @@ def allegato(allegato_id, max_mb=30):
 
 
 if __name__ == "__main__":
-    estrai()
+    estrai_tutte()

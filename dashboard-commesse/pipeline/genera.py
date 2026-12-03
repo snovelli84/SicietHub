@@ -1,11 +1,16 @@
 """Genera dist/index.html: pagina unica, tutto incorporato (dati, grafici, esportazione Excel).
 Nessun servizio esterno: si apre anche con doppio clic (file://) o da una cartella di rete."""
-import base64, json, os, re, sys
+import base64, importlib.util, json, os, re, sys
 from collections import defaultdict
 from datetime import date
 from pathlib import Path
 
 RADICE = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(RADICE))
+from pipeline import icem  # noqa: E402
+_spec = importlib.util.spec_from_file_location("veste", RADICE.parent / "design/aziende.py")
+VESTE = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(VESTE)
 
 
 def _mese(d):
@@ -65,20 +70,26 @@ def cifra(testo, password, comprimi=False):
     return dict(salt=b(salt), iv=b(iv), iter=ITER, dati=b(ct), compresso=bool(comprimi))
 
 
-def _versione():
+def _versione(avanza=True):
     """Numero di versione: major.minor da config/versione.json, build incrementale a ogni generazione."""
     from datetime import datetime
     f = RADICE / "config/versione.json"
     v = json.loads(f.read_text(encoding="utf-8")) if f.exists() else {"major": 1, "minor": 0, "build": 0}
-    v["build"] += 1
-    f.write_text(json.dumps(v, indent=2) + "\n", encoding="utf-8")
+    v["build"] += avanza
+    if avanza:
+        f.write_text(json.dumps(v, indent=2) + "\n", encoding="utf-8")
     return f"{v['major']}.{v['minor']}.{v['build']} · generata il {datetime.now().strftime('%d/%m/%Y %H:%M')}"
 
 
-def main(pubblica=True):
+def main(pubblica=True, azienda="siciet"):
+    di_icem = azienda == "icem"
+    cartella_dati = RADICE / "data/icem" if di_icem else RADICE / "data"
+    uscita = RADICE / "dist/icem" if di_icem else RADICE / "dist"
     cfg = json.load(open(RADICE / "config/soglie.json", encoding="utf-8"))
-    d = json.load(open(RADICE / "data/commesse.json", encoding="utf-8"))
-    rec = json.load(open(RADICE / "data/riconciliazione.json", encoding="utf-8"))
+    if di_icem:
+        cfg, pubblica = icem.configura(cfg), False
+    d = json.load(open(cartella_dati / "commesse.json", encoding="utf-8"))
+    rec = json.load(open(cartella_dati / "riconciliazione.json", encoding="utf-8"))
     sql = d.get("modalita") == "sql"
     if sql:      # dati estratti direttamente da Mago (sql_aggiorna.py)
         agg = date.fromisoformat(d["estratto_il"][:10])
@@ -96,10 +107,10 @@ def main(pubblica=True):
     dati = dict(aggiornato_al=agg.strftime("%d/%m/%Y"), oggi=oggi.isoformat(), soglie=cfg, commesse=commesse,
                 riconciliazione=rec_sint, escluse={k: len(v) for k, v in d.get("escluse", {}).items()},
                 fatturato_tipologie=d.get("fatturato_tipologie"))
-    ver = _versione()
+    ver = _versione(avanza=not di_icem)
     dati["versione"] = ver
     ov = {k: v for k, v in json.load(open(RADICE / "config/override.json", encoding="utf-8")).items() if not k.startswith("_")}
-    dati["override"] = ov
+    dati["override"] = {} if di_icem else ov
     sorgenti = None if sql else json.load(open(RADICE / "data/sorgenti.json", encoding="utf-8"))
     from datetime import datetime as _dt
     payload = dict(dati=dati, sorgenti=sorgenti, generato=_dt.now().isoformat(timespec="seconds"))
@@ -109,6 +120,8 @@ def main(pubblica=True):
     logo = web / "logo"
     svg = (logo / "scritta.svg").read_text(encoding="utf-8").replace(' role="img" aria-label="Commesse"', ' aria-hidden="true" focusable="false"')
     fav = base64.b64encode((logo / "favicon-32.png").read_bytes()).decode()
+    if di_icem:
+        html = icem.vesti(html, RADICE.parent / "design")
     html = (html.replace("__LOGO_MARK__", (logo / "mark_120.b64").read_text().strip())
             .replace("__LOGO_SVG_GATE__", svg.replace('id="g"', 'id="gg"').replace("url(#g)", "url(#gg)"))
             .replace("__LOGO_SVG__", svg).replace("__FAVICON__", fav))
@@ -118,10 +131,11 @@ def main(pubblica=True):
                 .replace("/*MOTORE*/", (web / "js" / "motore.js").read_text(encoding="utf-8").replace("</script", "<\\/script"))
                 .replace("/*DATI*/", blocco.replace("</", "<\\/")))
     raw = json.dumps(payload, ensure_ascii=False)
-    out = pagina("const DATI_CHIARI = " + raw + ";")
-    (RADICE / "dist").mkdir(exist_ok=True)
-    (RADICE / "dist/index.html").write_text(out, encoding="utf-8")
-    print(f"dist/index.html generato ({len(out)//1024} KB), dati aggiornati al {dati['aggiornato_al']}")
+    # il selettore SICIET / ICEM sta solo nella pagina locale, non in quella pubblicata
+    out = VESTE.vesti_commesse(pagina("const DATI_CHIARI = " + raw + ";"), azienda)
+    uscita.mkdir(parents=True, exist_ok=True)
+    (uscita / "index.html").write_text(out, encoding="utf-8")
+    print(f"{uscita.relative_to(RADICE)}/index.html generato ({len(out)//1024} KB), dati aggiornati al {dati['aggiornato_al']}")
     # Versione per il sito pubblico: dati cifrati (AES-256-GCM, chiave da password con PBKDF2)
     pw = os.environ.get("SICIET_DASHBOARD_PASSWORD") or (
         (RADICE / "config/password.txt").read_text(encoding="utf-8").strip() if (RADICE / "config/password.txt").exists() else "")

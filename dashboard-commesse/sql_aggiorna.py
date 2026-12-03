@@ -1,6 +1,6 @@
 """Estrae i dati direttamente da Mago4 (SQL Server, sola lettura) e rigenera la dashboard.
 
-Uso:   python3 sql_aggiorna.py              estrae, controlla, rigenera dist/index.html
+Uso:   python3 sql_aggiorna.py              estrae, controlla, rigenera dist/index.html (SICIET) e dist/icem/ (ICEM)
        python3 sql_aggiorna.py --verifica   estrae e stampa SOLO i controlli sui valori noti
 Credenziali: variabile SICIET_SQL_PASSWORD oppure Portachiavi di macOS (vedi README)."""
 import json, sys
@@ -9,21 +9,29 @@ from pathlib import Path
 
 R = Path(__file__).resolve().parent
 sys.path.insert(0, str(R))
-from pipeline import sorgente_sql, genera, esporta_ia  # noqa: E402
+from pipeline import sorgente_sql, genera, esporta_ia, icem  # noqa: E402
 
 
-def main(argv):
+def main(argv, azienda="siciet"):
+    di_icem = azienda == "icem"
+    dati = R / "data/icem" if di_icem else R / "data"
     cfg = json.load(open(R / "config/soglie.json", encoding="utf-8"))
     sql_cfg = R / "config/sql.json"
     if sql_cfg.exists():                      # impostazioni locali (server, database, utente), non versionate
         cfg["sql"].update(json.load(open(sql_cfg, encoding="utf-8")))
-    ov = {k: v for k, v in json.load(open(R / "config/override.json", encoding="utf-8")).items() if not k.startswith("_")}
+    if di_icem:
+        cfg = icem.configura(cfg)
+    ov = {} if di_icem else {k: v for k, v in json.load(open(R / "config/override.json", encoding="utf-8")).items() if not k.startswith("_")}
     f_att = R / "config/verifica_sql.local.json"      # valori veri di riferimento: file locale, non versionato
+    if di_icem:
+        f_att = dati / "nessuna-verifica.json"                # nessun valore di riferimento per ICEM
     attesi = json.load(open(f_att, encoding="utf-8")) if f_att.exists() else {}
 
     conn = sorgente_sql.connetti(cfg["sql"])
     try:
         raw = sorgente_sql.leggi(conn, cfg)
+        if di_icem:
+            raw["responsabili"] = icem.nomi_capi(conn, raw["responsabili"])
     finally:
         conn.close()
     commesse, escluse = sorgente_sql.costruisci(raw, cfg, ov)
@@ -47,17 +55,30 @@ def main(argv):
         return
     if f_att.exists():
         sorgente_sql.aggiorna_riferimenti(f_att, attesi, ver, datetime.now().isoformat(timespec="seconds"))
-    (R / "data").mkdir(exist_ok=True)
+    dati.mkdir(parents=True, exist_ok=True)
     adesso = datetime.now()
     json.dump(dict(modalita="sql", estratto_il=adesso.isoformat(timespec="seconds"), commesse=commesse, fatturato_tipologie=ft,
                    fuori_perimetro=[], escluse=escluse, freschezza=fre),
-              open(R / "data/commesse.json", "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+              open(dati / "commesse.json", "w", encoding="utf-8"), ensure_ascii=False, indent=1)
     json.dump(dict(modalita="sql", estratto_il=adesso.isoformat(timespec="seconds"), verifiche=ver, freschezza=fre),
-              open(R / "data/riconciliazione.json", "w", encoding="utf-8"), ensure_ascii=False, indent=1)
-    genera.main(pubblica="--pubblica" in argv)
-    cartella = esporta_ia.esporta(commesse, cfg, adesso.isoformat(timespec="seconds"), fre, R / "dist/ia", ft)
+              open(dati / "riconciliazione.json", "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+    genera.main(pubblica="--pubblica" in argv and not di_icem, azienda=azienda)
+    cartella = esporta_ia.esporta(commesse, cfg, adesso.isoformat(timespec="seconds"), fre, R / ("dist/icem/ia" if di_icem else "dist/ia"), ft)
     print(f"Dati per ARIA scritti in {cartella}")
 
 
+def tutte(argv):
+    """SICIET e poi ICEM: un problema su ICEM non tocca i dati di SICIET."""
+    main(argv)
+    if "--verifica" in argv:
+        return
+    try:
+        print("--- ICEM")
+        main(argv, "icem")
+    except Exception as e:                                      # noqa: BLE001
+        print(f"ERRORE ICEM: {type(e).__name__} {str(e)[:200]}")
+        sys.exit(1)
+
+
 if __name__ == "__main__":
-    main(sys.argv[1:])
+    tutte(sys.argv[1:])
