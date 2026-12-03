@@ -25,7 +25,7 @@
 html{font-size:16px}
 body{margin:0;background:var(--bg);color:var(--ink);font:1rem/1.45 system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif}
 header{background:var(--card);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:5}
-.top{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem 1.25rem;padding:.75rem 1rem;max-width:1400px;margin:0 auto}
+.top{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem 1.25rem;padding:.75rem 1rem;max-width:var(--largo);margin:0 auto}
 h1{font-size:1.2rem;margin:0;color:var(--brand)}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .lockup{display:inline-flex;align-items:center;gap:10px;background:var(--logo-plate);border-radius:8px;padding:4px 10px 4px 6px}
@@ -35,11 +35,11 @@ h1{font-size:1.2rem;margin:0;color:var(--brand)}
 @media (max-width:640px){.lockup img{height:26px}.lockup svg{height:12px}.lockup .rule{height:20px}}
 .agg{color:var(--muted);font-size:.9rem;margin-left:auto}
 .agg strong{color:var(--ink)}
-nav{display:flex;gap:.25rem;overflow-x:auto;padding:0 1rem;max-width:1400px;margin:0 auto}
+nav{display:flex;gap:.25rem;overflow-x:auto;padding:0 1rem;max-width:var(--largo);margin:0 auto}
 nav button{border:0;background:none;color:var(--muted);padding:.65rem .9rem;font:inherit;cursor:pointer;border-bottom:3px solid transparent;white-space:nowrap}
 nav button[aria-selected="true"]{color:var(--brand);border-color:var(--brand);font-weight:600}
 button:focus-visible,select:focus-visible,input:focus-visible,a:focus-visible{outline:3px solid var(--brand);outline-offset:2px}
-main{max-width:1400px;margin:0 auto;padding:1rem}
+main{max-width:var(--largo);margin:0 auto;padding:1rem}
 section[hidden]{display:none}
 h2{font-size:1.25rem;margin:.25rem 0 .75rem}
 h3{font-size:1rem;margin:0 0 .5rem}
@@ -73,7 +73,7 @@ thead th[aria-sort="ascending"]::after{content:" ▲"} thead th[aria-sort="desce
 td.desc{white-space:normal;min-width:220px;max-width:340px}
 .tab-wrap{max-height:460px}
 .vista{background:var(--neutro-bg);border-top:1px solid var(--line)}
-.vista .in{max-width:1400px;margin:0 auto;padding:.5rem 1rem;display:flex;flex-wrap:wrap;gap:.5rem 1rem;align-items:center;font-size:.88rem}
+.vista .in{max-width:var(--largo);margin:0 auto;padding:.5rem 1rem;display:flex;flex-wrap:wrap;gap:.5rem 1rem;align-items:center;font-size:.88rem}
 .vista label{display:inline-flex;gap:.3rem;align-items:center}
 .vista select,.vista input[type=number]{min-width:0;padding:.25rem .35rem}
 .vista input[type=number]{width:4.2rem}
@@ -149,6 +149,15 @@ tbody tr[data-cod]{cursor:pointer} tbody tr[data-cod]:focus-visible{outline:2px 
 #gate input{min-width:0;width:100%}
 #gate .err{color:var(--crit);min-height:1.4em;font-size:.9rem}
 body.bloccato header,body.bloccato main,body.bloccato footer{display:none}
+
+/* monitor aziendali: FHD 1920 e QHD 2560 (in QHD tutto cresce insieme: testi in rem, larghezza, marchio) */
+:root{--largo:1840px}
+@media (min-width:2200px){
+  :root{--largo:2440px}
+  html{font-size:19px}
+  .lockup img{height:38px}.lockup .rule{height:31px}.lockup svg{height:18px}
+  .chart{min-height:420px}
+}
 </style>
 </head>
 <body>
@@ -320,7 +329,7 @@ body.bloccato header,body.bloccato main,body.bloccato footer{display:none}
 </main>
 <dialog id="dett" aria-labelledby="dett-t"><div class="dh"><div><h2 id="dett-t"></h2><div class="sub" id="dett-s"></div></div><button type="button" id="dett-x" aria-label="Chiudi il dettaglio">Chiudi ✕</button></div><div class="dc" id="dett-c"></div></dialog>
 <dialog id="cf" aria-labelledby="cf-t"><div class="dh"><div><h2 id="cf-t"></h2><div class="sub" id="cf-s"></div></div><button type="button" id="cf-x" aria-label="Chiudi il cash flow">Chiudi ✕</button></div><div class="dc" id="cf-c"></div></dialog>
-<footer class="nota" id="fonte" style="max-width:1400px;margin:0 auto;padding:1rem">Fonte: esportazioni Mago4 (Prospetto Margine Economico, Elenco Commesse, Ordini da cliente). Commesse in economia (SM, SL, SF) escluse. Costi diretti dal Prospetto Margine Economico.<br><strong>Versione __VERSIONE__</strong> · dati aggiornati al <span id="ver-agg"></span></footer>
+<footer class="nota" id="fonte" style="max-width:var(--largo);margin:0 auto;padding:1rem">Fonte: esportazioni Mago4 (Prospetto Margine Economico, Elenco Commesse, Ordini da cliente). Commesse in economia (SM, SL, SF) escluse. Costi diretti dal Prospetto Margine Economico.<br><strong>Versione __VERSIONE__</strong> · dati aggiornati al <span id="ver-agg"></span></footer>
 
 <script>/*CHART*/</script>
 <script>/*XLSX*/</script>
@@ -433,7 +442,7 @@ $("#btn-stampa").addEventListener("click",()=>{ vai("cruscotto"); setTimeout(()=
 const charts = {};
 function grafico(id, cfg){
   if(charts[id]) charts[id].destroy();
-  Chart.defaults.color = css("--muted"); Chart.defaults.borderColor = css("--line");
+  Chart.defaults.color = css("--muted"); if (innerWidth >= 2200) Chart.defaults.font.size = 15; Chart.defaults.borderColor = css("--line");
   Chart.defaults.font.family = getComputedStyle(document.body).fontFamily;
   charts[id] = new Chart($("#"+id), cfg);
 }
@@ -1115,7 +1124,7 @@ if(DATI.riconciliazione.modalita==="sql" && DATI.riconciliazione.freschezza){
   const fr=DATI.riconciliazione.freschezza;
   document.querySelector("#ver-agg").insertAdjacentHTML("afterend"," · riepilogo di Mago ricalcolato il "+esc(fmtDT(fr.ricalcolo_il)));
   if(fr.stato!=="ok" || !fr.lettura_coerente)
-    document.querySelector("header").insertAdjacentHTML("afterend",`<div role="alert" class="nota" style="max-width:1400px;margin:.5rem auto;padding:.7rem 1rem;border:2px solid var(--crit,#b00020);border-radius:8px"><strong>■ Dati da non considerare aggiornati.</strong> ${fr.stato==="scaduto"?"L'analisi economica di Mago non viene ricalcolata dal "+esc(fmtDT(fr.ricalcolo_il))+" (soglia: "+fr.soglia_ore+" ore).":fr.stato==="sconosciuto"?"Non risulta la data dell'ultimo ricalcolo dell'analisi economica.":"Il riepilogo è cambiato durante la lettura."} I ricavi potrebbero non includere i movimenti recenti.</div>`);
+    document.querySelector("header").insertAdjacentHTML("afterend",`<div role="alert" class="nota" style="max-width:var(--largo);margin:.5rem auto;padding:.7rem 1rem;border:2px solid var(--crit,#b00020);border-radius:8px"><strong>■ Dati da non considerare aggiornati.</strong> ${fr.stato==="scaduto"?"L'analisi economica di Mago non viene ricalcolata dal "+esc(fmtDT(fr.ricalcolo_il))+" (soglia: "+fr.soglia_ore+" ore).":fr.stato==="sconosciuto"?"Non risulta la data dell'ultimo ricalcolo dell'analisi economica.":"Il riepilogo è cambiato durante la lettura."} I ricavi potrebbero non includere i movimenti recenti.</div>`);
 }
 initVista(); applica();
 vai((location.hash||"#cruscotto").slice(1));

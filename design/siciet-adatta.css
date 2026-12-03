@@ -1,0 +1,29 @@
+/* Stile comune SICIET applicato alle pagine nate per il sito pubblico (Energia, PDR 125) quando girano sul Mac mini.
+   Si carica dopo il loro <style>: stessa testata, schede, riquadri e misure degli altri servizi (vedi siciet.css). */
+:root{--brand:#1f4e8c;--bg:#f4f6f9;--card:#fff;--text:#1b2430;--muted:#5a6676;--border:#dde3ea;--chip:#eceff3;--shadow:none;--logo-plate:transparent;--largo:1840px}
+@media (prefers-color-scheme:dark){:root{--brand:#7fb0ee;--bg:#10151c;--card:#1a212b;--text:#e8edf3;--muted:#9aa7b8;--border:#2c3644;--chip:#242d39;--shadow:none;--logo-plate:#fff}}
+html{font-size:16px}
+body{font:1rem/1.45 system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif}
+header{background:var(--card);color:var(--text);border-bottom:1px solid var(--border);padding:.75rem max(1rem,calc((100% - var(--largo))/2 + 1rem));gap:.5rem 1.25rem}
+header h1{color:var(--brand);font-size:1.05rem}
+header small{color:var(--muted);opacity:1}
+header .btn{background:none;color:var(--brand);border-color:var(--brand);border-radius:6px}
+.btn{border-radius:6px}
+.btn.primary,.filtri button.on{color:#fff}
+@media (prefers-color-scheme:dark){.btn.primary,.filtri button.on,#toast{color:#0d1a2b}}
+header .lockup{display:inline-flex;align-items:center;gap:10px;background:var(--logo-plate);border-radius:8px;padding:4px 10px 4px 6px}
+header .lockup img{height:32px;width:auto;display:block}
+header .lockup .rule{width:2px;height:26px;border-radius:1px;background:linear-gradient(180deg,#1472B8 0%,#82BA3A 100%)}
+header .lockup img.scritta{height:15px}
+nav{gap:.25rem;padding:0 max(1rem,calc((100% - var(--largo))/2 + 1rem))}
+nav button,nav button.on{background:none;border:0;border-bottom:3px solid transparent;border-radius:0;padding:.65rem .9rem;color:var(--muted);font-size:1rem}
+nav button.on{color:var(--brand);border-color:var(--brand);font-weight:600}
+main,footer#ver{max-width:var(--largo)}
+main{padding:1rem}
+.card,.ind{border-radius:10px}
+@media (min-width:2200px){
+  :root{--largo:2440px}
+  html{font-size:19px}
+  header .lockup img{height:38px}header .lockup .rule{height:31px}header .lockup img.scritta{height:18px}
+  .chartbox{height:380px}.scroll{max-height:760px}
+}

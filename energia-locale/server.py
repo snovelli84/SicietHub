@@ -66,6 +66,21 @@ def pagina(html=None, passaggio=None):
     html, n = re.subn(r"\navvia\(\);\n</script>", lambda _: "\n" + aggiunte + "avvia();\n</script>", html)
     if n != 1:
         raise RuntimeError("pagina cambiata: fine dello script non trovata")
+    return vesti(html)
+
+
+LOCKUP = ('<a class="lockup" href="./" aria-label="SICIET Energia"><img alt="" src="/design/logo/mark.png">'
+          '<span class="rule" aria-hidden="true"></span><img class="scritta" alt="" src="/design/logo/energia.svg"></a>')
+VESTE = ('<link rel="stylesheet" href="/design/siciet-adatta.css">\n'
+         '<script>addEventListener("DOMContentLoaded",()=>{if(window.Chart&&innerWidth>=2200)Chart.defaults.font.size=15})</script>\n</head>')
+
+
+def vesti(html):
+    """Stile comune SICIET (design/siciet-adatta.css) e marchio degli altri servizi."""
+    for cerca, metti in ((r'<a class="lockup" href="\./"[^\n]*?</a>', LOCKUP), (r"</head>", VESTE)):
+        html, n = re.subn(cerca, lambda _: metti, html)
+        if n != 1:
+            raise RuntimeError(f"pagina cambiata, punto da adattare non trovato: {cerca[:50]}")
     return html
 
 

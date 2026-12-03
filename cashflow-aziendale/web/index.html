@@ -100,7 +100,7 @@ function disegna(){
   ds.push({type:"line",label:"Saldo progressivo",data:RR.map(r=>Math.round(r.progressivo)),borderColor:css("--brand"),backgroundColor:css("--brand"),tension:.2,pointRadius:2});
   if(D.fidi) ds.push({type:"line",label:"Saldo + fidi",data:RR.map(r=>Math.round(r.progressivo+D.fidi)),borderColor:css("--brand"),borderDash:[5,4],pointRadius:0});
   if(grafico) grafico.destroy();
-  Chart.defaults.color=css("--muted"); Chart.defaults.borderColor=css("--line");
+  Chart.defaults.color=css("--muted");if(innerWidth>=2200)Chart.defaults.font.size=15; Chart.defaults.borderColor=css("--line");
   grafico=new Chart($("#ch"),{data:{labels:L,datasets:ds},options:{maintainAspectRatio:false,interaction:{mode:"index",intersect:false},
     plugins:{tooltip:{callbacks:{label:c=>` ${c.dataset.label}: ${eur0(c.parsed.y)}`}}},
     scales:{x:{stacked:true},y:{stacked:true,ticks:{callback:v=>Math.abs(v)>=1e6?(v/1e6).toLocaleString("it-IT",{maximumFractionDigits:1})+" M€":nf0.format(v/1000)+" k€"}}}}});

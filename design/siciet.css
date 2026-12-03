@@ -28,7 +28,7 @@ a{color:var(--brand)}
 
 /* testata: marchio + scritta del servizio + stato aggiornamento a destra */
 header{background:var(--card);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:5}
-.top{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem 1.25rem;padding:.75rem 1rem;max-width:1600px;margin:0 auto}
+.top{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem 1.25rem;padding:.75rem 1rem;max-width:var(--largo);margin:0 auto}
 header h1{font-size:1.2rem;margin:0;color:var(--brand)}
 .agg{color:var(--muted);font-size:.9rem;margin-left:auto}
 .agg strong{color:var(--ink)}
@@ -39,10 +39,10 @@ header h1{font-size:1.2rem;margin:0;color:var(--brand)}
 .lockup .rule{width:2px;height:26px;border-radius:1px;background:linear-gradient(180deg,#1472B8 0%,#82BA3A 100%)}
 .lockup svg,.lockup img.scritta{height:15px;width:auto;display:block}
 @media (max-width:640px){.lockup img{height:26px}.lockup svg,.lockup img.scritta{height:12px}.lockup .rule{height:20px}}
-nav.schede{display:flex;gap:.25rem;overflow-x:auto;padding:0 1rem;max-width:1600px;margin:0 auto}
+nav.schede{display:flex;gap:.25rem;overflow-x:auto;padding:0 1rem;max-width:var(--largo);margin:0 auto}
 nav.schede button,nav.schede a{border:0;background:none;color:var(--muted);padding:.65rem .9rem;font:inherit;cursor:pointer;border-bottom:3px solid transparent;white-space:nowrap;text-decoration:none}
 nav.schede [aria-selected="true"],nav.schede .attiva{color:var(--brand);border-color:var(--brand);font-weight:600}
-main{max-width:1600px;margin:0 auto;padding:1rem}
+main{max-width:var(--largo);margin:0 auto;padding:1rem}
 h2{font-size:1.25rem;margin:.25rem 0 .75rem}
 h3{font-size:1rem;margin:0 0 .5rem}
 .muto,.nota{color:var(--muted);font-size:.88rem}
@@ -89,3 +89,12 @@ tr.tot td{font-weight:650;background:var(--neutro-bg)}
 /* finestre */
 dialog{border:1px solid var(--line);border-radius:12px;background:var(--bg);color:var(--ink);padding:0}
 dialog::backdrop{background:rgba(10,15,22,.55)}
+
+/* monitor aziendali: FHD 1920 e QHD 2560 (in QHD tutto cresce insieme: testi in rem, larghezza, marchio) */
+:root{--largo:1840px}
+@media (min-width:2200px){
+  :root{--largo:2440px}
+  html{font-size:19px}
+  .lockup img{height:38px}.lockup .rule{height:31px}.lockup svg,.lockup img.scritta{height:18px}
+  .chart{min-height:420px}
+}

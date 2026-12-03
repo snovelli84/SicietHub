@@ -12,6 +12,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 QUI = Path(__file__).resolve().parent
+DESIGN = QUI.parent / "design"
 PAGINA = QUI.parent / "pdr"
 DB = QUI / "data" / "pdr.db"
 _s = importlib.util.spec_from_file_location("archivio_pdr", QUI.parent / "energia-locale" / "archivio.py")
@@ -39,7 +40,17 @@ def pagina(html=None):
         html, n = re.subn(cerca, metti if "\\1" in metti else (lambda _, m=metti: m), html)
         if n != 1:
             raise RuntimeError(f"pagina cambiata, punto da adattare non trovato: {cerca[:50]}")
+    for cerca, metti in ((r'<span class="logo"><img[^\n]*?</span>', LOCKUP), (r"</head>", VESTE),
+                         (r"<h1>PDR 125 – Parità di genere<small>", "<h1><small>Parità di genere · ")):
+        html, n = re.subn(cerca, lambda _: metti, html)
+        if n != 1:
+            raise RuntimeError(f"pagina cambiata, punto da adattare non trovato: {cerca[:50]}")
     return html
+
+
+LOCKUP = ('<span class="lockup" role="img" aria-label="SICIET PDR 125"><img alt="" src="/design/logo/mark.png">'
+          '<span class="rule" aria-hidden="true"></span><img class="scritta" alt="" src="/design/logo/pdr.svg"></span>')
+VESTE = '<link rel="stylesheet" href="/design/siciet-adatta.css">\n</head>'
 
 
 class Gestore(BaseHTTPRequestHandler):
@@ -69,6 +80,10 @@ class Gestore(BaseHTTPRequestHandler):
                 da = parse_qs(u.query).get("da", ["0"])[0]
                 ora = int(datetime.now().timestamp() * 1000)
                 return self._invia(200, {"voci": A.leggi(int(da) if da.isdigit() else 0, DB), "ora": ora})
+            m = re.fullmatch(r"/design/((?:logo/)?[\w\-]+\.(css|svg|png))", u.path)
+            if m and (DESIGN / m.group(1)).is_file():
+                tipo = {"css": "text/css; charset=utf-8", "svg": "image/svg+xml", "png": "image/png"}[m.group(2)]
+                return self._invia(200, (DESIGN / m.group(1)).read_bytes(), tipo)
             m = re.fullmatch(r"/(indicatori\.js|manifest\.webmanifest|icons/[\w\-]+\.png)", u.path)
             if m and (PAGINA / m.group(1)).is_file():
                 f = PAGINA / m.group(1)

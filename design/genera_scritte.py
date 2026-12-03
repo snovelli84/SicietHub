@@ -9,7 +9,8 @@ from fontTools.pens.svgPathPen import SVGPathPen
 from fontTools.pens.transformPen import TransformPen
 
 SERVIZI = {"commesse": "COMMESSE", "cashflow": "CASHFLOW", "pagamenti": "PAGAMENTI", "energia": "ENERGIA",
-           "costi-generali": "COSTI GENERALI", "timbrature": "TIMBRATURE", "icem": "ICEM"}
+           "costi-generali": "COSTI GENERALI", "timbrature": "TIMBRATURE", "icem": "ICEM",
+           "pdr": "PDR 125"}
 SPAZIO_LETTERE = 0.1525     # in frazione dell'altezza delle maiuscole (tolto il vuoto già nel font)
 
 def scritta(font, testo):
