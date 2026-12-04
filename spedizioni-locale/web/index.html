@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SICIET Spedizioni</title>
+<link rel="icon" type="image/png" href="/design/logo/favicon-32.png">
+<link rel="stylesheet" href="/design/siciet.css">
+<style>
+[hidden]{display:none!important}
+main{max-width:60rem;margin:0 auto}
+.barra{display:flex;flex-wrap:wrap;gap:.6rem;align-items:center}
+.barra input[type=search]{flex:1;min-width:10rem}
+input,select,button,textarea{font-size:1rem;min-height:2.6rem}
+input[type=checkbox],input[type=radio]{min-height:0;width:1.3rem;height:1.3rem}
+.riga{display:flex;gap:.7rem;align-items:center;width:100%;text-align:left;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:.6rem .7rem;margin-bottom:.45rem;cursor:pointer}
+.riga .corpo{flex:1;min-width:0}
+.riga b{font-size:1.1rem}
+.riga small{display:block;color:var(--muted);line-height:1.35}
+.st{border-radius:999px;padding:.15rem .6rem;font-size:.8rem;font-weight:650;white-space:nowrap}
+.st-atteso{background:var(--neutro-bg);color:var(--muted)}
+.st-arrivato,.st-parziale{background:var(--att-bg);color:var(--att)}
+.st-approvato{background:var(--ok-bg);color:var(--ok)}
+.st-non{background:var(--crit-bg);color:var(--crit)}
+dialog{width:min(48rem,96vw);max-height:92vh;border:1px solid var(--line);border-radius:14px;background:var(--card);color:var(--ink);padding:1rem}
+dialog::backdrop{background:#0008}
+dialog h2{margin:.1rem 0 .3rem}
+dl{display:grid;grid-template-columns:auto 1fr;gap:.25rem .8rem;margin:.6rem 0}dt{color:var(--muted)}dd{margin:0}
+.grandi{display:grid;grid-template-columns:1fr 1fr;gap:.6rem;margin:.6rem 0}
+.grandi button{min-height:3.4rem;font-size:1.1rem}
+.difetti label{display:flex;gap:.5rem;align-items:center;padding:.25rem 0}
+textarea,.pieno{width:100%}
+.fisso{position:sticky;bottom:0;background:var(--bg,var(--card));padding:.6rem 0}
+table{width:100%}
+.allerta{background:var(--crit-bg);color:var(--crit);border:2px solid var(--crit);border-radius:10px;padding:.6rem .8rem;font-weight:650;margin:.6rem 0}
+img.foto{max-width:100%;border-radius:8px}
+a.etichetta{display:block;margin:.6rem 0}
+a.etichetta img{display:block;width:100%;background:#fff;border:1px solid var(--line);border-radius:8px}
+#rete{border:2px solid var(--att);background:var(--att-bg);border-radius:10px;padding:.6rem .8rem;margin-bottom:.6rem}
+#zoom{width:98vw;max-width:98vw}#zoom img{width:100%;background:#fff}
+</style>
+</head>
+<body>
+<header><div class="top"><h1><span class="lockup"><img alt="" src="/design/logo/mark.png"><span class="rule" aria-hidden="true"></span><strong>Spedizioni</strong></span></h1>
+<span class="agg" id="agg"></span></div>
+<nav class="schede" role="tablist"><button role="tab" id="t-pezzi">Pezzi e controllo</button><button role="tab" id="t-entrata">Entrata merce</button><button role="tab" id="t-rie">Riepilogo</button></nav></header>
+<main>
+<div id="rete" role="status" hidden></div>
+<div class="card barra">
+<label>Commessa <select id="commessa"></select></label>
+<label>Chi sei <input id="chi" placeholder="Nome e cognome" autocomplete="name"></label>
+<button class="btn vuoto" id="prepara">Prepara per andare senza rete</button>
+</div>
+
+<div class="card" id="box-sped" hidden>
+<div class="barra"><label>Spedizione <select id="sped"></select></label>
+<label>Data <input type="date" id="s-data"></label><label>DDT <input id="s-ddt" size="10"></label>
+<button class="btn vuoto" id="s-nuova">+ Nuova spedizione</button></div>
+<div class="barra" role="radiogroup" aria-label="Come registro">
+<label><input type="radio" name="modo" value="insieme"> Arrivo + controllo qualità</label>
+<label><input type="radio" name="modo" value="solo"> Solo arrivo (controllo dopo)</label></div>
+<p class="nota" id="aiuto"></p></div>
+
+<div id="filtri" class="card barra">
+<input type="search" id="cerca" placeholder="SU 12, SSFR1, serranda, pallet 7…" aria-label="Cerca">
+<select id="f-cat" aria-label="Categoria"></select>
+<select id="f-stato" aria-label="Stato"></select>
+</div>
+<div id="lista"></div>
+<div class="fisso" id="azioni" hidden><div class="barra"><button class="btn" id="registra">Registra arrivo</button><button class="btn vuoto" id="tutti">Spunta tutti quelli in elenco</button><span id="contati" class="nota"></span></div></div>
+<section id="riepilogo" hidden></section>
+</main>
+<dialog id="scheda"></dialog>
+<dialog id="zoom"></dialog>
+<script src="/senzarete.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+const esc=s=>String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const ls={get:k=>{try{return localStorage.getItem(k)||""}catch(e){return""}},set:(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}}};
+const DIFETTI=["misure","flange / giunti","materiale","danni da trasporto","etichetta / tag"];
+const ST={atteso:"atteso",arrivato:"da controllare",parziale:"arrivato in parte",approvato:"approvato","non conforme":"non conforme"};
+let D=null,vista="pezzi",scelti=new Set(),aperta=null;
+const insieme=()=>vista==="entrata"&&ls.get("siciet_sped_modo")!=="solo";
+// legenda «Joint codes» del disegno di montaggio SOK976701386, foglio 6 (F44 è la sigla del riepilogo Excel)
+const GIUNTI={C1:"Flangia piegata H13 · Folded flange H13",C2:"Flangia piegata H20 · Folded flange H20",C3:"Flangia piegata H30 · Folded flange H30",C4:"Flangia piegata H40 · Folded flange H40",J2:"FLAROM H20 ricavata dalla parete del canale",J3:"FLAROM H30 ricavata dalla parete del canale",M2:"Profilo flangia METZ H20",M3:"Profilo flangia METZ H30",M4:"Profilo flangia METZ H40",N:"Innesto maschio (circolare) · Male coupling",F44:"Flangia a squadra, angolare 40×40×4",F45:"Flangia a squadra, angolare 40×40×5",F55:"Flangia a squadra, angolare 50×50×5"};
+// il disegno n-esimo di un pezzo è quello della sua n-esima estremità «F..»: toccando il giunto si apre
+const giunti=(v,r)=>{let k=0;return v.giunti?v.giunti.split("/").map((g,i)=>{g=g.trim();const f=/^F\d\d$/.test(g)?v.flange[k++]:"";const t=GIUNTI[g]?`${g}: ${GIUNTI[g]}`:g;const h=r("Giunto "+(i+1),t);return f?h.replace(t,`<a href="/flangia/${esc(D.commessa)}/${esc(f)}" target="_blank" rel="noopener">${t} · apri il disegno ›</a>`):h}).join(""):""};
+const pallet=v=>(v.note.split(" · ").find(x=>x.startsWith("Pallet "))||"").slice(7);
+const senzaPallet=v=>v.note.split(" · ").filter(x=>!x.startsWith("Pallet ")).join(" · ");
+const n=x=>String(Math.round(x*100)/100).replace(".",",");
+const it=s=>s?s.split("-").reverse().join("/"):"";
+const ora=s=>s?`${s.slice(8,10)}/${s.slice(5,7)} ${s.slice(11,16)}`:"";
+const classe=s=>s==="non conforme"?"st-non":"st-"+s;
+const api=(url,corpo)=>corpo?spedisci(url,{...corpo,operatore:$("chi").value.trim()}):chiama(url);
+function chiSei(){if($("chi").value.trim())return true;alert("Scrivi prima il tuo nome in «Chi sei».");$("scheda").close();$("chi").focus();return false}
+function chiave(s){const t=s.toUpperCase().replace(/[^A-Z0-9]/g,"");const m=t.match(/^(?:SS)?([A-Z]+?)(?:SS)?0*(\d+)$/);return m?m[1]+m[2]:null}
+function filtrate(){
+  const q=$("cerca").value.trim(),pal=q.match(/^pallet\s*([\d/]+)$/i),k=pal?null:chiave(q),testo=q.toLowerCase(),c=$("f-cat").value,s=$("f-stato").value;
+  return D.voci.filter(v=>(!c||v.categoria===c)&&(!s||(s==="viaggio"?v.viaggio:s==="avviso"?v.avviso:v.stato===s))&&(!q||(pal?v.note.split(" · ").includes("Pallet "+pal[1]):k?v.chiave===k||chiave(v.note.replace(/^su /,""))===k:`${v.codice} ${v.desc_it} ${v.desc_en} ${v.misure}`.toLowerCase().includes(testo))));
+}
+function riga(v){
+  const arrivo=vista==="entrata"&&!insieme(),gia=v.pezzo?["arrivato","approvato"].includes(v.stato):v.arrivata>=v.qta;
+  const spunta=arrivo?`<input type="checkbox" data-sp="${v.id}" ${scelti.has(v.id)?"checked":""} ${gia?"disabled":""} aria-label="arrivato ${esc(v.codice)}">`:"";
+  return `<${arrivo?"label":"button"} class="riga" data-id="${v.id}">${spunta}<span class="corpo"><b>${v.avviso?"⚠ ":""}${esc(v.codice)}</b> <span class="nota">${esc(v.circuito)}</span>${v.flange_previste?` <span class="tag">${v.flange_previste} flang${v.flange_previste>1?"e":"ia"}</span>`:""}${pallet(v)?` <span class="tag">Pallet ${esc(pallet(v))}</span>`:""}
+  <small>${esc(v.desc_it)} · <i>${esc(v.desc_en)}</i></small><small>${esc(v.misure)}${v.mat_it?" · "+esc(v.mat_it):""}${v.pezzo?"":` · ${n(v.arrivata)} di ${n(v.qta)} ${esc(v.um)}`}${v.viaggio?" · "+esc(v.viaggio):""}</small></span><span class="st ${classe(v.stato)}">${ST[v.stato]}${v.daInviare?" · da inviare":""}</span></${arrivo?"label":"button"}>`;
+}
+function disegna(){
+  for(const [v,t] of [["pezzi","t-pezzi"],["entrata","t-entrata"],["rie","t-rie"]])$(t).setAttribute("aria-selected",vista===v);
+  $("box-sped").hidden=vista!=="entrata";$("azioni").hidden=vista!=="entrata"||insieme();
+  for(const r of document.querySelectorAll('[name=modo]'))r.checked=(r.value==="solo")===(ls.get("siciet_sped_modo")==="solo");
+  $("aiuto").textContent=insieme()?"Scegli la spedizione, poi tocca il pezzo che scarichi: registri arrivo ed esito insieme.":"Scegli la spedizione, spunta ciò che scarichi, poi «Registra arrivo». Il controllo si fa dopo, da «Pezzi e controllo».";
+  $("filtri").hidden=$("lista").hidden=vista==="rie";$("riepilogo").hidden=vista!=="rie";
+  if(!D)return;
+  const conta=s=>D.voci.filter(v=>v.stato===s).length;
+  $("agg").textContent=`${conta("approvato")} approvati · ${conta("arrivato")+conta("parziale")} da controllare · ${conta("atteso")} attesi`;
+  if(vista==="rie")return riepilogo();
+  const l=filtrate();
+  $("lista").innerHTML=l.slice(0,400).map(riga).join("")||'<p class="nota">Nessuna voce con questa ricerca.</p>';
+  $("contati").textContent=`${scelti.size} spuntati · ${l.length} in elenco`;
+  $("registra").disabled=!scelti.size;
+}
+function riepilogo(){
+  const cat=[...new Set(D.voci.map(v=>v.categoria))],stati=["atteso","parziale","arrivato","approvato","non conforme"];
+  const ko=D.voci.filter(v=>v.stato==="non conforme");
+  $("riepilogo").innerHTML=`<div class="card tab"><table><thead><tr><th>Categoria</th><th class="n">Voci</th>${stati.map(s=>`<th class="n">${ST[s]}</th>`).join("")}</tr></thead><tbody>${cat.map(c=>{const l=D.voci.filter(v=>v.categoria===c);return `<tr><td>${esc(c)}</td><td class="n">${l.length}</td>${stati.map(s=>`<td class="n">${l.filter(v=>v.stato===s).length||""}</td>`).join("")}</tr>`}).join("")}</tbody></table></div>
+  <div class="card"><h2>Non conformi (${ko.length})</h2>${ko.map(v=>{const e=v.eventi.filter(x=>!x.annullato).pop();return `<p><b>${esc(v.codice)}</b> ${esc(v.desc_it)} — ${esc([e.difetti,e.nota].filter(Boolean).join(": "))} <span class="nota">(${esc(e.azione)})</span></p>`}).join("")||'<p class="nota">Nessuno.</p>'}</div>
+  <div class="card"><h2>Spedizioni in entrata</h2>${D.spedizioni.map(s=>`<p><b>${it(s.data)}</b> DDT ${esc(s.ddt)||"—"} <span class="nota">${D.voci.filter(v=>v.eventi.some(e=>!e.annullato&&e.tipo==="arrivo"&&e.spedizione===s.id)).length} voci · ${esc(s.chi)}</span></p>`).join("")||'<p class="nota">Ancora nessuna.</p>'}
+  <a class="btn vuoto" href="/api/esporta?commessa=${encodeURIComponent(D.commessa)}">Esporta tutto in Excel (CSV)</a></div>`;
+}
+function scheda(id){
+  aperta=id;const v=D.voci.find(x=>x.id===id),sp=Object.fromEntries(D.spedizioni.map(s=>[s.id,s]));
+  const r=(a,b)=>b?`<dt>${a}</dt><dd>${esc(b)}</dd>`:"";
+  const contestuale=insieme()&&(v.pezzo?!["arrivato","approvato"].includes(v.stato):v.arrivata<v.qta);
+  const storia=v.eventi.map(e=>`<p class="nota" style="${e.annullato?"text-decoration:line-through":""}">${ora(e.quando)} · <b>${{arrivo:"arrivato",ok:"approvato",ko:"non conforme"}[e.tipo]}</b>${e.tipo==="arrivo"?` ${v.pezzo?"":n(e.qta)+" "+esc(v.um)} (DDT ${esc(sp[e.spedizione]?.ddt)||"—"} del ${it(sp[e.spedizione]?.data)})`:""} · ${esc(e.chi)} ${esc([e.difetti,e.nota,e.azione].filter(Boolean).join(" · "))}</p>${e.foto?`<img class="foto" src="/foto/${esc(e.foto)}" alt="foto del controllo">`:""}`).join("");
+  $("scheda").innerHTML=`<div class="barra"><h2 style="flex:1">${esc(v.codice)}</h2><span class="st ${classe(v.stato)}">${ST[v.stato]}</span><button class="btn vuoto" id="chiudi" aria-label="Chiudi">✕</button></div>
+  <p><b>${esc(v.desc_it)}</b><br><i>${esc(v.desc_en)}</i></p>${v.avviso?`<div class="allerta" role="alert">⚠ ${esc(v.avviso)}</div>`:""}${v.etichetta?`<a class="etichetta" href="/etichetta/${esc(D.commessa)}/${esc(v.codice)}.jpg" target="_blank" rel="noopener"><img src="${immagine(`/etichetta/${encodeURIComponent(D.commessa)}/${v.codice}.jpg`)}" alt="etichetta e disegno di ${esc(v.codice)}"></a><p class="nota">Tocca l'etichetta per ingrandirla.</p>`:""}${v.flange_previste?`<h3>Flange a squadra: ${v.flange_previste}</h3><p class="nota">Quantità dai giunti del riepilogo Excel. Controllare che ci siano tutte.</p>${v.flange.map(x=>`<a class="etichetta" href="/flangia/${esc(D.commessa)}/${esc(x)}" target="_blank" rel="noopener"><img loading="lazy" src="${immagine(`/flangia/${encodeURIComponent(D.commessa)}/${x}`)}" alt="disegno flangia di ${esc(v.codice)}"></a>`).join("")}`:""}
+  <dl>${r("Misure (mm)",v.misure)}${r("Lati C × D (mm)",v.bocca2)}${r("Diametro (mm)",v.diametro)}${r("Peso (kg)",v.peso&&String(v.peso).replace(".",","))}${r("Materiale",v.mat_it&&`${v.mat_it} / ${v.mat_en}`)}${r("Circuito",v.circuito)}${giunti(v,r)}${r("Pallet",pallet(v))}${r("Note",v.etichetta?senzaPallet(v).split(" · ").filter(x=>!x.startsWith("Morsetti:")).join(" · "):senzaPallet(v))}${r("Quantità",v.pezzo?"":`${n(v.arrivata)} arrivati su ${n(v.qta)} ${v.um}`)}${r("Viaggio",v.viaggio)}</dl>
+  ${v.stato==="atteso"&&!contestuale?'<p class="nota">Non ancora arrivato: si registra da «Entrata merce».</p>':`<h3>${contestuale?"Entrata e controllo qualità":"Controllo qualità"}</h3>${contestuale?`<p class="nota">Spedizione: <b>${esc($("sped").value?$("sped").selectedOptions[0].text:"da creare prima")}</b></p>${v.pezzo?"":`<label>Quantità arrivata <input id="qta-in" inputmode="decimal" size="8" placeholder="${n(v.qta-v.arrivata)}"> ${esc(v.um)}</label>`}`:""}${v.categoria==="Canali"?`<p class="nota">Tolleranza del fornitore: ${v.mat_en.startsWith("Galvanized")?"± 5 mm (zincato Z275)":v.mat_en.includes("316")?"± 3 mm (AISI 316)":"non indicata per questo materiale"}. Per morsetti, tiranti e giunti forniti sciolti fa fede l'etichetta.</p>`:""}
+  <div class="grandi"><button class="btn" id="ok">✓ Conforme</button><button class="btn vuoto" id="ko">✗ Non conforme</button></div>
+  ${contestuale?'<button class="btn vuoto pieno" id="solo-arrivo">Registra solo l\'arrivo, controllo dopo</button>':""}
+  <label>Nota<textarea id="nota" rows="2" maxlength="300"></textarea></label>
+  <label>Foto<input type="file" id="foto" accept="image/*" capture="environment" class="pieno"></label>
+  <div id="box-ko" hidden><div class="difetti">${DIFETTI.map(d=>`<label><input type="checkbox" value="${d}"> ${d}</label>`).join("")}</div>
+  <label>Chi lo sistema <select id="azione" class="pieno"><option>rifà il fornitore</option><option>si sistema in sede</option></select></label>
+  <button class="btn pieno" id="conferma-ko">Conferma non conforme</button></div>`}
+  ${v.pezzo||contestuale?"":`<h3>Arrivo parziale</h3><div class="barra"><input id="qta" inputmode="decimal" placeholder="quantità" size="8"><button class="btn vuoto" id="parziale">Registra nella spedizione scelta</button></div>`}
+  ${storia?"<h3>Storia</h3>"+storia+'<button class="btn vuoto" id="annulla">Annulla l\'ultima registrazione</button>':""}`;
+  if(!$("scheda").open)$("scheda").showModal();
+}
+const riduci=file=>new Promise((ok,no)=>{if(!file)return ok("");const i=new Image();i.onload=()=>{const k=Math.min(1,1600/Math.max(i.width,i.height)),c=document.createElement("canvas");c.width=i.width*k;c.height=i.height*k;c.getContext("2d").drawImage(i,0,0,c.width,c.height);URL.revokeObjectURL(i.src);ok(c.toDataURL("image/jpeg",.82).split(",")[1])};i.onerror=()=>no(new Error("Foto non leggibile"));i.src=URL.createObjectURL(file)});
+async function carica(){
+  try{BASE=await api("/api/dati?commessa="+encodeURIComponent($("commessa").value))}catch(e){if(!BASE||!e.senzaRete){$("agg").textContent=e.message;return}}
+  D=conCoda();
+  const c=$("f-cat").value,s=$("f-stato").value,sp=$("sped").value;
+  $("f-cat").innerHTML='<option value="">tutte le categorie</option>'+[...new Set(D.voci.map(v=>v.categoria))].map(x=>`<option>${esc(x)}</option>`).join("");$("f-cat").value=c;
+  $("f-stato").innerHTML='<option value="">tutti gli stati</option>'+Object.entries(ST).map(([k,t])=>`<option value="${k}">${t}</option>`).join("")+'<option value="viaggio">segnati «1° viaggio»</option><option value="avviso">⚠ con avviso</option>';$("f-stato").value=s;
+  $("sped").innerHTML=D.spedizioni.map(x=>`<option value="${x.id}">${it(x.data)} · DDT ${esc(x.ddt)||"—"}</option>`).join("")||'<option value="">nessuna: creane una</option>';
+  if(sp&&D.spedizioni.some(x=>x.id==sp))$("sped").value=sp;
+  disegna();
+}
+async function prova(f){try{await f();await carica()}catch(e){alert(e.message)}}
+for(const [t,v] of [["t-pezzi","pezzi"],["t-entrata","entrata"],["t-rie","rie"]])$(t).onclick=()=>{vista=v;scelti.clear();disegna()};
+$("cerca").oninput=$("f-cat").onchange=$("f-stato").onchange=disegna;
+$("lista").onclick=e=>{if(vista==="pezzi"||insieme()){const b=e.target.closest("button.riga");if(b)scheda(+b.dataset.id)}};
+$("lista").onchange=e=>{const i=+e.target.dataset.sp;if(!i)return;e.target.checked?scelti.add(i):scelti.delete(i);$("contati").textContent=`${scelti.size} spuntati`;$("registra").disabled=!scelti.size};
+$("tutti").onclick=()=>{for(const v of filtrate())if(v.pezzo?!["arrivato","approvato"].includes(v.stato):v.arrivata<v.qta)scelti.add(v.id);disegna()};
+$("s-nuova").onclick=()=>chiSei()&&prova(async()=>{const j=await api("/api/spedizione",{commessa:D.commessa,data:$("s-data").value,ddt:$("s-ddt").value.trim()});await carica();$("sped").value=j.id;disegna();$("s-ddt").value=""});
+$("registra").onclick=()=>{
+  if(!chiSei())return;
+  if(!$("sped").value){alert("Crea prima la spedizione (data e DDT).");return}
+  if(!confirm(`Registro l'arrivo di ${scelti.size} voci nella spedizione ${$("sped").selectedOptions[0].text}?`))return;
+  prova(async()=>{await api("/api/arrivo",{voci:[...scelti],spedizione:+$("sped").value});scelti.clear()});
+};
+$("scheda").onclick=async e=>{
+  const id=e.target.id;
+  if(id==="chiudi")return $("scheda").close();
+  if(id==="ko"){$("box-ko").hidden=false;$("conferma-ko").scrollIntoView({behavior:"smooth"});return}
+  if(!["ok","conferma-ko","annulla","parziale","solo-arrivo"].includes(id)||!chiSei())return;
+  const voce=D.voci.find(x=>x.id===aperta),entra=!!$("solo-arrivo"),qta=$("qta-in")?.value||"";
+  if(entra&&id!=="annulla"&&!$("sped").value){alert("Crea prima la spedizione (data e DDT).");return}
+  e.target.disabled=true;
+  try{
+    if(id==="annulla"){if(!confirm("Annullo l'ultima registrazione?")){e.target.disabled=false;return}await api("/api/annulla",{voce:aperta})}
+    else if(id==="parziale"){if(!$("sped").value)throw new Error("Crea prima la spedizione in «Entrata merce».");await api("/api/arrivo",{voci:[aperta],spedizione:+$("sped").value,qta:$("qta").value})}
+    else if(id==="solo-arrivo")await api("/api/arrivo",{voci:[aperta],spedizione:+$("sped").value,qta});
+    else await api("/api/controllo",{voce:aperta,spedizione:entra?+$("sped").value:0,qta,esito:id==="ok"?"ok":"ko",nota:$("nota").value,foto:await riduci($("foto").files[0]),azione:id==="ok"?"":$("azione").value,difetti:id==="ok"?[]:[...document.querySelectorAll(".difetti input:checked")].map(x=>x.value)});
+    await carica();
+    if(["ok","conferma-ko","solo-arrivo"].includes(id)){$("scheda").close();$("cerca").select()}else scheda(aperta);
+  }catch(err){alert(err.message);e.target.disabled=false}
+};
+for(const r of document.querySelectorAll('[name=modo]'))r.onchange=()=>{ls.set("siciet_sped_modo",r.value);scelti.clear();disegna()};
+$("commessa").onchange=()=>{scelti.clear();carica()};
+$("chi").value=ls.get("siciet_sped_nome");$("chi").onchange=()=>ls.set("siciet_sped_nome",$("chi").value.trim());
+$("s-data").value=new Date().toLocaleDateString("sv-SE");
+(async()=>{const s=await api("/api/stato");$("commessa").innerHTML=s.commesse.map(c=>`<option>${esc(c)}</option>`).join("");await carica();await avviaSenzaRete();D=conCoda();disegna()})();
+</script>
+</body>
+</html>
