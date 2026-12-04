@@ -38,18 +38,28 @@ a.etichetta{display:block;margin:.6rem 0}
 a.etichetta img{display:block;width:100%;background:#fff;border:1px solid var(--line);border-radius:8px}
 #rete{border:2px solid var(--att);background:var(--att-bg);border-radius:10px;padding:.6rem .8rem;margin-bottom:.6rem}
 #zoom{width:98vw;max-width:98vw}#zoom img{width:100%;background:#fff}
+body.fuori nav,body.fuori .agg,body.fuori main>:not(#ingresso):not(#rete),body:not(.fuori) #ingresso{display:none!important}
+#ingresso{max-width:30rem;margin:1rem auto}
+#ingresso input,#ingresso button{width:100%;margin:.3rem 0;min-height:3.2rem;font-size:1.1rem}
 </style>
 </head>
-<body>
+<body class="fuori">
 <header><div class="top"><h1><span class="lockup"><img alt="" src="/design/logo/mark.png"><span class="rule" aria-hidden="true"></span><strong>Spedizioni</strong></span></h1>
 <span class="agg" id="agg"></span></div>
 <nav class="schede" role="tablist"><button role="tab" id="t-pezzi">Pezzi e controllo</button><button role="tab" id="t-entrata">Entrata merce</button><button role="tab" id="t-rie">Riepilogo</button></nav></header>
 <main>
+<form class="card" id="ingresso">
+<h2>Chi sei?</h2>
+<input id="nome" placeholder="Nome e cognome" autocomplete="name" required aria-label="Nome e cognome">
+<h3>Vai nel capannone?</h3>
+<p class="nota">Prima, finché sei in Wi-Fi, scarica i dati e aspetta la spunta ✓. Poi non chiudere e non ricaricare la pagina.</p>
+<button type="button" class="btn vuoto" id="prepara" disabled>Scarica i dati per andare senza rete</button>
+<button class="btn">Entra ›</button>
+</form>
 <div id="rete" role="status" hidden></div>
 <div class="card barra">
 <label>Commessa <select id="commessa"></select></label>
 <label>Chi sei <input id="chi" placeholder="Nome e cognome" autocomplete="name"></label>
-<button class="btn vuoto" id="prepara">Prepara per andare senza rete</button>
 </div>
 
 <div class="card" id="box-sped" hidden>
@@ -191,8 +201,15 @@ $("scheda").onclick=async e=>{
 for(const r of document.querySelectorAll('[name=modo]'))r.onchange=()=>{ls.set("siciet_sped_modo",r.value);scelti.clear();disegna()};
 $("commessa").onchange=()=>{scelti.clear();carica()};
 $("chi").value=ls.get("siciet_sped_nome");$("chi").onchange=()=>ls.set("siciet_sped_nome",$("chi").value.trim());
+$("nome").value=$("chi").value;
+$("ingresso").onsubmit=e=>{
+  e.preventDefault();const nome=$("nome").value.trim();if(!nome){$("nome").focus();return}
+  $("chi").value=nome;ls.set("siciet_sped_nome",nome);
+  $("chi").closest(".barra").append($("prepara"));      // lo stesso pulsante, con il suo avanzamento
+  document.body.classList.remove("fuori");scrollTo(0,0);
+};
 $("s-data").value=new Date().toLocaleDateString("sv-SE");
-(async()=>{const s=await api("/api/stato");$("commessa").innerHTML=s.commesse.map(c=>`<option>${esc(c)}</option>`).join("");await carica();await avviaSenzaRete();D=conCoda();disegna()})();
+(async()=>{const s=await api("/api/stato");$("commessa").innerHTML=s.commesse.map(c=>`<option>${esc(c)}</option>`).join("");await carica();await avviaSenzaRete();$("prepara").disabled=false;D=conCoda();disegna()})();
 </script>
 </body>
 </html>

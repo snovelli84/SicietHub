@@ -12,7 +12,7 @@ from urllib.parse import parse_qs, urlparse
 
 import deposito as D
 
-VERSIONE = "1.0 (04/12/2026)"
+VERSIONE = "1.1 (04/12/2026)"
 QUI = Path(__file__).resolve().parent
 DESIGN = QUI.parent / "design"
 UNO_ALLA_VOLTA = threading.Lock()
