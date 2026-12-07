@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SICIET HR · Scheda paghe</title>
+<link rel="icon" type="image/png" href="/design/logo/favicon-32.png">
+<link rel="stylesheet" href="/design/siciet.css">
+<style>
+[hidden]{display:none!important}
+.barra{display:flex;flex-wrap:wrap;gap:.7rem 1rem;align-items:center}
+.barra .destra{margin-left:auto;display:flex;gap:.5rem;flex-wrap:wrap}
+#corpo{display:grid;grid-template-columns:16rem minmax(0,1fr);gap:1rem;align-items:start}
+#corpo>.card{margin:0}
+@media (max-width:800px){#corpo{grid-template-columns:1fr}}
+#elenco{max-height:70vh;overflow:auto;margin-top:.5rem}
+#elenco button{display:flex;width:100%;gap:.4rem;border:0;background:none;text-align:left;padding:.35rem .5rem;border-radius:6px;cursor:pointer;color:var(--ink)}
+#elenco button span:first-child{flex:1}
+#elenco button[aria-current="true"],#elenco button:hover{background:var(--neutro-bg)}
+.foglio{overflow-x:auto}
+.foglio table{border-collapse:collapse;width:100%;min-width:46rem;font-variant-numeric:tabular-nums}
+.foglio th,.foglio td{border:1px solid var(--muted);padding:1px 4px;text-align:center;height:1.55rem;white-space:nowrap}
+.foglio th{background:none;font-weight:650}
+.foglio .titolo{font-size:1.05rem}
+.foglio input{width:3.1rem;border:0;background:transparent;color:inherit;text-align:center;font:inherit;padding:0}
+.foglio input.nota{width:100%;min-width:9rem;text-align:left}
+.foglio input:focus{outline:2px solid var(--brand)}
+tr.sabato td{background:color-mix(in srgb,var(--muted) 14%,transparent)}
+tr.festivo td{background:color-mix(in srgb,var(--muted) 32%,transparent)}
+.foglio td.manca{background:var(--att-bg);color:var(--att)}
+.foglio td.assunto{background:#ffee55;color:#000}
+tr.totali td{font-weight:700}
+.bollo{border-radius:6px;padding:.2rem .6rem;font-weight:600;background:var(--att-bg);color:var(--att)}
+.bollo.ok{background:var(--ok-bg);color:var(--ok)}
+.solo-stampa{display:none}
+@media print{
+  @page{size:A4 portrait;margin:8mm}
+  :root,body{background:#fff!important;color:#000!important;--ink:#000;--muted:#555;--brand:#000}
+  header,footer,.barra,#avvisi,.lato,.azioni,.nota-pag{display:none!important}
+  main,#corpo,#destra{display:block!important;margin:0!important;padding:0!important;border:0!important;box-shadow:none!important;max-width:none!important;background:#fff!important}
+  .foglio{overflow:visible;break-after:page;font-size:8.5pt}
+  .foglio:last-child{break-after:auto}
+  .foglio table{min-width:0}
+  .foglio th,.foglio td{height:5.6mm;border-color:#000;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .foglio input{width:9mm}.foglio input.nota{width:100%;min-width:0}
+  .solo-stampa{display:block;margin-top:3mm}
+}
+</style>
+</head>
+<body>
+<header><div class="top"><h1><span class="lockup"><img alt="" src="/design/logo/mark.png"><span class="rule" aria-hidden="true"></span><img class="scritta" alt="" src="/design/logo/hr.svg"></span><span class="sr">SICIET HR</span></h1>
+<span class="agg" id="agg"></span></div></header>
+<main>
+<div class="card barra">
+<a href="./">← Presenze</a>
+<strong>Scheda paghe</strong>
+<label>Mese <select id="mese"></select></label>
+<label>Chi inserisce <input id="chi" placeholder="Nome e cognome"></label>
+<span class="destra"><button class="btn vuoto" id="tutte">Stampa tutte le chiuse</button></span></div>
+<div id="corpo">
+<div class="card lato"><input id="cerca" type="search" placeholder="Cerca dipendente" aria-label="Cerca dipendente" style="width:100%"><label>Ordina <select id="ordine"><option value="nome">cognome</option><option value="assunto">data assunzione</option></select></label><div id="elenco"></div></div>
+<div class="card" id="destra"></div>
+</div>
+<p class="nota nota-pag">Timbrature: ogni entrata e uscita alla mezz'ora (5 minuti di tolleranza); a Massa si toglie 1 ora di pausa con due sole timbrature e più di 6 ore. Dal lunedì al venerdì Ord fino a 8 ore, il resto Str; il sabato in Sab; domeniche e festivi in Str. Le celle gialle hanno una timbratura mancante. Regola in valutazione.</p>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const esc=s=>String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const ls={get:k=>{try{return localStorage.getItem(k)||""}catch(e){return""}},set:(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}}};
+const MESI=["gennaio","febbraio","marzo","aprile","maggio","giugno","luglio","agosto","settembre","ottobre","novembre","dicembre"];
+const SETT=["dom","lun","mar","mer","gio","ven","sab"];
+const AZ=location.pathname.startsWith("/icem")?"I.C.E.M. snc":"SICIET srl";
+const V=["ord","str","sab"];
+let D=null,badge="",coda=Promise.resolve();
+const num=v=>v?String(v).replace(".",","):"";
+const val=v=>parseFloat(String(v??"").replace(",","."))||0;
+async function api(url,corpo){
+  const r=await fetch(url,corpo?{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({...corpo,operatore:$("chi").value.trim()})}:{});
+  const j=await r.json();if(!r.ok)throw new Error(j.error||"Errore");return j;
+}
+const scheda=()=>D.schede.find(s=>s.badge===badge);
+function totali(s){
+  const t={tim:{},rap:{},giu:{},def:{}};
+  for(const k in t)for(const v of V)t[k][v]=0;
+  for(const g of s.giorni){
+    const m=s.manuali[g.data]||{};
+    for(const v of V){t.tim[v]+=g.tim[v];t.rap[v]+=g.rap[v];t.giu[v]+=val(m.giu?.[v]);t.def[v]+=val(m.def?.[v])}
+  }
+  return t;
+}
+const cifra=v=>String(Math.round(v*100)/100).replace(".",",");
+function foglio(s){
+  const [a,m]=D.mese.split("-"),chiusa=s.chiusa,man=s.manuali;
+  const primo=s.giorni.findIndex(g=>!g.prima_assunzione);
+  const righe=s.giorni.map((g,i)=>{
+    const d=new Date(g.data+"T12:00"),x=man[g.data]||{};
+    const data=`${SETT[d.getDay()]} ${d.getDate()} ${MESI[d.getMonth()].slice(0,3)} ${a.slice(2)}`;
+    if(primo>0&&i===primo-1)return `<tr><td>${data}</td><td class="assunto" colspan="12">Assunto ${s.assunto.split("-").reverse().join(".")}</td><td></td></tr>`;
+    const calc=k=>V.map(v=>k==="tim"&&g.incompleta?`<td class="manca" title="timbrature: ${esc(g.timbrature.join(" "))}"></td>`:`<td${k==="tim"&&g.timbrature.length?` title="timbrature: ${esc(g.timbrature.join(" "))}"`:""}>${num(g[k][v])}</td>`).join("");
+    const mano=k=>V.map(v=>`<td>${chiusa?num(x[k]?.[v]??""):`<input inputmode="decimal" data-d="${g.data}" data-k="${k}" data-v="${v}" value="${x[k]?.[v]!=null?String(x[k][v]).replace(".",","):""}" aria-label="${data} ${k==="giu"?"giustificativi":"definitivo"} ${v}">`}</td>`).join("");
+    return `<tr class="${g.tipo}"><td>${data}</td>${calc("tim")}${calc("rap")}${mano("giu")}${mano("def")}<td style="text-align:left">${chiusa?esc(x.nota||""):`<input class="nota" maxlength="120" data-d="${g.data}" data-k="nota" value="${esc(x.nota||"")}" aria-label="${data} nota">`}</td></tr>`;
+  }).join("");
+  const t=totali(s);
+  return `<div class="foglio" data-b="${esc(s.badge)}"><table>
+  <thead><tr><th rowspan="2">${AZ}</th><th class="titolo" colspan="13">${MESI[+m-1][0].toUpperCase()+MESI[+m-1].slice(1)} ${a}</th></tr>
+  <tr><th class="titolo" colspan="13">${esc(s.nome)}${s.amministrativo?" (amministrativo)":""}</th></tr>
+  <tr><th rowspan="2">Data</th><th colspan="3">Timbrature</th><th colspan="3">Rapportini</th><th colspan="3">Giustificativi</th><th colspan="3">Definitivo</th><th rowspan="2" style="width:30%">Note</th></tr>
+  <tr>${"<th>Ord</th><th>Str</th><th>Sab</th>".repeat(4)}</tr></thead>
+  <tbody>${righe}<tr class="totali"><td>TOTALI</td>${["tim","rap","giu","def"].map(k=>V.map(v=>`<td data-t="${k}-${v}">${cifra(t[k][v])}</td>`).join("")).join("")}<td></td></tr></tbody></table>
+  <p class="solo-stampa">${chiusa?`Scheda chiusa il ${chiusa.quando.slice(0,10).split("-").reverse().join("/")} da ${esc(chiusa.operatore)}`:"BOZZA — scheda non chiusa"}</p></div>`;
+}
+const ordinate=()=>[...D.schede].sort((a,b)=>($("ordine").value==="assunto"?(a.assunto||"9999").localeCompare(b.assunto||"9999"):0)||a.nome.localeCompare(b.nome,"it"));
+function elenco(){
+  const q=$("cerca").value.trim().toLowerCase(),n=D.schede.filter(s=>s.chiusa).length;
+  $("agg").textContent=`${n} schede chiuse su ${D.schede.length}`;
+  $("elenco").innerHTML=ordinate().filter(s=>s.nome.toLowerCase().includes(q)).map(s=>`<button data-b="${esc(s.badge)}" aria-current="${s.badge===badge}"><span>${esc(s.nome)}${$("ordine").value==="assunto"?` <span class="nota">${s.assunto?s.assunto.split("-").reverse().join("/"):"senza data"}</span>`:""}</span>${s.chiusa?'<span class="tag">chiusa</span>':""}</button>`).join("");
+  $("tutte").disabled=!n;
+}
+function disegna(){
+  elenco();
+  const s=scheda();
+  if(!s){$("destra").innerHTML='<p class="nota">Scegli un dipendente dall\'elenco.</p>';return}
+  const buchi=s.giorni.filter(g=>g.incompleta&&!g.prima_assunzione).length;
+  $("destra").innerHTML=`<div class="barra azioni" style="margin-bottom:.6rem"><span class="bollo ${s.chiusa?"ok":""}">${s.chiusa?"Chiusa":"Aperta"}</span>
+  ${buchi?`<span class="nota">${buchi} giorni con timbratura mancante</span>`:""}<span class="nota" id="salvato" role="status"></span>
+  <span class="destra">${s.chiusa?'<button class="btn" id="stampa">Stampa</button><button class="btn vuoto" id="riapri">Riapri</button>':'<button class="btn" id="chiudi">Chiudi scheda</button>'}</span></div>${foglio(s)}`;
+}
+async function carica(){
+  $("agg").textContent="Lettura…";$("destra").innerHTML="";
+  try{D=await api("/api/paghe?mese="+$("mese").value)}catch(e){$("agg").textContent=e.message;return}
+  disegna();
+}
+const manda=(s,azione)=>{const mese=D.mese;coda=coda.catch(()=>{}).then(()=>api("/api/paghe",{mese,badge:s.badge,azione,giorni:azione==="riapri"?null:s.manuali}));return coda};
+$("destra").addEventListener("change",async e=>{
+  const i=e.target;if(!i.dataset.d)return;
+  const s=scheda(),g=s.manuali[i.dataset.d]||(s.manuali[i.dataset.d]={});
+  if(i.dataset.k==="nota")g.nota=i.value;
+  else{
+    const t=i.value.trim().replace(",",".");
+    if(t&&!(Number(t)>=0&&Number(t)<=24)){alert("Scrivi le ore come numero da 0 a 24.");i.value="";}
+    g[i.dataset.k]=g[i.dataset.k]||{};
+    if(i.value.trim())g[i.dataset.k][i.dataset.v]=Number(t);else delete g[i.dataset.k][i.dataset.v];
+    const tot=totali(s)[i.dataset.k][i.dataset.v];
+    $("destra").querySelector(`[data-t="${i.dataset.k}-${i.dataset.v}"]`).textContent=cifra(tot);
+  }
+  try{await manda(s,"salva");$("salvato").textContent="Salvato"}catch(err){$("salvato").textContent="NON salvato";alert(err.message)}
+});
+$("destra").addEventListener("click",async e=>{
+  const s=D&&scheda();if(!s)return;
+  if(e.target.id==="stampa")return print();
+  if(e.target.id!=="chiudi"&&e.target.id!=="riapri")return;
+  if(!$("chi").value.trim()){alert("Scrivi prima il tuo nome in «Chi inserisce».");$("chi").focus();return}
+  if(e.target.id==="chiudi"){
+    const buchi=s.giorni.filter(g=>g.incompleta&&!g.prima_assunzione&&!s.manuali[g.data]?.def).length;
+    const vuota=!Object.values(s.manuali).some(g=>g.def&&Object.keys(g.def).length);
+    const avviso=vuota?"La colonna Definitivo è vuota. ":buchi?`${buchi} giorni con timbratura mancante non hanno il definitivo. `:"";
+    if(!confirm(avviso+"Chiudo la scheda di "+s.nome+"?"))return;
+  }else if(!confirm("Riapro la scheda di "+s.nome+"?"))return;
+  try{await manda(s,e.target.id);await carica()}catch(err){alert(err.message)}
+});
+$("elenco").onclick=e=>{const b=e.target.closest("button");if(b){badge=b.dataset.b;const y=$("elenco").scrollTop;disegna();$("elenco").scrollTop=y}};
+$("tutte").onclick=()=>{
+  $("destra").innerHTML=ordinate().filter(s=>s.chiusa).map(foglio).join("");
+  addEventListener("afterprint",disegna,{once:true});print();
+};
+$("cerca").oninput=()=>D&&elenco();
+$("mese").onchange=carica;
+$("ordine").value=ls.get("siciet_hr_ordine")||"nome";$("ordine").onchange=()=>{ls.set("siciet_hr_ordine",$("ordine").value);if(D)elenco()};
+$("chi").value=ls.get("siciet_hr_nome");$("chi").onchange=()=>ls.set("siciet_hr_nome",$("chi").value.trim());
+{const HUB_NOME=decodeURIComponent((document.cookie.match(/(?:^|; )hub_nome=([^;]*)/)||[])[1]||"");if(HUB_NOME){$("chi").value=HUB_NOME;$("chi").closest("label").hidden=true}}
+(async()=>{
+  try{
+    const s=await api("/api/stato");
+    $("mese").innerHTML=s.mesi.map(m=>`<option value="${m}">${MESI[+m.slice(5)-1]} ${m.slice(0,4)}</option>`).join("");
+    const chiusi=s.mesi.filter(m=>m<new Date().toISOString().slice(0,7));
+    if(chiusi.length)$("mese").value=chiusi[0];
+    await carica();
+  }catch(e){$("agg").textContent=e.message}
+})();
+</script>
+</body>
+</html>

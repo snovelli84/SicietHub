@@ -8,7 +8,7 @@ import threading
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, urlparse, unquote
 
 import deposito as D
 
@@ -38,6 +38,12 @@ def esporta(d):
                     " + ".join(arr), u.get("chi", ""), u.get("quando", ""), u.get("difetti") or "", u.get("azione") or "",
                     u.get("nota") or "", v["avviso"])])
     return ("﻿" + out.getvalue()).encode("utf-8")
+
+
+def chi_hub(richiesta):
+    """Il nome passato dall'HUB; vale solo se la richiesta arriva dal Mac mini stesso."""
+    n = richiesta.headers.get("X-Hub-Utente")
+    return unquote(n)[:60] if n and richiesta.client_address[0] == "127.0.0.1" else ""
 
 
 class Gestore(BaseHTTPRequestHandler):
@@ -95,7 +101,7 @@ class Gestore(BaseHTTPRequestHandler):
             return self._invia(500, {"error": "Errore del servizio (vedi log)."})
 
     def _esegui(self, d):
-        chi = d.get("operatore", "")
+        chi = chi_hub(self) or d.get("operatore", "")
         if self.path == "/api/spedizione":
             if d.get("commessa") not in D.commesse():
                 raise ValueError("Commessa sconosciuta.")

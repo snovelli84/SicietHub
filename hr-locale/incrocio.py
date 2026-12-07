@@ -58,6 +58,24 @@ def valuta(timbrature, ore_rapportino, amministrativo, incompleta=False):
     return stato, manca_r, manca_t
 
 
+def senza_cartellino(cartellini, persone_cfg, nomi, ore, mesi):
+    """Chi ha rapportini nei mesi indicati ma nessun cartellino Sfera: non timbra, si controllano solo i rapportini.
+    Più codici con lo stesso nome sono la stessa persona."""
+    collegati = {c for p in cartellini for c in persone_cfg.get(p["badge"], {}).get("codici", [])}
+    con_ore = {c for (c, data), h in ore.items() if h and data[:7] in mesi}
+    per_nome = {}
+    for codice in sorted(con_ore - collegati):
+        nome = nomi.get(codice) or codice
+        per_nome.setdefault(" ".join(sorted(parole(nome))) or codice, (nome, []))[1].append(codice)
+    # tutti i codici della persona, anche quelli senza ore nel periodo (così il badge non cambia da un mese all'altro)
+    out = []
+    for chiave, (nome, _) in per_nome.items():
+        codici = sorted(c for c, n in nomi.items() if c not in collegati and " ".join(sorted(parole(n))) == chiave)
+        out.append(dict(badge="M-" + codici[0], cognome=nome.title(), nome="", giorni={}, totale_stampato=None,
+                        senza_cartellino=True, codici=codici))
+    return out
+
+
 def collega_excel(persone, excel):
     """{badge: nome nell'Excel}. Prima il nome uguale, poi una grafia quasi uguale (un refuso), solo se è unica."""
     out, liberi = {}, dict((n, n) for n in excel)
@@ -102,7 +120,7 @@ def prospetto(mese, persone, cartellini, persone_cfg, rapportini, causali, riepi
     oggi = oggi or date.today().isoformat()                # il giorno in corso non si controlla
     anno, m = int(mese[:4]), int(mese[5:])
     del_mese = {p["badge"]: p for p in (cartellini or {}).get("persone", [])}
-    stampa = (cartellini or {}).get("stampato_il", "")
+    stampa_mese = (cartellini or {}).get("stampato_il", "")
     festivi = festivita(anno)
     excel = (riepilogo or {}).get("persone", {})
     collegati = collega_excel(persone, excel)
@@ -110,12 +128,13 @@ def prospetto(mese, persone, cartellini, persone_cfg, rapportini, causali, riepi
     for p in persone:
         cfg = persone_cfg.get(p["badge"], {})
         codici, amm = cfg.get("codici", []), bool(cfg.get("amministrativo"))
-        cart = del_mese.get(p["badge"])
+        cart = None if p.get("senza_cartellino") else del_mese.get(p["badge"])
         x = excel.get(collegati.get(p["badge"]), {})
+        stampa = (cart or {}).get("stampato_il") or stampa_mese
         giorni, conta = [], {}
         for n in range(1, calendar.monthrange(anno, m)[1] + 1):
             data = f"{mese}-{n:02d}"
-            if data >= oggi:
+            if data >= oggi or p.get("esente"):
                 break
             g = cart["giorni"].get(data) if cart and (not stampa or data < stampa) else None
             e = x.get("giorni", {}).get(data)
@@ -123,13 +142,21 @@ def prospetto(mese, persone, cartellini, persone_cfg, rapportini, causali, riepi
             ore = round(sum(rapportini.get((c, data), 0) for c in codici), 2)
             fatte = ore or (e["ore"] if e and not codici else 0)
             timbrature = g["timbrature"] if g else None
+            # prima dell'assunzione non manca niente (se però ci sono ore o timbrature il giorno si mostra)
+            if data < p.get("assunto", "") and not ore and not timbrature and not (e and e["ore"]):
+                continue
+            continuo = bool(g) and g.get("sede") == "Massa"
             diff = differenza(e["ore"], ore) if e and codici and not amm else ""
-            if sett in ("Sa", "Do") or data in festivi or (g and g["nota"] and not g["timbrature"]):
+            riposo = sett in ("Sa", "Do") or data in festivi
+            lavorato = riposo and bool(timbrature or ore)         # sabato e festivi compaiono solo se c'è qualcosa
+            if lavorato:
+                continuo = True                                   # niente orario aziendale: contano le coppie entrata-uscita
+            if not lavorato and (riposo or (g and g["nota"] and not g["timbrature"])):
                 if not diff:
                     continue
                 stato, manca_r, manca_t, dettaglio = "festivo", False, False, ""
             else:
-                incompleta, dettaglio = analizza(timbrature or [])
+                incompleta, dettaglio = analizza(timbrature or [], continuo=continuo)
                 stato, manca_r, manca_t = valuta(timbrature, fatte, amm, incompleta)
             c = causali.get(f"{p['badge']}|{data}")
             causale, origine = (c["causale"], "HR") if c else ("", "")
@@ -145,15 +172,16 @@ def prospetto(mese, persone, cartellini, persone_cfg, rapportini, causali, riepi
             for k, v in (("rapportino", manca_r), ("timbratura", manca_t), ("diff", diff)):
                 if v:
                     conta[k] = conta.get(k, 0) + 1
-            giorni.append(dict(data=data, g=sett, timbrature=timbrature or [], con_cartellino=g is not None,
+            giorni.append(dict(data=data, g=sett, riposo=riposo, timbrature=timbrature or [], con_cartellino=g is not None,
                                ore_cartellino=round(g["minuti"] / 60, 2) if g else 0, ore_rapportino=ore, stato=stato,
                                manca_rapportino=manca_r, manca_timbratura=manca_t, dettaglio=dettaglio,
-                               minuti_certi=ore_timbrate(timbrature or [])[0], minuti_presunti=ore_timbrate(timbrature or [])[1], ipotesi=ipotesi(timbrature or []),
+                               minuti_certi=ore_timbrate(timbrature or [], continuo=continuo)[0], minuti_presunti=ore_timbrate(timbrature or [], continuo=continuo)[1],
+                               ipotesi=ipotesi(timbrature or [], continuo=continuo),
                                giustificato=giustificato, causale=causale, origine=origine, nota=(c or {}).get("nota", ""),
                                ore_excel=e["ore"] if e else None, sigla=e["sigla"] if e else "",
                                commesse=e["commesse"] if e else [], diff=diff))
         dubbia = bool(cart) and cart["totale_stampato"] is not None and cart["totale_stampato"] != sum(g["minuti"] for g in cart["giorni"].values())
-        out.append(dict(badge=p["badge"], cognome=p["cognome"], nome=p["nome"], amministrativo=amm, codici=codici,
-                        da_abbinare=not amm and not codici, nel_riepilogo=bool(x),
+        out.append(dict(badge=p["badge"], cognome=p["cognome"], nome=p["nome"], amministrativo=amm, codici=codici, assunto=p.get("assunto", ""), senza_cartellino=bool(p.get("senza_cartellino")), esente=bool(p.get("esente")), sede=p.get("sede", ""),
+                        da_abbinare=not amm and not codici and not p.get("esente"), nel_riepilogo=bool(x),
                         conta=conta, giorni=giorni, lettura_dubbia=dubbia))
     return sorted(out, key=lambda x: (-x["conta"].get("rapportino", 0) - x["conta"].get("timbratura", 0), x["cognome"], x["nome"]))

@@ -3,7 +3,7 @@ title: SICIET Commesse
 author: SICIET
 description: Interroga i dati delle commesse (ricavi, costi, margini, ordini, fatture) letti da Mago4. Sola lettura.
 requirements:
-version: 0.5.0
+version: 0.6.1
 """
 import json
 import re
@@ -53,16 +53,32 @@ class Tools:
     class Valves(BaseModel):
         cartella_dati: str = Field(default="/Users/siciet_ai/SicietHub/dashboard-commesse/dist/ia",
                                    description="Cartella con commesse.json e dizionario.md creati da sql_aggiorna.py")
+        file_permessi: str = Field(default="/Users/siciet_ai/SicietHub/hub-interno/dati-locali/aria-utenti.json",
+                                   description="Chi vede cosa, scritto dal HUB. Vuoto = nessun filtro (solo per le prove).")
 
     def __init__(self):
         self.valves = self.Valves()
 
     # ------------------------------------------------------------------ interni
-    def _carica(self):
+    def _carica(self, utente=None):
         f = Path(self.valves.cartella_dati) / "commesse.json"
         if not f.exists():
             raise FileNotFoundError("Dati non trovati: l'aggiornamento da Mago non è ancora stato eseguito.")
-        return json.loads(f.read_text(encoding="utf-8"))
+        d = json.loads(f.read_text(encoding="utf-8"))
+        percorso = getattr(self.valves, "file_permessi", "")
+        if not percorso:
+            return d
+        try:
+            diritto = json.loads(Path(percorso).read_text(encoding="utf-8"))[str(utente["email"]).lower()]
+        except Exception:
+            raise PermissionError("Non sei abilitato ai dati delle commesse: entra in ARIA dall'Area riservata di SICIET HUB.") from None
+        if diritto.get("tutto") is True:
+            return d
+        mio = sorted(_n(diritto.get("capo")).split())
+        d["commesse"] = [c for c in d["commesse"] if mio and any(sorted(_n(x).split()) == mio for x in (c.get("capi") or [c["capo"]]))]
+        d.pop("fatturato_tipologie", None)                       # è di tutta l'azienda
+        d["solo_capo"] = diritto.get("capo")
+        return d
 
     def _filtra(self, d, testo="", capo="", cliente="", stato="", anno_apertura="", anno_chiusura="", tipologia=""):
         """Restituisce (commesse, note): le note dicono quali filtri sono stati applicati e cosa è stato escluso."""
@@ -104,6 +120,8 @@ class Tools:
                 elenco = "; ".join(f"{k} ({v[0]} aperte, {v[1]} chiuse)" for k, v in sorted(capi.items()))
                 note += (f" ATTENZIONE: il filtro capo «{capo}» corrisponde a {len(capi)} capi commessa diversi: {elenco}. "
                          "I risultati li comprendono tutti: se l'utente ne intendeva uno solo, richiama lo strumento con il nome completo.")
+        if capo and d.get("solo_capo") and not any(_n(capo) in _n(c["capo"]) for c in d["commesse"]):
+            note = f"NON ABILITATO: l'utente può vedere solo le proprie commesse, non quelle di «{capo}». Rispondi: «Puoi vedere solo le tue commesse»."
         if senza_ap:
             note += f" Escluse {senza_ap} commesse senza data di apertura."
         if senza_ch:
@@ -118,7 +136,9 @@ class Tools:
 
     def _testata(self, d):
         f = d.get("freschezza") or {}
-        return f"[Dati aggiornati al {_data(d['estratto_il'][:10])}; ricalcolo analisi economica di Mago: {_data((f.get('ricalcolo_il') or '')[:10])}]"
+        solo = (f" [L'utente è il capo commessa {d['solo_capo']} e può vedere SOLO le proprie commesse: i totali riguardano solo quelle; "
+                "se chiede di altre commesse, di altri capi o di tutta l'azienda, rispondi che non è abilitato.]") if d.get("solo_capo") else ""
+        return f"[Dati aggiornati al {_data(d['estratto_il'][:10])}; ricalcolo analisi economica di Mago: {_data((f.get('ricalcolo_il') or '')[:10])}]{solo}"
 
     def _elenco(self, righe, totale, limite, cosa):
         limite = max(1, int(limite or 1))
@@ -143,14 +163,14 @@ class Tools:
         """Spiega come sono calcolati ricavi, costi, MLC, residuo e il perimetro delle commesse. Usalo quando serve chiarire un numero."""
         return (Path(self.valves.cartella_dati) / "dizionario.md").read_text(encoding="utf-8")
 
-    def stato_dati(self) -> str:
+    def stato_dati(self, __user__: dict = None) -> str:
         """Dice quanto sono aggiornati i dati delle commesse e se l'analisi economica di Mago è stata ricalcolata di recente."""
-        d = self._carica(); f = d.get("freschezza") or {}
+        d = self._carica(__user__); f = d.get("freschezza") or {}
         return (f"Estrazione da Mago: {d['estratto_il'].replace('T', ' ')}. Ultimo ricalcolo dell'analisi economica: {(f.get('ricalcolo_il') or 'n.d.').replace('T', ' ')} "
                 f"({f.get('ritardo_ore', 'n.d.')} ore prima dell'estrazione; stato: {f.get('stato', 'n.d.')}). "
                 f"Documenti registrati dopo il ricalcolo: {', '.join(f.get('documenti_dopo_ricalcolo') or []) or 'nessuno'}.")
 
-    def riepilogo_azienda(self, stato: str = "", capo: str = "", anno_apertura: str = "", anno_chiusura: str = "", tipologia: str = "") -> str:
+    def riepilogo_azienda(self, stato: str = "", capo: str = "", anno_apertura: str = "", anno_chiusura: str = "", tipologia: str = "", __user__: dict = None) -> str:
         """
         Totali di ricavi, costi e margine (MLC) di un insieme di commesse.
         :param stato: 'Aperta' o 'Chiusa'; vuoto = tutte.
@@ -159,7 +179,7 @@ class Tools:
         :param anno_chiusura: anno di chiusura (solo commesse chiuse), es. '2025' o '2025-2026'; vuoto = qualsiasi.
         :param tipologia: tipologia di commessa (codice come INSTALEL, FOTOV. o parte della descrizione, es. fotovoltaico); vuoto = tutte.
         """
-        d = self._carica()
+        d = self._carica(__user__)
         try:
             L, note = self._filtra(d, capo=capo, stato=stato, anno_apertura=anno_apertura, anno_chiusura=anno_chiusura, tipologia=tipologia)
         except ValueError as e:
@@ -169,14 +189,14 @@ class Tools:
                 + (f" ({_pct((r - c) / r * 100)}, calcolato sui totali)" if r else "") + ". "
                 + self._incassi_tot(L))
 
-    def riepilogo_per_capo(self, stato: str = "", anno_apertura: str = "", anno_chiusura: str = "") -> str:
+    def riepilogo_per_capo(self, stato: str = "", anno_apertura: str = "", anno_chiusura: str = "", __user__: dict = None) -> str:
         """
         Ricavi, costi e margine (MLC) per ogni capo commessa.
         :param stato: 'Aperta' o 'Chiusa'; vuoto = tutte.
         :param anno_apertura: anno di apertura, es. '2026' o '2025-2026'; vuoto = qualsiasi.
         :param anno_chiusura: anno di chiusura (solo commesse chiuse), es. '2025'; vuoto = qualsiasi.
         """
-        d = self._carica()
+        d = self._carica(__user__)
         try:
             L, note = self._filtra(d, stato=stato, anno_apertura=anno_apertura, anno_chiusura=anno_chiusura)
         except ValueError as e:
@@ -190,7 +210,7 @@ class Tools:
         return f"{self._testata(d)} {note}\nTOTALE {len(L)} commesse, {len(per)} capi commessa (elenco completo):\n" + "\n".join(righe)
 
     def cerca_commesse(self, testo: str = "", capo: str = "", cliente: str = "", stato: str = "",
-                       anno_apertura: str = "", anno_chiusura: str = "", tipologia: str = "", limite: int = 30) -> str:
+                       anno_apertura: str = "", anno_chiusura: str = "", tipologia: str = "", limite: int = 30, __user__: dict = None) -> str:
         """
         Elenca le singole commesse che rispettano i filtri, ordinate per ricavi decrescenti.
         :param testo: parte del codice, della descrizione o del cliente.
@@ -202,7 +222,7 @@ class Tools:
         :param tipologia: tipologia di commessa (codice o parte della descrizione).
         :param limite: numero massimo di commesse da elencare (il totale è sempre indicato).
         """
-        d = self._carica()
+        d = self._carica(__user__)
         try:
             L, note = self._filtra(d, testo, capo, cliente, stato, anno_apertura, anno_chiusura, tipologia)
         except ValueError as e:
@@ -211,7 +231,7 @@ class Tools:
         return f"{self._testata(d)} {note}\n" + self._elenco([self._riga(x) for x in L], len(L), limite, "commesse trovate")
 
     def commesse_in_perdita(self, capo: str = "", stato: str = "", anno_apertura: str = "", anno_chiusura: str = "",
-                            limite: int = 50) -> str:
+                            limite: int = 50, __user__: dict = None) -> str:
         """
         Commesse in perdita (ricavi maggiori di zero e MLC negativo), dalla perdita maggiore.
         :param capo: capo commessa (basta il cognome); vuoto = tutti.
@@ -220,7 +240,7 @@ class Tools:
         :param anno_chiusura: anno di chiusura (solo commesse chiuse), es. '2025'.
         :param limite: numero massimo di commesse da elencare (il totale è sempre indicato).
         """
-        d = self._carica()
+        d = self._carica(__user__)
         try:
             L, note = self._filtra(d, capo=capo, stato=stato, anno_apertura=anno_apertura, anno_chiusura=anno_chiusura)
         except ValueError as e:
@@ -231,7 +251,7 @@ class Tools:
                 + self._elenco([self._riga(x) for x in P], len(P), limite, "commesse in perdita"))
 
     def fatture_da_incassare(self, capo: str = "", cliente: str = "", codice: str = "", solo_scadute: bool = False,
-                             limite: int = 30) -> str:
+                             limite: int = 30, __user__: dict = None) -> str:
         """
         Fatture non ancora incassate (in tutto o in parte), con scadenza e giorni di ritardo; dalla più scaduta.
         :param capo: capo commessa (basta il cognome); vuoto = tutti.
@@ -240,7 +260,7 @@ class Tools:
         :param solo_scadute: True per le sole fatture con rate già scadute e non incassate.
         :param limite: numero massimo di fatture da elencare (il totale è sempre indicato).
         """
-        d = self._carica()
+        d = self._carica(__user__)
         L, note = self._filtra(d, testo=codice, capo=capo, cliente=cliente)
         F = []
         for c in L:
@@ -256,7 +276,7 @@ class Tools:
                 "(imponibile, quota della commessa).\n" + self._elenco(righe, len(righe), limite, "fatture da incassare"))
 
     def fatturato_per_tipologia(self, anno: str = "", tipologia: str = "", periodo: str = "anno", includi_economia: bool = True,
-                                includi_altre: bool = True) -> str:
+                                includi_altre: bool = True, __user__: dict = None) -> str:
         """
         Fatturato (fatture + acconti − note di credito) per tipologia di commessa e per periodo di FATTURAZIONE, per l'analisi
         dell'amministrazione. Comprende anche le commesse in economia e quelle fuori perimetro (ex capi commessa), escluse le interne.
@@ -266,7 +286,7 @@ class Tools:
         :param includi_economia: True per includere le commesse in economia (SM, SL, SF).
         :param includi_altre: True per includere le commesse fuori dal perimetro della dashboard (capi non più in azienda, sospese).
         """
-        d = self._carica(); ft = d.get("fatturato_tipologie")
+        d = self._carica(__user__); ft = d.get("fatturato_tipologie")
         if not ft: return "Dati sul fatturato per tipologia non disponibili."
         try:
             anni = _anni(anno)
@@ -296,7 +316,7 @@ class Tools:
                 f"{(' Anni: ' + anno + '.') if anno else ''}{(' Tipologia: ' + tipologia + '.') if tipologia else ''}\n"
                 f"TOTALE {_eur(totale)}. Per tipologia:\n" + "\n".join(righe) + f"\nPer {per}:\n" + "\n".join(dett))
 
-    def riepilogo_per_tipologia(self, stato: str = "", capo: str = "", anno_apertura: str = "", anno_chiusura: str = "") -> str:
+    def riepilogo_per_tipologia(self, stato: str = "", capo: str = "", anno_apertura: str = "", anno_chiusura: str = "", __user__: dict = None) -> str:
         """
         Ricavi, costi e margine (MLC) delle commesse del perimetro raggruppate per tipologia (valori dell'intera vita della commessa).
         Per il fatturato per anno di fatturazione usa fatturato_per_tipologia.
@@ -305,7 +325,7 @@ class Tools:
         :param anno_apertura: anno di apertura, es. '2026'.
         :param anno_chiusura: anno di chiusura (solo commesse chiuse), es. '2025'.
         """
-        d = self._carica()
+        d = self._carica(__user__)
         try:
             L, note = self._filtra(d, capo=capo, stato=stato, anno_apertura=anno_apertura, anno_chiusura=anno_chiusura)
         except ValueError as e:
@@ -318,14 +338,14 @@ class Tools:
                  for k, v in sorted(per.items(), key=lambda kv: -kv[1][1])]
         return f"{self._testata(d)} {note}\nTOTALE {len(L)} commesse, {len(per)} tipologie (elenco completo):\n" + "\n".join(righe)
 
-    def cash_flow(self, codice: str, periodo: str = "anno") -> str:
+    def cash_flow(self, codice: str, periodo: str = "anno", __user__: dict = None) -> str:
         """
         Cash flow di una commessa: incassi da clienti, pagamenti a fornitori, personale (rapportini), saldo di cassa progressivo
         e flussi previsti (rate non ancora incassate o pagate).
         :param codice: codice della commessa, es. S2040.
         :param periodo: raggruppamento: 'mese', 'trimestre' o 'anno'.
         """
-        d = self._carica(); c = next((x for x in d["commesse"] if x["codice"].lower() == codice.strip().lower()), None)
+        d = self._carica(__user__); c = next((x for x in d["commesse"] if x["codice"].lower() == codice.strip().lower()), None)
         if not c: return f"Commessa {codice} non trovata tra quelle monitorate."
         cf = c.get("cash_flow")
         if not cf: return f"{self._testata(d)} Nessun movimento di cassa registrato per la commessa {c['codice']}."
@@ -346,14 +366,14 @@ class Tools:
                 f"da pagare {_eur(cf['pagamenti_previsti'])} (scaduto {_eur(cf['scaduto_fornitori'])}) · saldo finale previsto {_eur(cf['saldo_previsto'])}\n"
                 f"Per {per}:\n" + "\n".join(righe))
 
-    def commesse_critiche(self, capo: str = "", limite: int = 30) -> str:
+    def commesse_critiche(self, capo: str = "", limite: int = 30, __user__: dict = None) -> str:
         """
         Commesse da attenzionare per qualsiasi motivo: in perdita, sotto il margine minimo, aperte senza ordini o da chiudere.
         Per le sole commesse in perdita usa commesse_in_perdita.
         :param capo: capo commessa (basta il cognome); vuoto = tutti.
         :param limite: numero massimo di commesse da elencare (il totale è sempre indicato).
         """
-        d = self._carica(); S = d["soglie"]; L, note = self._filtra(d, capo=capo); out = []
+        d = self._carica(__user__); S = d["soglie"]; L, note = self._filtra(d, capo=capo); out = []
         for x in L:
             motivi = []
             if x["ricavi"] > 0 and x["mlc"] < 0: motivi.append("in perdita")
@@ -365,12 +385,12 @@ class Tools:
         return (f"{self._testata(d)} {note}\n"
                 + self._elenco([f"{self._riga(x)} → {', '.join(m)}" for x, m in out], len(out), limite, "commesse da attenzionare"))
 
-    def dettaglio_commessa(self, codice: str) -> str:
+    def dettaglio_commessa(self, codice: str, __user__: dict = None) -> str:
         """
         Tutti i dati di una commessa: importi, costi per tipologia, ordini, fatture emesse, segnalazioni.
         :param codice: codice della commessa, es. S1469.
         """
-        d = self._carica(); c = next((x for x in d["commesse"] if x["codice"].lower() == codice.strip().lower()), None)
+        d = self._carica(__user__); c = next((x for x in d["commesse"] if x["codice"].lower() == codice.strip().lower()), None)
         if not c: return f"Commessa {codice} non trovata tra quelle monitorate (potrebbe essere esclusa: economia, interna, sospesa o di un capo non più in azienda)."
         t = "\n".join(f"  - {k}: {_eur(v)}" for k, v in (c.get("costi_tipo") or {}).items()) or "  n.d."
         f = c.get("fatture_emesse") or []

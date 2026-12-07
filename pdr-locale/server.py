@@ -9,7 +9,7 @@ import re
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, urlparse, unquote
 
 QUI = Path(__file__).resolve().parent
 DESIGN = QUI.parent / "design"
@@ -20,6 +20,7 @@ A = importlib.util.module_from_spec(_s)          # copia propria del modulo: i s
 _s.loader.exec_module(A)
 A.TIPI = ("ind", "imp", "evt", "org")
 
+DAL_DOMINIO = '{const HUB_NOME=decodeURIComponent((document.cookie.match(/(?:^|; )hub_nome=([^;]*)/)||[])[1]||"");if(HUB_NOME)ls.set(KN,HUB_NOME)}\n'
 TIPI_FILE = {".js": "text/javascript; charset=utf-8", ".png": "image/png", ".webmanifest": "application/manifest+json"}
 SOSTITUZIONI = (
     (r'\n  api:"",', '\n  api:"/api",'),
@@ -45,12 +46,21 @@ def pagina(html=None):
         html, n = re.subn(cerca, lambda _: metti, html)
         if n != 1:
             raise RuntimeError(f"pagina cambiata, punto da adattare non trovato: {cerca[:50]}")
+    html, n = re.subn(r"\navvia\(\);\n", lambda _: "\n" + DAL_DOMINIO + "avvia();\n", html)
+    if n != 1:
+        raise RuntimeError("pagina cambiata: avvio non trovato")
     return html
 
 
 LOCKUP = ('<span class="lockup" role="img" aria-label="SICIET PDR 125"><img alt="" src="/design/logo/mark.png">'
           '<span class="rule" aria-hidden="true"></span><img class="scritta" alt="" src="/design/logo/pdr.svg"></span>')
 VESTE = '<link rel="stylesheet" href="/design/siciet-adatta.css">\n</head>'
+
+
+def chi_hub(richiesta):
+    """Il nome passato dall'HUB; vale solo se la richiesta arriva dal Mac mini stesso."""
+    n = richiesta.headers.get("X-Hub-Utente")
+    return unquote(n)[:60] if n and richiesta.client_address[0] == "127.0.0.1" else ""
 
 
 class Gestore(BaseHTTPRequestHandler):
@@ -106,7 +116,7 @@ class Gestore(BaseHTTPRequestHandler):
             d = json.loads(self.rfile.read(n).decode("utf-8"))
             if not isinstance(d, dict):
                 raise ValueError("Dati non validi.")
-            salvate, ora = A.salva(d.get("voci"), d.get("operatore"), self.client_address[0], DB)
+            salvate, ora = A.salva(d.get("voci"), chi_hub(self) or d.get("operatore"), self.client_address[0], DB)
             return self._invia(200, {"ok": True, "salvate": salvate, "ora": ora})
         except (ValueError, json.JSONDecodeError) as e:
             return self._invia(400, {"error": str(e)})

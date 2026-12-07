@@ -8,19 +8,22 @@ import csv
 import importlib.util
 import io
 import json
+import time
 import re
 from datetime import date, datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, urlparse, unquote
 
 import archivio as A
 import cartellini as C
 import da_mago as M
 import incrocio as I
+import paghe as P
+import quartaevo as Q
 import riepilogo as R
 
-VERSIONE = "2.3 (03/12/2026)"
+VERSIONE = "3.1 (04/12/2026)"
 QUI = Path(__file__).resolve().parent
 DESIGN = QUI.parent / "design"
 _spec = importlib.util.spec_from_file_location("veste", DESIGN / "aziende.py")      # selettore SICIET / ICEM
@@ -36,26 +39,40 @@ def mesi_disponibili():
 def configurazione(persone, nomi):
     cfg = A.persone()
     for p in persone:                               # chi è nuovo si abbina per nome
-        cfg.setdefault(p["badge"], dict(codici=I.abbina(p, nomi), amministrativo=False))
+        if p.get("senza_cartellino"):               # codici da Mago; azienda dal codice (I… = ICEM)
+            vecchio = cfg.get(p["badge"], {})
+            cfg[p["badge"]] = dict(codici=p["codici"], amministrativo=False,
+                                   azienda=vecchio.get("azienda") or ("icem" if p["codici"][:1] and p["codici"][0].startswith("I") else "siciet"))
+        else:
+            cfg.setdefault(p["badge"], dict(codici=I.abbina(p, nomi), amministrativo=False))
     return cfg
 
 
-def organico():
-    """I dipendenti: chi ha timbrature o rapportini nel mese dei cartellini più recenti."""
-    cart = A.cartellini(A.mesi()[0])
-    nomi, ore = M.rapportini(cart["mese"])
-    return I.attivi(cart, configurazione(cart["persone"], nomi), ore)
+def organico(mese=None):
+    """I dipendenti del mese: chi ha timbrature o rapportini; senza cartelli del mese valgono i più recenti.
+    Si aggiunge chi ha solo rapportini (non timbra). -> (persone, cartellini del mese, nomi, ore, cfg)"""
+    ultimo = A.mesi()[0]
+    mese = mese or ultimo
+    cart = A.cartellini(mese)
+    rif = cart or A.cartellini(ultimo)
+    nomi, ore = M.rapportini(mese)
+    ore_rif = ore if rif["mese"] == mese else M.rapportini(rif["mese"])[1]
+    cfg = configurazione(rif["persone"], nomi)
+    persone = I.attivi(rif, cfg, ore_rif)
+    soli = I.senza_cartellino(rif["persone"], cfg, nomi, {**ore_rif, **ore}, {rif["mese"], mese})
+    cfg = configurazione(soli, nomi)  | {p["badge"]: cfg[p["badge"]] for p in rif["persone"]}
+    mano = A.aggiunti(persone + soli)
+    cfg = configurazione(mano, nomi) | {p["badge"]: cfg[p["badge"]] for p in persone + soli if p["badge"] in cfg}
+    return persone + soli + mano, cart, nomi, ore, cfg
 
 
 def mese_completo(mese):
     if mese not in mesi_disponibili():
         raise ValueError("Mese non disponibile.")
-    cart = A.cartellini(mese)
-    base = None if cart else organico()
-    nomi, ore = M.rapportini(mese)
-    cfg = configurazione(cart["persone"] if cart else base, nomi)
-    persone_mese = I.attivi(cart, cfg, ore) if cart else base
+    persone_mese, cart, nomi, ore, cfg = organico(mese)
     riep = A.riepilogo(mese)
+    in_q = assunzioni()[0]
+    persone_mese = [dict(p, assunto=data_assunzione(p, in_q)) for p in persone_mese]
     persone = I.prospetto(mese, persone_mese, cart, cfg, ore, A.causali(), riep)
     for p in persone:
         p["azienda"] = cfg.get(p["badge"], {}).get("azienda", "siciet")
@@ -67,6 +84,109 @@ def mese_completo(mese):
                 mago_letto_il=datetime.now().isoformat(timespec="seconds"), causali=I.CAUSALI)
 
 
+def schede_paghe(mese, azienda):
+    """Le schede paghe del mese: quelle chiuse restano come al momento della chiusura."""
+    if mese not in mesi_disponibili():
+        raise ValueError("Mese non disponibile.")
+    persone, cart, _, ore, cfg = organico(mese)
+    in_q = assunzioni()[0]
+    del_mese = {p["badge"]: p for p in (cart or {}).get("persone", [])}
+    archivio = P.archiviate(mese)
+    out = []
+    for p in persone:
+        c = cfg.get(p["badge"], {})
+        if c.get("azienda", "siciet") != azienda:
+            continue
+        s = archivio.get(p["badge"], {})
+        chiusa = s.get("chiusa")
+        if chiusa:
+            scheda = chiusa["scheda"]
+        else:
+            assunto = data_assunzione(p, in_q)
+            scheda = dict(badge=p["badge"], nome=f"{p['cognome']} {p['nome']}".strip(), assunto=assunto,
+                          amministrativo=bool(c.get("amministrativo")),
+                          giorni=P.giorni(mese, dict(p, assunto=assunto),
+                                          None if p.get("senza_cartellino") else del_mese.get(p["badge"]),
+                                          (cart or {}).get("stampato_il", ""), c.get("codici", []), ore))
+        out.append(dict(scheda, manuali=s.get("giorni", {}),
+                        chiusa=dict(quando=chiusa["quando"], operatore=chiusa["operatore"]) if chiusa else None))
+    return dict(mese=mese, schede=sorted(out, key=lambda x: x["nome"]))
+
+
+def vede_costi(indirizzo):
+    """I costi orari sono dati riservati e HR non ha password: solo dal Mac mini, più le postazioni
+    elencate in data/postazioni_costi.json (es. ["10.10.60.20"])."""
+    return indirizzo in {"127.0.0.1", "::1", *A._leggi("postazioni_costi.json", [])}
+
+
+def scheda_mago(codici, nome, azienda, schede, ultimi):
+    """-> (qualifica, categoria, ultimo rapportino, disabilitato, costi). Chi non ha codici abbinati (amministrativi)
+    si cerca per nome nell'anagrafica, solo per mostrare la scheda: l'abbinamento non viene salvato."""
+    codici = codici or I.abbina(dict(cognome=nome, nome=""), {k: v[0]["nome"] for k, v in schede.items()})
+    voci = [x for k in codici for x in schede.get(k, [])]
+    date_az = {}
+    for k in codici:
+        for az, d in ultimi.get(k, {}).items():
+            date_az[az] = max(d, date_az.get(az, ""))
+    ultimo = max(date_az.values(), default="")
+    # prima l'azienda della persona; l'altra solo se ci ha fatto rapportini quest'anno (molte schede sono ferme)
+    voci.sort(key=lambda x: (x["azienda"] != azienda, x["disabilitato"], -x["costo"]))
+    buone, viste = [], set()
+    for x in voci:
+        propria = x["azienda"] == azienda
+        if x["azienda"] in viste or x["disabilitato"] or not x["costo"] or not (propria or date_az.get(x["azienda"], "")[:4] == ultimo[:4] != ""):
+            continue
+        viste.add(x["azienda"])
+        buone.append(dict(azienda=x["azienda"], costo=x["costo"]))
+    prima = lambda k: next((x[k] for x in voci if x[k]), "")
+    return prima("qualifica"), prima("categoria"), ultimo, bool(voci) and all(x["disabilitato"] for x in voci), buone
+
+
+_assunzioni = [0.0, None]          # (letto alle, risultato): Quartaevo non si interroga a ogni pagina
+
+
+def assunzioni():
+    """-> ({nome: scheda Quartaevo} di chi è in forza, letto?). Se Quartaevo non risponde l'anagrafica resta usabile."""
+    if _assunzioni[1] is not None and time.time() - _assunzioni[0] < 600:
+        return _assunzioni[1], True
+    try:
+        _assunzioni[1] = {f'{p["cognome"]} {p["nome"]}': p for p in Q.in_forza(Q.dipendenti())}
+        _assunzioni[0] = time.time()
+        return _assunzioni[1], True
+    except Exception as e:                                      # noqa: BLE001
+        print("ERRORE Quartaevo", type(e).__name__, e)
+        return _assunzioni[1] or {}, False
+
+
+def data_assunzione(persona, in_q):
+    """Abbinata per nome, solo se il nome corrisponde a una persona sola."""
+    trovati = I.abbina(persona, {k: k for k in in_q})
+    return in_q[trovati[0]]["assunto"] if len(trovati) == 1 else ""
+
+
+def anagrafica(azienda, con_costi):
+    persone, _, _, _, cfg = organico(date.today().isoformat()[:7])
+    schede, ultimi = M.dipendenti(), M.ultimi_rapportini()
+    in_q, q_letto = assunzioni()
+    righe = []
+    for p in persone:
+        c = cfg.get(p["badge"], {})
+        if c.get("azienda", "siciet") != azienda:
+            continue
+        nome = f'{p["cognome"]} {p["nome"]}'.strip()
+        qualifica, categoria, ultimo, disabilitato, costi = scheda_mago(c.get("codici", []), nome, azienda.upper(), schede, ultimi)
+        riga = dict(badge=p["badge"], nome=nome, azienda=azienda.upper(), codici=c.get("codici", []),
+                    badge_sfera="" if p.get("senza_cartellino") else p["badge"], sede=p.get("sede", ""),
+                    tipo="esente" if p.get("esente") else "non timbra" if p.get("senza_cartellino") else "amministrativo" if c.get("amministrativo") else "timbra",
+                    qualifica=qualifica, categoria=categoria, ultimo=ultimo, disabilitato=disabilitato)
+        riga["assunto"] = data_assunzione(dict(cognome=nome, nome=""), in_q)
+        if con_costi:
+            riga["costi"] = costi
+        righe.append(riga)
+    return dict(persone=sorted(righe, key=lambda r: r["nome"].upper()), costi_visibili=con_costi, quartaevo=q_letto,
+                mago_letto_il=datetime.now().isoformat(timespec="seconds"))
+
+
 def esporta(d):
     hm = lambda m: "" if m is None else f"{m // 60}:{m % 60:02d}"
     out = io.StringIO()
@@ -75,13 +195,19 @@ def esporta(d):
     sicuro = lambda s: "'" + s if str(s).startswith(("=", "+", "-", "@")) else s         # niente formule in Excel
     for p in sorted(d["persone"], key=lambda x: (x["cognome"], x["nome"])):
         for g in p["giorni"]:
-            w.writerow([sicuro(p["cognome"]), sicuro(p["nome"]), "amministrativo" if p["amministrativo"] else "con rapportini",
+            w.writerow([sicuro(p["cognome"]), sicuro(p["nome"]), "amministrativo" if p["amministrativo"] else "esente" if p["esente"] else "non timbra" if p["senza_cartellino"] else "con rapportini",
                         "/".join(reversed(g["data"].split("-"))), g["g"], " ".join(g["timbrature"]),
                         hm(g["minuti_certi"]), hm(g["minuti_presunti"]), g["ipotesi"], str(g["ore_cartellino"]).replace(".", ","), str(g["ore_rapportino"]).replace(".", ","),
                         "" if g["ore_excel"] is None else str(g["ore_excel"]).replace(".", ","), sicuro(g["sigla"]),
                         sicuro(" ".join(f"{c}={o:g}" for c, o in g["commesse"])),
                         "giustificato" if g["giustificato"] else g["stato"], "sì" if g["manca_rapportino"] else "", "sì" if g["manca_timbratura"] else "", g["diff"], sicuro(g["dettaglio"]), g["causale"], g["origine"], sicuro(g["nota"])])
     return ("﻿" + out.getvalue()).encode("utf-8")
+
+
+def chi_hub(richiesta):
+    """Il nome passato dall'HUB; vale solo se la richiesta arriva dal Mac mini stesso."""
+    n = richiesta.headers.get("X-Hub-Utente")
+    return unquote(n)[:60] if n and richiesta.client_address[0] == "127.0.0.1" else ""
 
 
 class Gestore(BaseHTTPRequestHandler):
@@ -115,9 +241,18 @@ class Gestore(BaseHTTPRequestHandler):
             if u.path == "/":
                 return self._invia(200, VESTE.vesti((QUI / "web/index.html").read_text(encoding="utf-8"), azienda).encode("utf-8"), "text/html; charset=utf-8")
             if u.path == "/api/stato":
-                return self._invia(200, {"versione": VERSIONE, "mesi": mesi_disponibili()})
+                return self._invia(200, {"versione": VERSIONE, "mesi": mesi_disponibili(),
+                                         "paghe": vede_costi(self.client_address[0])})
+            if u.path in ("/paghe", "/api/paghe"):          # stesse postazioni dei costi orari
+                if not vede_costi(self.client_address[0]):
+                    return self._invia(403, {"error": "Scheda paghe riservata: postazione non autorizzata."})
+                if u.path == "/api/paghe":
+                    return self._invia(200, schede_paghe(mese, azienda))
+                return self._invia(200, VESTE.vesti((QUI / "web/paghe.html").read_text(encoding="utf-8"), azienda).encode("utf-8"), "text/html; charset=utf-8")
             if u.path == "/api/mese":
                 return self._invia(200, mese_completo(mese))
+            if u.path == "/api/anagrafica":
+                return self._invia(200, anagrafica(azienda, vede_costi(self.client_address[0])))
             if u.path == "/api/commesse":
                 q = parse_qs(u.query)
                 persona, giorno = q.get("persona", [""])[0], q.get("giorno", [""])[0]
@@ -144,7 +279,7 @@ class Gestore(BaseHTTPRequestHandler):
 
     def do_POST(self):
         percorso = urlparse(VESTE.separa(self.path)[1]).path
-        if percorso not in ("/api/cartellini", "/api/riepilogo", "/api/persona", "/api/causale"):
+        if percorso not in ("/api/cartellini", "/api/riepilogo", "/api/persona", "/api/causale", "/api/paghe"):
             return self._invia(404, {"error": "Richiesta sconosciuta."})
         # solo JSON: così un sito esterno aperto nel browser di un collega non può scrivere qui
         if not (self.headers.get("Content-Type") or "").startswith("application/json"):
@@ -154,7 +289,7 @@ class Gestore(BaseHTTPRequestHandler):
             if not 0 < n <= 15 * 1024 * 1024:
                 return self._invia(413, {"error": "File vuoto o troppo grande."})
             d = json.loads(self.rfile.read(n).decode("utf-8"))
-            chi, da = str(d.get("operatore") or "")[:60], self.client_address[0]
+            chi, da = chi_hub(self) or str(d.get("operatore") or "")[:60], self.client_address[0]
             if percorso == "/api/cartellini":
                 pdf = base64.b64decode(d.get("pdf") or "", validate=True)
                 if not pdf.startswith(b"%PDF"):
@@ -169,10 +304,23 @@ class Gestore(BaseHTTPRequestHandler):
                 r = R.leggi(xls)
                 if not A.mesi():
                     raise ValueError("Carica prima i cartellini Sfera.")
-                collegati = set(I.collega_excel(organico(), r["persone"]).values())
+                collegati = set(I.collega_excel(organico()[0], r["persone"]).values())
                 r["persone"] = {n: v for n, v in r["persone"].items() if n in collegati}   # solo i dipendenti
                 A.salva_riepilogo(r, chi, da)
                 return self._invia(200, {"mese": r["mese"], "persone": len(r["persone"]), "cartellini": r["mese"] in mesi_disponibili()})
+            if percorso == "/api/paghe":
+                if not vede_costi(da):
+                    return self._invia(403, {"error": "Scheda paghe riservata: postazione non autorizzata."})
+                mese, badge, azione = str(d.get("mese")), str(d.get("badge")), d.get("azione")
+                if azione not in ("salva", "chiudi", "riapri"):
+                    raise ValueError("Azione sconosciuta.")
+                azienda = VESTE.separa(self.path)[0]
+                scheda = next((x for x in schede_paghe(mese, azienda)["schede"] if x["badge"] == badge), None)
+                if scheda is None:
+                    raise ValueError("Dipendente non trovato.")
+                istantanea = {k: v for k, v in scheda.items() if k not in ("manuali", "chiusa")}
+                P.registra(mese, badge, azione, chi, da, d.get("giorni"), istantanea)
+                return self._invia(200, {"ok": True})
             if percorso == "/api/persona":
                 A.salva_persona(d.get("badge"), [str(x).strip() for x in d.get("codici", []) if str(x).strip()], d.get("amministrativo"), chi, da, d.get("azienda"))
             else:

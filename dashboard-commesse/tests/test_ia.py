@@ -18,7 +18,7 @@ class IaTest(unittest.TestCase):
         fre = T.S.freschezza(raw, T.CFG, datetime(2026, 11, 30, 12, 0))
         cls.dir = tempfile.mkdtemp()
         esporta_ia.esporta(com, T.CFG, "2026-11-30T12:00:00", fre, cls.dir)
-        cls.t = commesse_tool.Tools(); cls.t.valves.cartella_dati = cls.dir
+        cls.t = commesse_tool.Tools(); cls.t.valves.cartella_dati = cls.dir; cls.t.valves.file_permessi = ""
 
     def test_file(self):
         d = json.load(open(Path(self.dir) / "commesse.json", encoding="utf-8"))

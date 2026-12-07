@@ -106,5 +106,119 @@ class HR(unittest.TestCase):
                 A.salva_causale("12", "2026-11-04", "Inventata", "", "Prova", "")
 
 
+class SenzaCartellino(unittest.TestCase):
+    def test_solo_rapportini(self):
+        cart = [dict(badge="1", cognome="Rossi", nome="Mario")]
+        nomi = {"S1": "ROSSI MARIO", "S2": "BIANCHI LUCA", "I2": "BIANCHI LUCA", "S3": "VERDI ANNA"}
+        ore = {("S1", "2026-11-02"): 8, ("S2", "2026-11-02"): 8, ("S3", "2026-10-02"): 8}
+        s = I.senza_cartellino(cart, {"1": {"codici": ["S1"]}}, nomi, ore, {"2026-11"})
+        self.assertEqual([(p["badge"], p["cognome"], p["codici"]) for p in s], [("M-I2", "Bianchi Luca", ["I2", "S2"])])
+        r = I.prospetto("2026-11", s, dict(persone=[], stampato_il=""), {"M-I2": {"codici": ["I2", "S2"]}}, ore, {}, oggi="2026-11-04")[0]
+        self.assertTrue(r["senza_cartellino"])
+        self.assertEqual((r["conta"].get("rapportino"), r["conta"].get("timbratura")), (1, None))
+
+
+class DueSedi(unittest.TestCase):
+    def test_unione_e_orario_continuo(self):
+        g = lambda sede, *t: dict(g="Lu", sede=sede, timbrature=list(t), minuti=480 if t else 0, nota="")
+        a = dict(badge="1", cognome="Verdi", nome="Ugo", sede="Albinia", totale_stampato=0, giorni={"2026-11-02": g("Albinia")})
+        m = dict(badge="9", cognome="Verdi", nome="Ugo", sede="Massa", totale_stampato=480, giorni={"2026-11-02": g("Massa", "07:00", "16:00")})
+        u = A.unisci_sedi([m, a])
+        self.assertEqual([(p["badge"], p["sede"], p["totale_stampato"]) for p in u], [("1", "Massa", 480)])
+        self.assertFalse(T.analizza(["07:00", "16:00"], continuo=True)[0])
+        self.assertTrue(T.analizza(["07:00"], continuo=True)[0])
+
+    def test_il_pdf_di_una_sede_non_cancella_l_altra(self):
+        p = lambda b, sede: dict(badge=b, cognome="C" + b, nome="N", sede=sede, giorni={}, totale_stampato=None)
+        prima, A.DATI = A.DATI, Path(tempfile.mkdtemp())
+        try:
+            for persone in ([p("1", "Albinia")], [p("2", "Massa")], [p("3", "Massa")]):
+                A.salva_cartellini(dict(mese="2026-11", stampato_il="2026-12-03", persone=persone), "x", "y")
+            self.assertEqual(sorted(x["badge"] for x in A.cartellini("2026-11")["persone"]), ["1", "3"])
+        finally:
+            A.DATI = prima
+
+
+class SchedaMago(unittest.TestCase):
+    def test_costi_dall_anagrafica(self):
+        import server as S
+        v = lambda az, costo, dis=False: dict(azienda=az, nome="ROSSI MARIO", qualifica="TECN", categoria="", costo=costo, disabilitato=dis)
+        schede = {"S1": [v("SICIET", 20), v("ICEM", 15)]}
+        r = S.scheda_mago(["S1"], "Rossi Mario", "SICIET", schede, {"S1": {"SICIET": "2026-11-30", "ICEM": "2018-01-01"}})
+        self.assertEqual([x["azienda"] for x in r[4]], ["SICIET"])
+        r = S.scheda_mago([], "Mario Rossi", "SICIET", schede, {"S1": {"ICEM": "2026-02-01"}})
+        self.assertEqual([x["costo"] for x in r[4]], [20, 15])
+
+
+class Aggiunti(unittest.TestCase):
+    def test_esente_senza_controlli_e_senza_doppioni(self):
+        prima, A.DATI = A.DATI, Path(tempfile.mkdtemp())
+        try:
+            (A.DATI / "aggiunti.json").write_text('[{"cognome":"Neri","nome":"Eva","codici":[],"esente":true},'
+                                                  '{"cognome":"Rossi","nome":"Mario","codici":["S1"]}]')
+            a = A.aggiunti([dict(badge="7", cognome="Rossi", nome="Mario")])
+        finally:
+            A.DATI = prima
+        self.assertEqual([p["cognome"] for p in a], ["Neri"])
+        r = I.prospetto("2026-11", a, None, {}, {}, {}, oggi="2026-12-01")[0]
+        self.assertEqual((r["giorni"], r["da_abbinare"], r["esente"]), ([], False, True))
+
+
+class Assunzione(unittest.TestCase):
+    def test_sabato_e_domenica_lavorati(self):
+        persone = [dict(badge="1", cognome="Prova", nome="Uno")]
+        giorno = lambda g, t: dict(g=g, timbrature=t, minuti=0, nota="", sede="Albinia")
+        cart = dict(stampato_il="2026-12-01", persone=[dict(badge="1", totale_stampato=None, giorni={
+            "2026-11-07": giorno("Sa", ["07:00", "12:00"]), "2026-11-14": giorno("Sa", ["07:18"]),
+            "2026-11-21": giorno("Sa", []), "2026-11-28": giorno("Sa", ["07:00", "12:00"])})])
+        p = I.prospetto("2026-11", persone, cart, {"1": dict(codici=["S1"])}, {("S1", "2026-11-28"): 5}, {},
+                        oggi="2026-12-01")[0]
+        G = {g["data"][-2:]: g for g in p["giorni"]}
+        self.assertTrue(G["07"]["manca_rapportino"])
+        self.assertFalse(G["07"]["manca_timbratura"])
+        self.assertEqual(G["07"]["minuti_certi"], 300)
+        self.assertTrue(G["14"]["manca_timbratura"])
+        self.assertNotIn("21", G)
+        self.assertEqual(G["28"]["stato"], "ok")
+
+    def test_ore_della_scheda_paghe(self):
+        import paghe as P
+        self.assertEqual(P.ore_pagabili(["07:57", "12:02", "13:28", "17:36"]), 8)
+        self.assertEqual(P.ore_pagabili(["08:05", "12:00", "13:30", "17:25"]), 8)
+        self.assertEqual(P.ore_pagabili(["08:06", "12:00", "13:30", "17:24"]), 7)
+        self.assertEqual(P.ore_pagabili(["07:00", "16:00"], massa=True), 8)
+        self.assertEqual(P.ore_pagabili(["07:00", "12:00"], massa=True), 5)
+        self.assertIsNone(P.ore_pagabili(["08:00", "17:30"]))
+        self.assertIsNone(P.ore_pagabili(["07:18"], riposo=True))
+        self.assertEqual(P.dividi(9.5, False, False), dict(ord=8, str=1.5, sab=0))
+        self.assertEqual(P.dividi(5, True, False), dict(ord=0, str=0, sab=5))
+        self.assertEqual(P.dividi(5, True, True), dict(ord=0, str=5, sab=0))
+
+    def test_scheda_chiusa_non_si_modifica(self):
+        import tempfile
+        from pathlib import Path
+        from unittest import mock
+
+        import archivio as A
+        import paghe as P
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(A, "DATI", Path(d)):
+            g = {"2026-11-02": {"def": {"ord": "7,5"}, "nota": " x "}}
+            P.registra("2026-11", "1", "salva", "", "t", g)
+            self.assertEqual(P.archiviate("2026-11")["1"]["giorni"]["2026-11-02"], {"def": {"ord": 7.5}, "nota": "x"})
+            self.assertRaises(ValueError, P.registra, "2026-11", "1", "chiudi", "", "t", g, {})
+            P.registra("2026-11", "1", "chiudi", "Prova", "t", g, {})
+            self.assertRaises(ValueError, P.registra, "2026-11", "1", "salva", "Prova", "t", {})
+            P.registra("2026-11", "1", "riapri", "Prova", "t")
+            self.assertNotIn("chiusa", P.archiviate("2026-11")["1"])
+            self.assertRaises(ValueError, P.pulisci, "2026-11", {"2026-12-01": {}})
+            self.assertRaises(ValueError, P.pulisci, "2026-11", {"2026-11-01": {"def": {"ord": 25}}})
+
+    def test_prima_dell_assunzione_non_manca_niente(self):
+        p = [dict(badge="1", cognome="Neri", nome="Eva", giorni={}, senza_cartellino=True, assunto="2026-11-04")]
+        r = I.prospetto("2026-11", p, None, {"1": {"codici": ["S1"]}}, {("S1", "2026-11-02"): 8}, {}, oggi="2026-11-06")[0]
+        self.assertEqual([g["data"][-2:] for g in r["giorni"]], ["02", "04", "05"])
+        self.assertEqual(r["conta"]["rapportino"], 2)
+
+
 if __name__ == "__main__":
     unittest.main()

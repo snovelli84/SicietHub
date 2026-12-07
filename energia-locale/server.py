@@ -10,7 +10,7 @@ import time
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, urlparse, unquote
 
 import archivio as A
 import importa_mago as M
@@ -101,6 +101,7 @@ VIEWS.carb[1]=()=>{
   };
 };
 """
+DAL_DOMINIO = '{const HUB_NOME=decodeURIComponent((document.cookie.match(/(?:^|; )hub_nome=([^;]*)/)||[])[1]||"");if(HUB_NOME)ls.set(KN,HUB_NOME)}\n'
 TIPI_FILE = {".png": "image/png", ".webmanifest": "application/manifest+json", ".svg": "image/svg+xml"}
 SOSTITUZIONI = (
     (r'\n  api:"[^"]*",', '\n  api:"/api",'),
@@ -125,7 +126,7 @@ def pagina(html=None, passaggio=None):
         if n != 1:
             raise RuntimeError(f"pagina cambiata, punto da adattare non trovato: {cerca[:50]}")
     aggiunte = DA_MAGO + ("" if (P.attivo() if passaggio is None else passaggio) else SOLO_LETTURA)
-    html, n = re.subn(r"\navvia\(\);\n</script>", lambda _: "\n" + aggiunte + "avvia();\n</script>", html)
+    html, n = re.subn(r"\navvia\(\);\n</script>", lambda _: "\n" + aggiunte + DAL_DOMINIO + "avvia();\n</script>", html)
     if n != 1:
         raise RuntimeError("pagina cambiata: fine dello script non trovata")
     return vesti(html)
@@ -162,6 +163,12 @@ def vesti(html):
         if n != 1:
             raise RuntimeError(f"pagina cambiata, punto da adattare non trovato: {cerca[:50]}")
     return html
+
+
+def chi_hub(richiesta):
+    """Il nome passato dall'HUB; vale solo se la richiesta arriva dal Mac mini stesso."""
+    n = richiesta.headers.get("X-Hub-Utente")
+    return unquote(n)[:60] if n and richiesta.client_address[0] == "127.0.0.1" else ""
 
 
 class Gestore(BaseHTTPRequestHandler):
@@ -233,7 +240,7 @@ class Gestore(BaseHTTPRequestHandler):
                 raise ValueError("Dati non validi.")
             if percorso == "/api/mago/enel":
                 try:
-                    M.decidi(d.get("numero"), d.get("azione"), d.get("operatore"), self.client_address[0])
+                    M.decidi(d.get("numero"), d.get("azione"), chi_hub(self) or d.get("operatore"), self.client_address[0])
                     return self._invia(200, {"ok": True})
                 except ValueError as e:
                     return self._invia(400, {"error": str(e)})
@@ -245,11 +252,11 @@ class Gestore(BaseHTTPRequestHandler):
                     return self._invia(409, {"error": "Passaggio non ancora fatto: usa la pagina di sempre."})
                 try:
                     P.rimanda()                  # prima le letture già registrate, poi l'esito
-                    return self._invia(*P.chiama(percorso[len("/api"):], d))
+                    return self._invia(*P.chiama(percorso[len("/api"):], dict(d, operatore=chi_hub(self) or d.get("operatore"))))
                 except RuntimeError as e:
                     print("ERRORE", e)
                     return self._invia(502, {"error": "Servizio esterno non raggiungibile."})
-            salvate, ora = A.salva(d.get("voci"), d.get("operatore"), self.client_address[0])
+            salvate, ora = A.salva(d.get("voci"), chi_hub(self) or d.get("operatore"), self.client_address[0])
             return self._invia(200, {"ok": True, "salvate": salvate, "ora": ora})
         except (ValueError, json.JSONDecodeError) as e:
             return self._invia(400, {"error": str(e)})

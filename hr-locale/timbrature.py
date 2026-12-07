@@ -20,8 +20,8 @@ def _elenco(posizioni):
     return v[0] if len(v) == 1 else ", ".join(v[:-1]) + " e " + v[-1]
 
 
-def analizza(timbrature, orari=ORARIO):
-    """-> (manca qualcosa?, spiegazione)"""
+def analizza(timbrature, orari=ORARIO, continuo=False):
+    """-> (manca qualcosa?, spiegazione). continuo (Massa): orario senza timbrare la pausa, bastano entrata e uscita."""
     t, doppie = [], []
     for s in timbrature:
         m = minuti(s)
@@ -31,6 +31,9 @@ def analizza(timbrature, orari=ORARIO):
             t.append(m)
     extra = f"timbratura ripetuta alle {', '.join(doppie)}" if doppie else ""
     n = len(t)
+    if continuo and n:
+        testo = "" if n % 2 == 0 else "c'è una sola timbratura" if n == 1 else "numero dispari di timbrature: da controllare"
+        return bool(testo), "; ".join(x for x in (testo, f"timbratura ripetuta alle {', '.join(doppie)}" if doppie else "") if x)
     unisci = lambda testo: "; ".join(x for x in (testo, extra) if x)
     if n == 0:
         return False, extra
@@ -56,7 +59,7 @@ def analizza(timbrature, orari=ORARIO):
     return True, unisci(f"manca {_elenco(mancano)}")
 
 
-def ore(timbrature, orari=ORARIO):
+def ore(timbrature, orari=ORARIO, continuo=False):
     """-> (minuti certi, minuti presunti o None). Certi: solo i tratti con entrata e uscita vere.
     Presunti: le timbrature mancanti prese dall'orario aziendale (indicazione, non un dato)."""
     t = []
@@ -64,6 +67,8 @@ def ore(timbrature, orari=ORARIO):
         if not (t and 0 <= minuti(s) - t[-1] <= DOPPIA):
             t.append(minuti(s))
     n = len(t)
+    if continuo:
+        return sum(b - a for a, b in zip(t[::2], t[1::2])), None
     if n == 0 or (n > 4 and n % 2):
         return 0, None
     if n >= 4:
@@ -81,9 +86,9 @@ def ore(timbrature, orari=ORARIO):
     return certi, tutte[1] - tutte[0] + tutte[3] - tutte[2]
 
 
-def ipotesi(timbrature, orari=ORARIO):
+def ipotesi(timbrature, orari=ORARIO, continuo=False):
     """In parole: che cosa si è supposto per le ore presunte."""
-    if ore(timbrature, orari)[1] is None:
+    if ore(timbrature, orari, continuo)[1] is None:
         return ""
     t = []
     for s in timbrature:

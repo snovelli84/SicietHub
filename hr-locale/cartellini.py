@@ -33,6 +33,8 @@ def leggi(testo):
         nome = re.search(r"^(.*?) Codice Dip", pag, re.M)
         if not (badge and cognome):
             continue
+        # il luogo di timbratura è nell'intestazione («S.I.C.I.E.T. Massa»); senza indicazione è Albinia
+        sede = "Massa" if re.search(r"^S\.I\.C\.I\.E\.T\.? +Massa", pag, re.M | re.I) else "Albinia"
         s = re.search(r"Data di Stampa : (\d\d)/(\d\d)/(\d{4})", pag)
         if s:
             stampa = f"{s[3]}-{s[2]}-{s[1]}"
@@ -64,10 +66,10 @@ def leggi(testo):
                     ore = minuti(t[0])
                 else:
                     timbrature += t
-            v.update(timbrature=timbrature, minuti=ore, nota=" ".join(note))
+            v.update(sede=sede, timbrature=timbrature, minuti=ore, nota=" ".join(note))
         tot = re.search(r"Totale Ore Straordinarie :\s+(\d{1,3}:\d\d)", pag)
         persone.append(dict(badge=badge[1], cognome=cognome[1].strip(), nome=nome[1].strip() if nome else "",
-                            giorni=giorni, totale_stampato=minuti(tot[1]) if tot else None))
+                            giorni=giorni, sede=sede, stampato_il=stampa, totale_stampato=minuti(tot[1]) if tot else None))
     if not persone or len(mesi) != 1:
         raise ValueError("Non sembra una stampa «Cartellini» di Sfera di un solo mese.")
     return dict(mese=mesi.pop(), stampato_il=stampa, persone=persone)

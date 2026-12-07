@@ -202,6 +202,8 @@ for(const r of document.querySelectorAll('[name=modo]'))r.onchange=()=>{ls.set("
 $("commessa").onchange=()=>{scelti.clear();carica()};
 $("chi").value=ls.get("siciet_sped_nome");$("chi").onchange=()=>ls.set("siciet_sped_nome",$("chi").value.trim());
 $("nome").value=$("chi").value;
+const HUB_NOME=decodeURIComponent((document.cookie.match(/(?:^|; )hub_nome=([^;]*)/)||[])[1]||"");
+if(HUB_NOME){$("chi").value=$("nome").value=HUB_NOME;$("chi").readOnly=$("nome").readOnly=true}
 $("ingresso").onsubmit=e=>{
   e.preventDefault();const nome=$("nome").value.trim();if(!nome){$("nome").focus();return}
   $("chi").value=nome;ls.set("siciet_sped_nome",nome);

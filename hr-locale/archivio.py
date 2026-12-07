@@ -10,7 +10,7 @@ from incrocio import CAUSALI
 
 DATI = Path(__file__).resolve().parent / "data"
 _blocco = threading.Lock()
-PERSONA = r"\d{1,20}"                          # badge Sfera
+PERSONA = r"\d{1,20}|M-\w{1,12}"              # badge Sfera, oppure M-codice Mago per chi non timbra
 
 
 def _leggi(nome, vuoto):
@@ -43,7 +43,35 @@ def mesi():
 def cartellini(mese):
     if not re.fullmatch(r"\d{4}-\d\d", mese or ""):
         raise ValueError("Mese non valido.")
-    return _leggi(f"mesi/{mese}.json", None)
+    c = _leggi(f"mesi/{mese}.json", None)
+    return c and dict(c, persone=unisci_sedi(c["persone"]))
+
+
+def unisci_sedi(persone):
+    """Chi ha un cartellino in tutte e due le sedi è una persona sola: resta il badge del primo (Albinia),
+    per ogni giorno valgono le timbrature di dove ha timbrato."""
+    out, per_nome = [], {}
+    for p in sorted(persone, key=lambda p: p.get("sede", "Albinia")):
+        chiave = (p["cognome"].lower(), p["nome"].lower())
+        q = per_nome.get(chiave)
+        if q is None or p.get("sede", "Albinia") in q["_sedi"]:         # omonimi nella stessa sede restano distinti
+            q = per_nome[chiave] = dict(p, giorni=dict(p["giorni"]), _sedi={p.get("sede", "Albinia")})
+            out.append(q)
+            continue
+        q["_sedi"].add(p.get("sede", "Albinia"))
+        for d, g in p["giorni"].items():
+            v = q["giorni"].get(d)
+            if v is None or (g["timbrature"] and not v["timbrature"]):
+                q["giorni"][d] = g
+            elif g["timbrature"]:
+                q["giorni"][d] = dict(v, timbrature=sorted(v["timbrature"] + g["timbrature"]), minuti=v["minuti"] + g["minuti"])
+        somma = (q["totale_stampato"], p["totale_stampato"])
+        q["totale_stampato"] = None if None in somma else sum(somma)
+    for q in out:
+        del q["_sedi"]
+        luoghi = {g.get("sede", "Albinia") for g in q["giorni"].values() if g["timbrature"]}
+        q["sede"] = " e ".join(sorted(luoghi)) or q.get("sede", "Albinia")
+    return out
 
 
 def salva_cartellini(c, operatore, postazione):
@@ -51,6 +79,11 @@ def salva_cartellini(c, operatore, postazione):
         c["caricato_il"] = datetime.now().isoformat(timespec="seconds")
         vecchio = DATI / "mesi" / f"{c['mese']}.json"
         if vecchio.exists():                             # si tiene la versione precedente
+            nuove = {p.get("sede", "Albinia") for p in c["persone"]}
+            prima = _leggi(f"mesi/{c['mese']}.json", None)     # il PDF di una sede non cancella l'altra
+            altre = [dict(p, stampato_il=p.get("stampato_il") or prima.get("stampato_il", ""))
+                     for p in prima["persone"] if p.get("sede", "Albinia") not in nuove]
+            c = dict(c, persone=altre + c["persone"])
             (DATI / "copie").mkdir(exist_ok=True)
             vecchio.replace(DATI / "copie" / f"{c['mese']}-{datetime.now():%Y%m%d-%H%M%S}.json")
         _scrivi(f"mesi/{c['mese']}.json", c)
@@ -87,6 +120,21 @@ def salva_persona(badge, codici, amministrativo, operatore, postazione, azienda=
         p[str(badge)] = dict(codici=codici, amministrativo=bool(amministrativo), azienda=azienda)
         _scrivi("persone.json", p)
         _storico(azione="persona", badge=str(badge), codici=codici, amministrativo=bool(amministrativo), azienda=azienda, operatore=operatore, postazione=postazione)
+
+
+def aggiunti(presenti):
+    """Dipendenti inseriti a mano (data/aggiunti.json) perché non hanno né cartellino né rapportini nel periodo.
+    esente: non timbra e non fa rapportini, nessun controllo. Chi è già in elenco non si ripete."""
+    badge = {p["badge"] for p in presenti}
+    nomi = {" ".join(sorted(f'{p["cognome"]} {p["nome"]}'.lower().split())) for p in presenti}
+    out = []
+    for a in _leggi("aggiunti.json", []):
+        chiave = " ".join(sorted(f'{a["cognome"]} {a["nome"]}'.lower().split()))
+        b = "M-" + (a["codici"][0] if a["codici"] else re.sub(r"\W", "", chiave)[:12])
+        if b not in badge and chiave not in nomi:
+            out.append(dict(badge=b, cognome=a["cognome"], nome=a["nome"], codici=a["codici"], esente=bool(a.get("esente")),
+                            giorni={}, totale_stampato=None, senza_cartellino=True))
+    return out
 
 
 def causali():
