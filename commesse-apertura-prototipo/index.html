@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SICIET Commesse · Apertura (prototipo)</title>
+<link rel="icon" type="image/png" href="/design/logo/favicon-32.png">
+<link rel="stylesheet" href="/design/siciet.css">
+<style>
+[hidden]{display:none!important}
+main{max-width:80rem;margin:0 auto}
+.avviso{background:var(--att-bg);color:var(--att);border:2px solid var(--att);border-radius:10px;padding:.5rem .8rem;margin-bottom:.8rem;font-weight:650}
+.due{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:.9rem;align-items:start}
+@media(max-width:60rem){.due{grid-template-columns:1fr}}
+.griglia{display:grid;grid-template-columns:repeat(auto-fit,minmax(14rem,1fr));gap:.6rem}
+label{display:flex;flex-direction:column;gap:.2rem;font-size:.9rem;color:var(--muted)}
+label.riga{flex-direction:row;align-items:center;gap:.45rem;color:var(--ink)}
+input,select,textarea,button{font-size:1rem;min-height:2.4rem}
+input[type=checkbox]{min-height:0;width:1.15rem;height:1.15rem}
+fieldset{border:0;padding:0;margin:0}fieldset:disabled{opacity:.55}
+table{width:100%;border-collapse:collapse}td,th{padding:.35rem .4rem;border-bottom:1px solid var(--line);text-align:left}
+tr.apribile{cursor:pointer}
+tbody{border-top:2px solid var(--line)}
+#elenco td{white-space:normal}#elenco td:nth-child(3){min-width:14rem;width:45%;overflow-wrap:anywhere}#elenco td:first-child,#elenco td:nth-child(4),#elenco td:nth-child(5),#elenco td:nth-child(6){white-space:nowrap}#elenco td .btn{min-height:2rem;padding:.25rem .6rem;font-size:.85rem}#elenco tr.figlia td{padding-top:.2rem;padding-bottom:.2rem}
+tr.madre td{background:var(--card);border-top:2px solid var(--muted)}
+tr.figlia td{background:var(--neutro-bg);font-size:.9rem}
+tr.figlia td:first-child{padding-left:1.6rem;border-left:4px solid #1f4e8c;white-space:nowrap}
+tr.vecchia td{color:var(--muted)}
+.ramo{color:var(--muted)}.suff{color:#1f4e8c;background:#dbe8f6;border-radius:4px;padding:0 .25rem;margin-left:.1rem}
+.quante{display:block;font-size:.75rem;color:var(--muted);white-space:nowrap}
+.madri{border-left:6px solid #1f4e8c;background:#eaf1f8;color:#15202b;border-radius:8px;padding:.6rem .8rem;margin-bottom:.8rem}
+.albero{font-family:ui-monospace,Menlo,monospace;font-size:.82rem;white-space:pre;overflow:auto}
+.foglio{position:relative;width:100%;aspect-ratio:210/297;overflow:hidden;border:1px solid var(--line);background:#fff;container-type:inline-size}
+.foglio iframe{position:absolute;left:0;top:0;width:794px;height:1123px;border:0;transform-origin:0 0;transform:scale(var(--k,.6))}
+</style>
+</head>
+<body>
+<header><div class="top"><h1><span class="lockup"><img alt="" src="/design/logo/mark.png"><span class="rule" aria-hidden="true"></span><strong>Commesse · Apertura</strong></span></h1>
+<label class="riga">Vedi come <select id="ruolo"><option value="amm">Amministrazione</option><option value="capo">Capo commessa</option></select></label></div></header>
+<main>
+<datalist id="tipi"><option>Offerta</option><option>Lettera d'incarico</option><option>Ordine</option><option>Contratto</option></datalist>
+<div class="avviso">PROTOTIPO: legge le commesse da Mago, non crea cartelle, gruppi né email. <span id="fonte"></span> Quello che compili resta solo in questo browser.</div>
+<section id="elenco" class="card"></section>
+<section id="scheda" hidden></section>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const it=s=>s?s.split("-").reverse().join("/"):"";
+let PERSONE=[],CAPI=[];
+const CLOUD=["02_Ing","04_Qual","05_Sicur","08_Foto","09_Doc_Fin"];
+// matrice del documento di funzionamento (§5): chi, oltre a Direzione e Capo
+const CARTELLE=[["01_Amm","Amm. RW"],["02_Ing","Team"],["03_Forn","Amm., Acquisti, economico"],["04_Qual","Qualità, Team"],["05_Sicur","Sicurezza, Team"],["06_Cert_Coll","Qualità, Certificazioni, Team"],["07_Cont_Lav","Amm., economico"],["08_Foto","Team"],["09_Doc_Fin","Amm. R, Team"]];
+let M=[],c=null,s=null;
+const leggi=k=>{try{return JSON.parse(localStorage.getItem("proto_"+k))}catch(e){return null}};
+const salva=()=>{try{localStorage.setItem("proto_"+c.codice,JSON.stringify(s))}catch(e){}};
+const pulito=(t,n)=>t.toUpperCase().replace(/[\\\/:*?"<>|]/g," ").replace(/\s+/g," ").trim().slice(0,n).replace(/[ .]+$/,"");
+// proposta di descrizione breve: via le parole di contorno, solo parole intere, al massimo 40 caratteri
+const VUOTE=new Set("DI DEL DELLA DELLE DEI DEGLI A AL ALLA PER CON SU DA IN E IL LO LA LE GLI UN UNO UNA N NR COMPRENSIVO RELATIVO PRESSO SERVIZIO".split(" "));
+const proponi=t=>{let r="";for(const p of pulito(t,500).split(" ").filter(p=>!VUOTE.has(p))){if((r+" "+p).trim().length>40)break;r=(r+" "+p).trim()}return r};
+const cartella=()=>c.variante?`10_Com_Var\\${c.numero}${c.variante} ${pulito(s.cliente,25)} ${pulito(s.ordine||"",40)}`.trim():`${c.numero} ${pulito(s.cliente,25)} ${pulito(s.breve,40)}`.trim();
+const stato=x=>leggi(x.codice)?.aperta?["approvato","aperta (simulata)"]:leggi(x.codice)?["parziale","in preparazione"]:["atteso","da aprire"];
+
+// ogni commessa con le sue varianti sotto; in alto le famiglie con la novità più recente
+function elenco(){
+  const filtro=elenco.filtro||"tutte",famiglie={};
+  for(const x of M)(famiglie[x.numero]??=[]).push(x);
+  const ordine=Object.values(famiglie).map(f=>({madre:f.find(x=>!x.variante),varianti:f.filter(x=>x.variante).sort((a,b)=>a.codice.localeCompare(b.codice)),numero:f[0].numero,ultima:f.map(x=>x.creata).sort().pop()})).sort((a,b)=>b.ultima.localeCompare(a.ultima)||b.numero.localeCompare(a.numero));
+  const bottone=x=>{const[k]=stato(x);return `<button class="btn ${k==="atteso"?"":"vuoto"}">${k==="atteso"?"Prepara apertura":"Apri scheda"}</button>`};
+  const riga=(x,classe,codice)=>`<tr class="apribile ${classe}" data-c="${x.codice}"><td>${codice}</td><td>${classe==="figlia"?"":esc(x.cliente)}</td><td>${esc(x.descrizione)}</td><td>${it(x.creata)}</td><td><span class="tag">${stato(x)[1]}</span></td><td>${bottone(x)}</td></tr>`;
+  const corpo=ordine.map(f=>{
+    const m=f.madre,v=filtro==="principali"?[]:f.varianti;
+    if(filtro==="principali"&&!(m&&m.recente))return"";
+    if(filtro==="varianti"&&!v.length)return"";
+    const testa=!m?`<tr class="madre"><td><b>S${f.numero}</b></td><td colspan="5" class="nota">commessa madre non trovata in Mago</td></tr>`
+      :riga(m,"madre"+(m.recente?"":" vecchia"),`<b>${m.codice}</b>${f.varianti.length?` <span class="quante">${f.varianti.length} variant${f.varianti.length>1?"i":"e"}</span>`:""}`);
+    return `<tbody>${testa}${v.map(x=>riga(x,"figlia",`<span class="ramo">└</span> <b>${x.numero}</b><b class="suff">${x.variante}</b>`)).join("")}</tbody>`;
+  }).join("");
+  const nuove=M.filter(x=>x.recente);
+  $("elenco").innerHTML=`<h2>Nuove in Mago (ultimi 60 giorni): ${nuove.filter(x=>!x.variante).length} commesse e ${nuove.filter(x=>x.variante).length} varianti</h2>
+  <p class="filtri">${[["tutte","Tutte"],["principali","Solo commesse"],["varianti","Solo con varianti"]].map(([k,n])=>`<button class="btn ${k===filtro?"":"vuoto"}" data-filtro="${k}">${n}</button>`).join(" ")}</p>
+  <p class="nota">Le varianti stanno sotto la loro commessa. In grigio le commesse più vecchie di 60 giorni, mostrate perché hanno varianti nuove.</p>
+  <div class="tab"><table><thead><tr><th>Codice</th><th>Cliente</th><th>Descrizione</th><th>Creata</th><th>Stato</th><th></th></tr></thead>${corpo}</table></div>`;
+}
+
+function apri(codice){
+  c=M.find(x=>x.codice===codice);
+  s=leggi(codice)||{cliente:c.cliente,breve:proponi(c.descrizione),ordine:"",capo:"",lavoro:c.descrizione,doc:[],offerta:"",commerciale:"",elettrico:"",meccanico:"",team:[],cloud:[],aperta:""};
+  s.capo=s.capo||c.capo||"";s.team=s.team.filter(x=>PERSONE.includes(x.p));
+  s.doc=s.doc||[];s.rev=s.rev||0;
+  if(s.varianti===undefined)s.varianti=c.variante?"":M.filter(x=>x.numero===c.numero&&x.variante).map(x=>`${x.codice} ${x.descrizione}`).join("\n");
+  $("elenco").hidden=true;$("scheda").hidden=false;scheda();scrollTo(0,0);
+}
+const scelta=campo=>`<input data-f="${campo}" list="${campo==="capo"?"capi":"persone"}" value="${esc(s[campo])}">`;
+const testo=(campo,t,extra="")=>`<label>${t}<input data-f="${campo}" value="${esc(s[campo])}" ${extra}></label>`;
+
+function scheda(){
+  const amm=$("ruolo").value==="amm";
+  $("scheda").innerHTML=`<p><button class="btn vuoto" id="indietro">‹ Elenco</button></p>
+  ${c.variante?(m=>`<div class="madri"><b>Variante ${c.variante}</b> della commessa <b>S${c.numero}</b>${m?`: ${esc(m.cliente)} · ${esc(m.descrizione)}`:" (non trovata in Mago)"}<br>La cartella va dentro quella della madre, in 10_Com_Var.</div>`)(M.find(x=>x.numero===c.numero&&!x.variante)):""}
+  <div class="due"><div>
+  <fieldset class="card" ${amm?"":"disabled"}><h2>${c.codice} · dati <span class="tag">Amministrazione</span></h2>
+   <p class="nota">Codice, cliente e descrizione arrivano da Mago (gruppo ${esc(c.gruppo)||"—"}, creata il ${it(c.creata)}).</p>
+   <p><b>Descrizione di Mago:</b> ${esc(c.descrizione)}</p>
+   <div class="griglia">${testo("cliente","Cliente")}${c.variante?testo("ordine","Numero ordine"):`<label>Descrizione breve: va nel nome della cartella <input data-f="breve" value="${esc(s.breve)}" maxlength="40"><span id="conta"></span></label>`}
+   <label>Capo commessa${scelta("capo")}</label></div></fieldset>
+  <fieldset class="card" ${amm?"":"disabled"}><h2>Verbale di apertura <span class="tag">Amministrazione</span></h2>
+   <label>Descrizione del lavoro<textarea data-f="lavoro" rows="3">${esc(s.lavoro)}</textarea></label>
+   <div class="tab"><table><thead><tr><th>Tipo documento</th><th>Data</th><th>Numero</th><th>Note</th></tr></thead><tbody>${Array.from({length:Math.min(14,s.doc.length+1)},(_,i)=>rigaDoc(i)).join("")}</tbody></table></div>
+   <p><button class="btn vuoto" id="piu">+ Aggiungi documento</button></p>
+   <div class="griglia"><label>Resp. offerta${scelta("offerta")}</label><label>Resp. commerciale${scelta("commerciale")}</label><label>Resp. tecnico elettrico${scelta("elettrico")}</label><label>Resp. tecnico meccanico${scelta("meccanico")}</label></div>
+   <datalist id="persone">${PERSONE.map(p=>`<option>${esc(p)}</option>`).join("")}</datalist><datalist id="capi">${CAPI.map(p=>`<option>${esc(p)}</option>`).join("")}</datalist>
+   ${c.variante?"":`<label>Eventuali commesse varianti (proposte da Mago)<textarea data-f="varianti" rows="3">${esc(s.varianti)}</textarea></label>`}</fieldset>
+  <div class="card"><h2>Team <span class="tag">Capo commessa</span></h2>
+   <p class="riga"><input id="nuovo" list="persone" placeholder="Scrivi un cognome…" aria-label="persona da aggiungere"> <button class="btn vuoto" id="aggiungi">+ Aggiungi al team</button></p>
+   <div class="tab"><table><thead><tr><th>Persona</th><th>Accesso</th><th>Dati economici</th><th></th></tr></thead><tbody>${s.team.map((x,i)=>`<tr><td>${esc(x.p)}</td><td><select data-team="${i}"><option value="RW" ${x.a==="RW"?"selected":""}>modifica</option><option value="R" ${x.a==="R"?"selected":""}>sola lettura</option></select></td><td><input type="checkbox" data-eco="${i}" ${x.eco?"checked":""} aria-label="economico ${esc(x.p)}"></td><td><button class="btn vuoto" data-togli="${i}">Togli</button></td></tr>`).join("")||'<tr><td colspan="4" class="nota">Nessuna persona nel team.</td></tr>'}</tbody></table></div>
+   <h3>Copia su SharePoint (consultazione da fuori)</h3>
+   <div class="griglia">${CLOUD.map(x=>`<label class="riga"><input type="checkbox" data-cloud="${x}" ${s.cloud.includes(x)?"checked":""}> ${x}</label>`).join("")}</div></div>
+  <div class="card"><button class="btn" id="conferma" ${amm?"":"disabled"}>${s.aperta?"Nuova revisione del verbale (simulata)":"Apri commessa (simulazione)"}</button> <span id="manca" class="nota"></span><div id="esito"></div></div>
+  </div><div>
+  <div class="card"><h2>Cosa verrà creato</h2><div class="albero" id="albero"></div><p class="nota" id="lunghezza"></p><p class="nota">Direzione e capo commessa hanno modifica su tutte le cartelle.</p></div>
+  ${c.variante?'<div class="card"><p class="nota">Per le varianti non si genera il verbale: compaiono in quello della commessa madre.</p></div>':`<div class="card"><h2>Verbale</h2><div class="foglio"><iframe id="ant" title="anteprima del verbale" src="/verbale?anteprima&c=${c.codice}"></iframe></div><p><a class="btn" href="/verbale?c=${c.codice}" target="_blank">Apri il verbale ›</a></p><p class="nota">Nella finestra che si apre: «Salva in PDF / Stampa».</p></div>`}
+  </div></div>`;
+  anteprima();
+}
+function scala(){const f=document.querySelector(".foglio");if(f)f.style.setProperty("--k",f.clientWidth/794)}
+addEventListener("resize",scala);
+function anteprima(){
+  scala();
+  if($("conta"))$("conta").textContent=`${s.breve.length} di 40 caratteri · proposta automatica, controllala`;
+  $("albero").textContent=c.variante?`${c.numero} … (commessa madre)\n└ ${cartella()}`:`K:\\SICIET Commesse\\\n└ ${cartella()}\n`+CARTELLE.map(([n,chi])=>`   ├ ${n.padEnd(13)} ${chi}`).join("\n")+(s.cloud.length?`\n   └ Da_Cantiere   caricamento da fuori\n\nCopia su SharePoint: ${s.cloud.join(", ")}`:"");
+  $("lunghezza").textContent=`Percorso della cartella: ${("K:\\SICIET Commesse\\"+(c.variante?c.numero+" …\\":"")+cartella()).length} caratteri${c.variante?" più il nome della commessa madre":""}.`;
+  salva();clearTimeout(anteprima.t);anteprima.t=setTimeout(()=>$("ant")?.contentWindow.location.reload(),400);
+}
+const rigaDoc=i=>{const d=s.doc[i]||{},cella=(k,tipo="text",extra="")=>`<td><input type="${tipo}" data-doc="${i}" data-k="${k}" value="${esc(d[k])}" aria-label="${k} documento ${i+1}" ${extra} style="width:100%"></td>`;return `<tr>${cella("tipo","text",'list="tipi"')}${cella("data","date")}${cella("num")}${cella("note")}</tr>`};
+function cambia(e){
+  const t=e.target,d=t.dataset;
+  if(d.f)s[d.f]=t.value;
+  else if(d.doc){const i=+d.doc;while(s.doc.length<=i)s.doc.push({});s.doc[i][d.k]=t.value}
+  else if(d.team!==undefined)s.team[+d.team].a=t.value;
+  else if(d.eco!==undefined)s.team[+d.eco].eco=t.checked;
+  else if(d.cloud)s.cloud=CLOUD.filter(n=>n===d.cloud?t.checked:s.cloud.includes(n));
+  else return;
+  salva();anteprima();
+}
+$("scheda").oninput=$("scheda").onchange=cambia;
+$("scheda").onclick=e=>{
+  if(e.target.id==="indietro"){$("scheda").hidden=true;$("elenco").hidden=false;elenco()}
+  if(e.target.id==="aggiungi"){const p=$("nuovo").value.trim().toUpperCase();if(PERSONE.includes(p)&&!s.team.some(x=>x.p===p)){s.team.push({p,a:"RW",eco:false});salva();scheda()}else $("nuovo").focus()}
+  if(e.target.dataset.togli!==undefined){s.team.splice(+e.target.dataset.togli,1);salva();scheda()}
+  if(e.target.id==="piu"){if(s.doc.length<13){s.doc.push({});salva();scheda()}}
+  if(e.target.id==="conferma"){
+    const manca=[!s.cliente.trim()&&"cliente",!c.variante&&!s.breve.trim()&&"descrizione breve",!s.capo&&"capo commessa"].filter(Boolean);
+    $("manca").textContent=manca.length?"Manca: "+manca.join(", "):"";if(manca.length)return;
+    if(s.aperta)s.rev++;s.aperta=new Date().toLocaleString("it-IT");s.data=new Date().toLocaleDateString("it-IT",{day:"2-digit",month:"2-digit",year:"numeric"});salva();anteprima();
+    $("esito").innerHTML=`<h3>Cosa farebbe il sistema</h3><ol><li>Crea <b>${esc(cartella())}</b></li><li>Crea i gruppi ${c.variante?`CM${c.numero}_${c.variante}_RW e _R`:`CM${c.numero}_Capo, _TeamRW, _TeamR, _EcoRW, _EcoR`} e applica i permessi</li><li>Salva il verbale (Word e PDF) in 01_Amm</li><li>Scrive al capo (${esc(s.capo)}), a commesse@ e a ${s.team.length} persone del team</li>${s.cloud.length?`<li>Prepara la copia su SharePoint di ${s.cloud.join(", ")}</li>`:""}</ol><p class="nota">Simulazione del ${s.aperta}: non è stato creato niente.</p>`;
+  }
+};
+$("ruolo").onchange=()=>{if(!$("scheda").hidden)scheda()};
+$("elenco").onclick=e=>{if(e.target.dataset.filtro){elenco.filtro=e.target.dataset.filtro;return elenco()}const r=e.target.closest("tr[data-c]");if(r)apri(r.dataset.c)};
+const prendi=async u=>{const r=await fetch(u),j=await r.json();if(!r.ok)throw new Error(j.error);return j};
+Promise.all([prendi("/api/commesse"),prendi("/api/persone")]).then(([m,p])=>{M=m;PERSONE=p.persone;CAPI=p.capi;$("fonte").textContent=p.fonte==="dominio"?"Persone e capi vengono dal dominio, il capo proposto da Mago.":"Persone da "+p.fonte+".";elenco()}).catch(e=>$("elenco").textContent=e.message);
+</script>
+</body>
+</html>

@@ -1,0 +1,48 @@
+<!doctype html><html lang="it"><head><meta charset="utf-8"><title>Verbale apertura commessa</title><style>
+@page{size:A4;margin:10mm 12mm}
+*{box-sizing:border-box}
+body{margin:0 auto;max-width:186mm;height:276mm;display:flex;flex-direction:column;gap:2.5mm;font:10.5pt/1.3 -apple-system,Calibri,Arial,sans-serif;color:#15202b}
+.mod{text-align:center;font-size:8.5pt;color:#667}
+.q{border:.7pt solid #c3cfdc;border-radius:2.5mm;overflow:hidden}
+.et{display:block;font-size:8pt;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:#1f4e8c}
+.testa{display:grid;grid-template-columns:62mm 1fr 40mm;align-items:stretch;border-top:2.5pt solid #1f4e8c}
+.testa>div{display:flex;flex-direction:column;justify-content:center;align-items:center;padding:2mm}
+.testa>div+div{border-left:.7pt solid #c3cfdc}
+.testa img{height:16mm}.testa h1{margin:0;font-size:15pt;color:#1f4e8c;text-align:center}
+.testa .rev{padding:0;align-items:stretch}.rev p{margin:0;padding:2.2mm 3mm;flex:1}.rev p+p{border-top:.7pt solid #c3cfdc}
+.campo{padding:2.5mm 3.5mm;min-height:17mm}.campo div{font-size:12.5pt;margin-top:.8mm}
+table{width:100%;border-collapse:collapse;table-layout:fixed}
+th,td{padding:0 2.5mm;text-align:left;border-bottom:.6pt solid #d6dee8;height:6.6mm;font-size:10pt}
+th+th,td+td{border-left:.6pt solid #d6dee8}
+th{background:#eaf1f8;color:#1f4e8c;font-size:8.5pt;text-transform:uppercase;letter-spacing:.04em;height:8mm}
+tr:last-child td{border-bottom:0}
+.due{display:grid;grid-template-columns:1fr 1fr}.due>div{padding:2.5mm 3.5mm;min-height:13mm}.due>div+div{border-left:.7pt solid #c3cfdc}
+.com th{text-align:center}.com td{text-align:center;height:9mm}.com td.grande{font-size:19pt;font-weight:750;color:#1f4e8c}
+.com td.capo{font-size:15pt;font-weight:650}.com td.imp{text-align:left}
+.com td[rowspan]{border-bottom:0}.var{flex:1;padding:2.5mm 3.5mm}
+.campo div,.var div{white-space:pre-wrap;overflow-wrap:anywhere}td{overflow:hidden}
+.barra{position:fixed;top:8px;right:8px}.barra button{font-size:1rem;padding:.5rem 1rem}
+@media print{.barra{display:none}}
+@media screen{body{margin:8mm auto}}
+</style></head><body>
+<script>
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const q=new URLSearchParams(location.search),codice=q.get("c")||"";
+let s=null;try{s=JSON.parse(localStorage.getItem("proto_"+codice))}catch(e){}
+if(!s){document.body.textContent="Compila prima la scheda della commessa in questo browser."}else{
+document.title=`Verbale apertura commessa ${codice} Rev ${s.rev||0}`;
+const it=d=>/^\d{4}-/.test(d||"")?d.split("-").reverse().join("/"):d||"";
+const doc=s.doc||[],righe=Array.from({length:14},(_,i)=>{const d=doc[i]||{};return `<tr><td>${esc(d.tipo)}</td><td>${esc(it(d.data))}</td><td>${esc(d.num)}</td><td>${esc(d.note)}</td></tr>`}).join("");
+document.body.innerHTML=`${q.has("anteprima")?"":'<div class="barra"><button onclick="print()">Salva in PDF / Stampa</button></div>'}
+<div class="mod">REV00 Mod 08.1 del 01.04.25</div>
+<div class="q testa"><div><img src="/design/logo/mark.png" alt="SICIET"></div><div><h1>VERBALE APERTURA COMMESSA</h1></div>
+<div class="rev"><p><b>REV ${s.rev||0}</b></p><p><span class="et">Data</span>${esc(s.data||new Date().toLocaleDateString("it-IT",{day:"2-digit",month:"2-digit",year:"numeric"}))}</p></div></div>
+<div class="q campo"><span class="et">Cliente</span><div>${esc(s.cliente)}</div></div>
+<div class="q campo"><span class="et">Descrizione lavoro</span><div>${esc(s.lavoro)}</div></div>
+<div class="q"><table><tr><th style="width:28%">Tipo documento</th><th style="width:18%">Data documento</th><th style="width:22%">Numero documento</th><th>Note</th></tr>${righe}</table></div>
+<div class="q due"><div><span class="et">Il Resp. Offerta</span>${esc(s.offerta)}</div><div><span class="et">Il Resp. Commerciale</span>${esc(s.commerciale)}</div></div>
+<div class="q"><table class="com"><tr><th style="width:26%">Commessa N°</th><th style="width:37%">Capo commessa</th><th>Eventuali responsabili tecnici</th></tr>
+<tr><td class="grande" rowspan="2">${esc(codice)}</td><td class="capo" rowspan="2">${esc((s.capo||"").toUpperCase())}</td><td class="imp" style="border-bottom:.6pt solid #d6dee8">Imp. El. ${esc(s.elettrico)}</td></tr>
+<tr><td class="imp">Imp. Mec. ${esc(s.meccanico)}</td></tr></table></div>
+<div class="q var"><span class="et">Eventuali commesse varianti</span><div>${esc(s.varianti)}</div></div>`}
+</script></body></html>

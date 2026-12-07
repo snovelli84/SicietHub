@@ -1,0 +1,84 @@
+<!doctype html><html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>LISL · prototipo</title><link rel="stylesheet" href="/design/siciet.css">
+<style>
+body{margin:0;padding:16px;font:14px/1.4 -apple-system,Segoe UI,sans-serif;background:#f4f6f9;color:#16243a}
+h1{font-size:20px;margin:0}h2{font-size:15px;margin:0 0 10px}
+header{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:14px}header .sp{flex:1}
+.box{background:#fff;border:1px solid #dde3ec;border-radius:10px;padding:14px;margin-bottom:12px}
+button{font:inherit;padding:6px 12px;border:1px solid #c5cfdd;border-radius:7px;background:#fff;color:inherit;cursor:pointer}
+button.p{background:#123a6b;border-color:#123a6b;color:#fff}
+input,select{font:inherit;padding:5px 7px;border:1px solid #c5cfdd;border-radius:6px;background:#fff;color:inherit;box-sizing:border-box}
+.campi{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:10px}
+label{display:block;font-size:12px;color:#5a6a82}label input,label select{display:block;width:100%;margin-top:2px;color:#16243a;font-size:14px}
+label.c{display:flex;gap:6px;align-items:center}label.c input{width:auto;display:inline;margin:0}
+table{border-collapse:collapse;width:100%}th,td{border:1px solid #dde3ec;padding:3px 5px;text-align:left;font-size:12px;white-space:nowrap}
+td input,td select{border:0;padding:3px;width:62px;font-size:12px}td input.m{width:110px}td input.d{width:240px}
+.scorri{overflow-x:auto}tr.err td{background:#fdecec}tr.err td input,tr.err td select{background:#fdecec}
+.errore{color:#a41f1f}.nota{color:#8a5a00}.ok{color:#17693a}.grigio{color:#5a6a82;font-size:12px}
+</style></head><body>
+<header><h1>LISL Baker Hughes</h1><span class="grigio">prototipo, visibile solo a te</span><span class="sp"></span>
+<button onclick="location='/spedizione'">Giro spedizione</button><button onclick="elenco()">Elenco LISL</button><button onclick="paginaConf()">Configurazione</button><button class="p" onclick="nuovo()">+ Nuovo LISL</button></header>
+<main id="m"></main>
+<script>
+const COL=[["disegno","Disegno (B)","m"],["marca","Marca (C)",""],["descrizione","Descrizione (D)","d"],["qta","Q.tà (E)",""],
+["l","Lung. cm (G)",""],["p","Larg. cm (H)",""],["h","Alt. cm (I)",""],["peso","Peso kg (J)",""],["imballo","Imballo (K)",""],
+["c_l","Collo L (L)",""],["c_p","Collo P (M)",""],["c_h","Collo H (N)",""],["lordo","Lordo kg (O)",""],["netto","Netto kg (P)",""],["consegna","Consegna (T)",""],["note","Note (U)","m"]];
+const CAMPI=[["commessa","Commessa SICIET",""],["job","Job no","L5"],["ordine","Order no","F5"],["linea","Line no","H5"],["spedizione","Ship num","J5"],
+["item_code","Item code","B5"],["item_desc","Item description","D5"],["destinazione","Ship to","P5"],["fornitore_codice","Codice fornitore NP","D8"],["fornitore_nome","Fornitore","F8"],["revisione","Revisione","E2"]];
+let S={lisl:[],conf:{fornitori:[],destinazioni:[]},imballi:[]},L=null,E={righe:[],problemi:[]},sporco=false,timer;
+const m=document.getElementById("m");
+const h=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+async function api(u,d){const r=await fetch(u,d===undefined?{}:{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(d)});if(!r.ok){alert("Errore "+r.status+": non salvato");throw r}return r.json()}
+const riga=()=>Object.fromEntries(COL.map(c=>[c[0],""]));
+async function carica(){S=await api("/api/tutto")}
+function lascia(){return !sporco||confirm("Ci sono modifiche non salvate. Le abbandono?")}
+async function elenco(){if(!lascia())return;sporco=false;L=null;await carica();
+ m.innerHTML='<div class="box scorri"><h2>LISL salvati (uno per riga d\'ordine)</h2><table><tr><th>Commessa</th><th>Job</th><th>Ordine / linea</th><th>Sped.</th><th>Item</th><th>Fornitore</th><th>Righe</th><th>Modificato</th><th></th></tr>'+
+ S.lisl.map(x=>{const t=x.testata;return `<tr><td>${h(t.commessa)}</td><td>${h(t.job)}</td><td>${h(t.ordine)} / ${h(t.linea)}</td><td>${h(t.spedizione)}</td><td>${h(t.item_code)}</td><td>${h(t.fornitore_nome)}</td><td>${x.righe.length}</td><td>${h(x.modificato)}</td><td><button onclick="apri(${x.id})">Apri</button> <button onclick="copia(${x.id})">Copia</button> <button onclick="elimina(${x.id})">Elimina</button></td></tr>`}).join("")+"</table>"+(S.lisl.length?"":'<p class="grigio">Nessun LISL.</p>')+"</div>"}
+function nuovo(){if(!lascia())return;L={testata:{revisione:"0"},righe:[riga()]};sporco=false;disegna()}
+function apri(id){L=structuredClone(S.lisl.find(x=>x.id===id));sporco=false;disegna()}
+function copia(id){apri(id);delete L.id;Object.assign(L.testata,{linea:"",spedizione:"1",revisione:"0",item_code:"",item_desc:""});L.righe=[riga()];sporco=true;disegna()}
+async function elimina(id){if(!confirm("Eliminare questo LISL dall'elenco?"))return;await api("/api/elimina",{id});elenco()}
+async function salva(){L.id=(await api("/api/salva",L)).id;sporco=false;await carica();document.getElementById("stato").textContent="Salvato"}
+function testata(k,v){L.testata[k]=v;cambiato()}
+function fornitore(i){const f=S.conf.fornitori[i];if(f){L.testata.fornitore_nome=f.nome;L.testata.fornitore_codice=f.codice;sporco=true;disegna()}}
+function cella(i,k,v){L.righe[i][k]=v;cambiato()}
+function cambiato(){sporco=true;document.getElementById("stato").textContent="Modifiche non salvate";clearTimeout(timer);timer=setTimeout(controlla,350)}
+async function controlla(){if(!L)return;E=await api("/api/controlla",{testata:L.testata,righe:L.righe});esito()}
+function esito(){const q=document.getElementById("esito");if(!q)return;const male=new Set(E.problemi.filter(p=>p.blocco).map(p=>p.riga));
+ E.righe.forEach((r,i)=>{const tr=document.getElementById("r"+i);if(!tr)return;tr.className=male.has(i+1)?"err":"";tr.querySelector(".rif").textContent=r.riferimento;tr.querySelector(".n").textContent=r.caratteri});
+ const b=E.problemi.filter(p=>p.blocco).length;
+ q.innerHTML=(b?`<b class="errore">${b} cose da correggere</b>`:'<b class="ok">Nessun errore bloccante</b>')+"<ul>"+E.problemi.slice(0,60).map(p=>`<li class="${p.blocco?"errore":"nota"}">${p.riga?"Riga "+p.riga+": ":""}${h(p.testo)}</li>`).join("")+"</ul>"+(E.problemi.length>60?`<p class="grigio">…e altre ${E.problemi.length-60}.</p>`:"")}
+function incolla(ev,i,k){const t=ev.clipboardData.getData("text");if(!/[\t\n]/.test(t))return;ev.preventDefault();
+ const da=COL.findIndex(c=>c[0]===k);t.replace(/\r/g,"").replace(/\n$/,"").split("\n").forEach((r,n)=>{while(L.righe.length<=i+n)L.righe.push(riga());r.split("\t").forEach((v,j)=>{const c=COL[da+j];if(c)L.righe[i+n][c[0]]=v.trim()})});sporco=true;disegna()}
+function aggiungi(){const u=L.righe[L.righe.length-1]||riga();L.righe.push(Object.assign(riga(),{disegno:u.disegno}));sporco=true;disegna()}
+function togli(i){L.righe.splice(i,1);sporco=true;disegna()}
+async function negli(chiavi,nome){await controlla();if(E.problemi.some(p=>p.blocco)&&!confirm("Ci sono errori da correggere. Copiare lo stesso?"))return;
+ const t=L.righe.map(r=>chiavi.map(k=>String(r[k]??"").replace(/[\t\r\n]/g," ")).join("\t")).join("\n");
+ const a=document.createElement("textarea");a.value=t;document.body.appendChild(a);a.select();const ok=document.execCommand("copy");a.remove();
+ document.getElementById("copiato").textContent=ok?`Copiate ${L.righe.length} righe: nel modulo seleziona la cella ${nome} e incolla.`:"Copia non riuscita."}
+function disegna(){const t=L.testata,sd=!!t.senza_disegno;
+ m.innerHTML=`<div class="box"><h2>Testata</h2><div class="campi">
+ <label>Fornitore in elenco<select onchange="fornitore(this.value)"><option value="">scegli…</option>${S.conf.fornitori.map((f,i)=>`<option value="${i}" ${f.nome===t.fornitore_nome?"selected":""}>${h(f.nome)}</option>`).join("")}</select></label>
+ ${CAMPI.map(([k,n,c])=>`<label>${n}${c?" · "+c:""}<input value="${h(t[k])}" ${k==="destinazione"?'list="dest"':""} oninput="testata('${k}',this.value)"></label>`).join("")}
+ <label class="c"><input type="checkbox" ${sd?"checked":""} onchange="testata('senza_disegno',this.checked);disegna()">Senza disegno di assieme</label></div>
+ <datalist id="dest">${S.conf.destinazioni.map(d=>`<option value="${h(d)}">`).join("")}</datalist></div>
+ <div class="box"><h2>Righe e colli</h2><p class="grigio">L'imballo, con misure e pesi del collo, va solo sulla prima riga di ogni collo. Si può incollare un blocco copiato da Excel.</p>
+ <div class="scorri"><table><tr><th>#</th><th>Riferimento (F)</th><th>Car.</th>${COL.map(c=>`<th>${c[1]}</th>`).join("")}<th></th></tr>
+ ${L.righe.map((r,i)=>`<tr id="r${i}"><td>${i+1}</td><td class="rif"></td><td class="n"></td>${COL.map(([k,,cl])=>`<td>${k==="imballo"?`<select onchange="cella(${i},'imballo',this.value)" style="width:130px"><option></option>${[...new Set([...S.imballi,r[k]].filter(Boolean))].map(x=>`<option ${x===r[k]?"selected":""}>${h(x)}</option>`).join("")}</select>`:`<input class="${cl}" value="${h(k==="disegno"&&sd?"(automatico)":r[k])}" ${k==="disegno"&&sd?"disabled":""} oninput="cella(${i},'${k}',this.value)" onpaste="incolla(event,${i},'${k}')">`}</td>`).join("")}<td><button onclick="togli(${i})">×</button></td></tr>`).join("")}</table></div>
+ <p><button onclick="aggiungi()">+ Riga</button> <button class="p" onclick="salva()">Salva</button> <span id="stato" class="grigio">${sporco?"Modifiche non salvate":""}</span></p></div>
+ <div class="box"><h2>Controlli</h2><div id="esito"></div></div>
+ <div class="box"><h2>Porta nel modulo originale</h2><p class="grigio">La testata si scrive a mano nelle celle indicate sopra. La colonna F la compila il modulo. Le macro non si toccano.</p>
+ <button onclick="negli(${sd?"['marca','descrizione','qta']":"['disegno','marca','descrizione','qta']"},'${sd?"C14":"B14"}')">1. Copia ${sd?"C–E":"B–E"}</button>
+ <button onclick="negli(['l','p','h','peso','imballo','c_l','c_p','c_h','lordo','netto'],'G14')">2. Copia G–P</button>
+ <button onclick="negli(['consegna','note'],'T14')">3. Copia T–U</button> <p id="copiato" class="ok"></p></div>`;
+ controlla()}
+function paginaConf(){if(!lascia())return;sporco=false;L=null;const c=S.conf;
+ m.innerHTML=`<div class="box"><h2>Fornitori intestatari</h2><p class="grigio">Chi fornisce Nuovo Pignone: SICIET se diretto, altrimenti il nostro cliente (es. PEG). Uno per riga: nome ; codice NP</p><textarea id="cf" rows="6" style="width:100%">${h(c.fornitori.map(f=>f.nome+" ; "+f.codice).join("\n"))}</textarea></div>
+ <div class="box"><h2>Destinazioni abituali</h2><textarea id="cd" rows="5" style="width:100%">${h(c.destinazioni.join("\n"))}</textarea></div>
+ <button class="p" onclick="salvaConf()">Salva</button> <span id="stato" class="grigio"></span>`}
+async function salvaConf(){const righe=id=>document.getElementById(id).value.split("\n").map(s=>s.trim()).filter(Boolean);
+ S.conf={fornitori:righe("cf").map(r=>{const [nome,codice=""]=r.split(";").map(s=>s.trim());return{nome,codice}}),destinazioni:righe("cd")};await api("/api/conf",S.conf);document.getElementById("stato").textContent="Salvato"}
+addEventListener("beforeunload",e=>{if(sporco)e.preventDefault()});
+elenco();
+</script></body></html>

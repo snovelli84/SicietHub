@@ -1,0 +1,150 @@
+<!doctype html><html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Spedizione · prototipo</title><link rel="stylesheet" href="/design/siciet.css">
+<style>
+:root{--b:#123a6b;--l:#dde3ec;--g:#5a6a82;--ok:#17693a;--okb:#e5f3ea;--att:#8a5a00;--attb:#fdf1da;--no:#a41f1f}
+*{box-sizing:border-box}body{margin:0;font:15px/1.45 -apple-system,Segoe UI,sans-serif;background:#f3f5f9;color:#16243a;padding:0 0 90px}
+.top{position:sticky;top:0;z-index:5;background:#fff;border-bottom:1px solid var(--l)}
+.riga{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.top .riga{padding:10px 16px}.sp{flex:1}.top img{height:30px}h1{font-size:19px;margin:0;color:var(--b)}
+nav{display:flex;gap:4px;padding:0 10px;overflow-x:auto}
+nav button{border:0;border-bottom:4px solid transparent;border-radius:0;background:none;padding:8px 12px;display:flex;gap:8px;align-items:center;white-space:nowrap;text-align:left}
+nav button i{font-style:normal;width:26px;height:26px;border-radius:50%;background:#e8ecf3;display:grid;place-items:center;font-weight:700;font-size:13px}
+nav button.att{border-color:var(--b)}nav button.att i{background:var(--b);color:#fff}nav small{display:block;color:var(--g);font-size:11px}
+main{max-width:1100px;margin:0 auto;padding:16px}h2{font-size:21px;margin:4px 0}h3{font-size:16px;margin:0}.aiuto{color:var(--g);margin:0 0 14px}
+button,select,input{font:inherit;color:inherit;min-height:42px;border:1px solid #c5cfdd;border-radius:10px;background:#fff;padding:8px 12px}
+button{cursor:pointer;font-weight:600}button.p{background:var(--b);border-color:var(--b);color:#fff}button.x{border:0;background:none;color:var(--no);font-weight:500}button:disabled{opacity:.4;cursor:default}
+input[type=checkbox]{min-height:0;width:22px;height:22px}
+.card{background:#fff;border:1px solid var(--l);border-radius:14px;padding:14px;margin-bottom:12px}
+.griglia{display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:12px;align-items:start}.griglia .card{margin:0}
+.campi{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:10px;margin-top:10px}
+label{display:block;font-size:12px;color:var(--g)}label input,label select{display:block;width:100%;font-size:15px;color:#16243a;margin-top:2px}
+details summary{cursor:pointer;padding:8px 0;color:var(--b);font-weight:600}
+.et{display:inline-block;border-radius:20px;padding:2px 10px;font-size:12px;font-weight:700;background:#e8ecf3;color:var(--g)}.et.ok{background:var(--okb);color:var(--ok)}.et.att{background:var(--attb);color:var(--att)}.et.no{background:#fdecec;color:var(--no)}
+.pezzo{display:flex;gap:12px;align-items:center;padding:8px 10px;border-bottom:1px solid var(--l);min-height:56px}.pezzo.s{background:#eaf1fb}.pezzo b{display:block}.pezzo small{color:var(--g)}.pezzo>label{display:flex;gap:12px;align-items:center;flex:1;font-size:15px;color:inherit;cursor:pointer}.pezzo input.q{width:100px;text-align:right}
+.lista{max-height:420px;overflow:auto;border:1px solid var(--l);border-radius:10px;margin-top:10px}
+.azioni{position:sticky;bottom:0;background:#fff;padding:10px 0 0;display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.numeri{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:12px}.numeri .card{margin:0}.numeri b{display:block;font-size:30px;color:var(--b)}
+.barra{height:10px;background:#e8ecf3;border-radius:6px;overflow:hidden;margin:6px 0}.barra i{display:block;height:100%;background:var(--ok)}.barra.no i{background:var(--no)}
+.chip{display:inline-flex;gap:8px;align-items:center;border:1px solid #c5cfdd;border-radius:10px;padding:8px 12px;margin:0 6px 6px 0;cursor:pointer;font-size:14px;color:inherit}.chip.s{background:#eaf1fb;border-color:var(--b)}
+.voce{display:flex;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid var(--l);flex-wrap:wrap}.voce:last-child{border:0}.voce .sp{min-width:180px}
+.piede{display:flex;justify-content:space-between;margin-top:18px}.avviso{background:var(--attb);color:var(--att);border-radius:10px;padding:8px 14px;margin-bottom:12px}
+#msg .no{color:var(--no);font-weight:700}a{color:var(--b)}
+@media(max-width:600px){.griglia{grid-template-columns:1fr}nav button span{display:none}nav button.att span{display:inline}}
+</style></head><body>
+<div class="top"><div class="riga"><img src="/design/logo/siciet-mark.png" alt=""><h1>Spedizione</h1>
+<select id="com" onchange="location='/spedizione?commessa='+this.value" aria-label="Commessa"><option value="DEMO">Esempio (DEMO)</option><option value="S2040">S2040</option></select>
+<span class="sp"></span><span id="msg" role="status"></span><button onclick="location='/'">LISL</button><button class="p" id="salva" onclick="salva()">Salva</button></div><nav id="schede"></nav></div>
+<main id="m">Carico…</main>
+<script>
+const commessa=new URLSearchParams(location.search).get("commessa")||"DEMO";
+document.getElementById("com").value=commessa;
+const m=document.getElementById("m"),msg=document.getElementById("msg");
+let S,V,P=[],NOTI=[],IMB=[],sporco=false,scelti=new Map(),filtro="",cat="",scheda="ordine";
+try{scheda=sessionStorage.getItem("scheda")||"ordine"}catch(e){}
+const h=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const n=v=>parseFloat(String(v).replace(",","."))||0,uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+const pezzo=c=>P.find(v=>v.codice===c)||{};
+function sporca(){sporco=true;msg.innerHTML='<span class="et att">Da salvare</span>'}
+function ridisegna(){sporca();disegna()}
+async function carica(){const d=await (await fetch("/api/spedizione?commessa="+commessa)).json();S=d.stato;V=d.versione;P=d.pezzi;IMB=d.imballi;NOTI=d.noti;disegna()}
+async function salva(){const r=await fetch("/api/spedizione",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({commessa,versione:V,stato:S})});
+ const d=await r.json();if(!r.ok){msg.innerHTML=`<span class="no">${h(d.errore)}</span>`;alert(d.errore);return false}S=d.stato;V=d.versione;sporco=false;disegna();msg.innerHTML='<span class="et ok">Salvato</span>';return true}
+const usata=c=>[...S.pallet,...S.container].flatMap(x=>x.righe||[]).filter(r=>r.codice===c).reduce((a,r)=>a+n(r.qta),0);
+const resta=v=>Math.round(((S.prova?v.qta:v.approvata)-usata(v.codice))*1000)/1000;
+const ordine=id=>S.ordini.find(o=>o.id===id)||{};
+const nomeO=o=>`${o.po||"ordine ?"} · riga ${o.linea||"?"}`;
+const nomeC=c=>[c.numero?"Container "+c.numero:"Container",c.sigla].filter(Boolean).join(" · ");
+const sfuse=c=>c.righe||[],suC=c=>S.pallet.filter(p=>p.container===c.id);
+const campo=(o,i,k,nome,extra="")=>`<label>${nome}<input value="${h(S[o][i][k])}" ${extra} oninput="S.${o}[${i}].${k}=this.value;sporca()" onchange="disegna()"></label>`;
+const mancaPallet=p=>[["l","lunghezza"],["p","larghezza"],["h","altezza"],["lordo","peso"]].filter(([k])=>!n(p[k])).map(x=>x[1]);
+
+/* ---------- azioni ---------- */
+function nuovoOrdine(){S.ordini.push({id:uid(),destinazione:"",po:"",linea:""});ridisegna()}
+function togliOrdine(i){const id=S.ordini[i].id;if(S.pallet.some(p=>p.ordine===id)||S.container.some(c=>sfuse(c).some(r=>r.ordine===id)))return alert("Su questa riga d'ordine ci sono già pallet o pezzi.");S.ordini.splice(i,1);ridisegna()}
+function scegli(c,si){si?scelti.set(c,resta(pezzo(c))):scelti.delete(c);elencoPezzi()}
+function quanti(c,q){scelti.set(c,q);conta()}
+function tutti(){visibili().forEach(v=>scelti.set(v.codice,resta(v)));elencoPezzi()}
+function nessuno(){scelti.clear();elencoPezzi()}
+function pronti(){if(!scelti.size){alert("Prima tocca i pezzi nell'elenco.");return null}
+ for(const [c,q] of scelti){const max=resta(pezzo(c));if(!(n(q)>0)||n(q)>max+1e-6){alert(`${c}: scrivi una quantità fino a ${max}.`);return null}}
+ return [...scelti].map(([codice,qta])=>({codice,qta:String(qta)}))}
+function unisci(righe,nuove){nuove.forEach(r=>{const e=righe.find(x=>x.codice===r.codice&&x.ordine===r.ordine);e?e.qta=String(n(e.qta)+n(r.qta)):righe.push(r)})}
+const val=(id,altrimenti)=>document.getElementById(id)?.value??altrimenti;
+function nelPallet(){const righe=pronti();if(!righe)return;const dove=val("dove","");
+ if(!dove)S.pallet.push({id:uid(),ordine:val("rigaord",S.ordini[0].id),tipo:"PALLET",l:"",p:"",h:"",tara:"",lordo:"",container:"",righe});
+ else unisci(S.pallet.find(p=>p.id===dove).righe,righe);scelti.clear();ridisegna()}
+function sfuso(){const righe=pronti();if(!righe)return;const c=S.container.find(c=>c.id===val("incont",""));if(!c)return;
+ const o=val("rigaord",S.ordini[0].id);c.righe=c.righe||[];unisci(c.righe,righe.map(r=>({...r,ordine:o})));scelti.clear();ridisegna()}
+function noto(i){if(i==="")return;S.container.push(Object.assign({id:uid(),numero:"",sigillo:"",sigillo2:"",vettore:"",data:"",righe:[]},NOTI[i]));ridisegna()}
+function vuoto(){S.container.push({id:uid(),numero:"",sigla:"",l:"12192",p:"2438",h:"2896",tara:"",sigillo:"",sigillo2:"",vettore:"",data:"",righe:[]});ridisegna()}
+function carico(pid,cid,si){S.pallet.find(p=>p.id===pid).container=si?cid:"";ridisegna()}
+function togliPallet(i){if(confirm("Sciogliere il pallet? I pezzi tornano disponibili. Il suo numero non viene riusato.")){S.pallet.splice(i,1);ridisegna()}}
+function togliCont(i){const id=S.container[i].id;if(!confirm("Togliere il container? I pallet restano, i pezzi sfusi tornano disponibili."))return;S.pallet.forEach(p=>{if(p.container===id)p.container=""});S.container.splice(i,1);ridisegna()}
+async function stampa(tipo,id){const w=window.open("about:blank");if(sporco&&!await salva()){w.close();return}w.location=`/${tipo}?commessa=${commessa}&id=${id}`}
+async function faiLisl(id){if(sporco&&!await salva())return;if(!S.pallet.some(p=>p.ordine===id)&&!S.container.some(c=>sfuse(c).some(r=>r.ordine===id)))return alert("Nessun pezzo su questa riga d'ordine.");
+ const r=await fetch("/api/lisl-da",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({commessa,ordine:id})});alert(r.ok?"Bozza LISL creata: la trovi con il pulsante LISL in alto.":"Non è stato possibile creare la bozza.")}
+function copiaTesto(i){const a=document.getElementById("ddt"+i);a.select();document.execCommand("copy");msg.innerHTML='<span class="et ok">Testo copiato</span>'}
+
+/* ---------- elenco pezzi ---------- */
+const visibili=()=>{const f=filtro.toLowerCase();return P.filter(v=>resta(v)>0&&(!cat||v.categoria===cat)&&(!f||(v.codice+" "+v.desc_en+" "+v.circuito+" "+v.misure).toLowerCase().includes(f)))};
+function elencoPezzi(){const q=document.getElementById("pz");if(!q)return;const L=visibili();
+ q.innerHTML=L.map(v=>{const s=scelti.has(v.codice);return `<div class="pezzo ${s?"s":""}"><label><input type="checkbox" ${s?"checked":""} onchange="scegli('${h(v.codice)}',this.checked)"><span><b>${h(v.codice)}</b><small>${h(v.desc_en)}${v.misure?" · "+h(v.misure):""}</small></span></label>
+ ${s&&v.qta>1?`<input class="q" inputmode="decimal" aria-label="Quantità" value="${h(scelti.get(v.codice))}" oninput="quanti('${h(v.codice)}',this.value)">`:""}<span class="et">${resta(v)}${v.qta>1?" di "+v.qta:""} ${h(v.um)}</span></div>`}).join("")
+ ||`<p class="aiuto" style="padding:14px">${S.prova?"Nessun pezzo.":"Nessun pezzo controllato e ancora da spedire. Si controllano nell'app Spedizioni."}</p>`;conta()}
+function conta(){document.querySelectorAll(".quanti").forEach(e=>e.textContent=scelti.size?scelti.size+(scelti.size===1?" voce scelta":" voci scelte"):"Tocca i pezzi da spostare");document.querySelectorAll(".serve").forEach(b=>b.disabled=!scelti.size)}
+const selOrdine=()=>S.ordini.length>1?`<select id="rigaord" aria-label="Riga d'ordine">${S.ordini.map(o=>`<option value="${o.id}">${h(nomeO(o))}</option>`).join("")}</select>`:"";
+function scegliPezzi(azioni){const cats=[...new Set(P.map(v=>v.categoria))];return `<div class="riga"><input style="flex:1;min-width:200px" placeholder="Cerca: tag, descrizione, misura" value="${h(filtro)}" oninput="filtro=this.value;elencoPezzi()">
+ <select aria-label="Categoria" onchange="cat=this.value;elencoPezzi()"><option value="">Tutte le categorie</option>${cats.map(c=>`<option ${c===cat?"selected":""}>${h(c)}</option>`).join("")}</select>
+ <button onclick="tutti()">Scegli tutti</button><button onclick="nessuno()">Nessuno</button></div><div class="lista" id="pz"></div>
+ <div class="azioni"><b class="quanti"></b><span class="sp"></span>${azioni}</div>`}
+
+/* ---------- schede ---------- */
+const SCHEDE=[["ordine","Ordine","ufficio"],["arrivo","Arrivo","piazzale"],["pallet","Pallet","piazzale"],["container","Container","piazzale"],["documenti","Documenti","ufficio"],["ddt","Uscita","ufficio"]];
+const serveOrdine=()=>`<div class="card">Prima inserisci la riga d'ordine. <button class="p" onclick="vai('ordine')">Vai a Ordine</button></div>`;
+const V_={
+ordine:()=>`<h2>Per chi spediamo</h2><p class="aiuto">Si compila una volta: i dati finiscono da soli su tutti i documenti.</p>
+ <div class="card"><div class="campi"><label>Cliente<input value="${h(S.cliente)}" oninput="S.cliente=this.value;sporca()"></label></div>
+ <label class="chip" style="margin-top:12px"><input type="checkbox" ${S.prova?"checked":""} onchange="S.prova=this.checked;scelti.clear();ridisegna()">Modalità prova: usa anche pezzi non controllati (documenti segnati TEST)</label></div>
+ ${S.ordini.map((o,i)=>`<div class="card"><div class="riga"><h3>${h(nomeO(o))}</h3><span class="sp"></span><button class="x" onclick="togliOrdine(${i})">Togli</button></div>
+ <div class="campi">${campo("ordini",i,"po","Numero ordine")}${campo("ordini",i,"linea","Riga")}${campo("ordini",i,"destinazione","Destinazione")}${campo("ordini",i,"fornitore_nome","Fornitore intestatario")}</div>
+ <details><summary>Altri dati per Content List, Packing List e LISL</summary><div class="campi">${campo("ordini",i,"item_code","Codice materiale")}${campo("ordini",i,"item_desc","Descrizione")}${campo("ordini",i,"job","Job / progetto")}${campo("ordini",i,"disegno","Disegno di riferimento")}${campo("ordini",i,"fornitore_codice","Codice fornitore NP")}${campo("ordini",i,"po_cliente","Riferimento ordine cliente")}</div></details></div>`).join("")}
+ <button onclick="nuovoOrdine()">+ Aggiungi riga d'ordine</button>`,
+arrivo:()=>{const cats={};P.forEach(v=>{const c=cats[v.categoria]=cats[v.categoria]||{t:0,ok:0,arr:0,no:0};c.t++;if(v.stato==="approvato")c.ok++;else if(v.stato==="non conforme")c.no++;else if(v.stato!=="atteso")c.arr++});
+ const tot=k=>Object.values(cats).reduce((a,c)=>a+c[k],0);
+ return `<h2>Cosa è arrivato</h2><p class="aiuto">Arrivo e controllo si registrano nell'app Spedizioni. Qui c'è il riepilogo.</p>
+ <div class="numeri">${[["Voci attese","t"],["Controllate OK","ok"],["Arrivate, da controllare","arr"],["Non conformi","no"]].map(([t,k])=>`<div class="card"><b>${tot(k)}</b>${t}</div>`).join("")}</div>
+ <div class="card">${Object.entries(cats).map(([k,c])=>`<div class="voce"><span class="sp"><b>${h(k)}</b><div class="barra"><i style="width:${100*c.ok/c.t}%"></i></div></span><span class="et ${c.ok===c.t?"ok":""}">${c.ok} di ${c.t} controllate</span>${c.no?`<span class="et no">${c.no} non conformi</span>`:""}</div>`).join("")}</div>
+ <a href="http://10.10.60.14:8086" target="_blank"><button>Apri l'app Spedizioni ↗</button></a>`},
+pallet:()=>`<h2>Prepara i pallet</h2><p class="aiuto">1. Tocca i pezzi. 2. Mettili sul pallet. 3. Scrivi misure e peso e stampa la Content List da attaccare fuori.</p>
+ ${!S.ordini.length?serveOrdine():`<div class="card">${scegliPezzi(`${selOrdine()}<select id="dove" aria-label="Dove"><option value="">Nuovo pallet</option>${S.pallet.map(p=>`<option value="${p.id}">Aggiungi a ${h(p.numero||"pallet non salvato")}</option>`).join("")}</select><button class="p serve" onclick="nelPallet()">Metti sul pallet</button>`)}</div>`}
+ <h2>Pallet preparati (${S.pallet.length})</h2><div class="griglia">${S.pallet.map((p,i)=>{const manca=mancaPallet(p);return `<div class="card"><div class="riga"><h3>${h(p.numero||"Nuovo pallet")}</h3><span class="sp"></span>${manca.length?`<span class="et att">manca ${manca.join(", ")}</span>`:'<span class="et ok">completo</span>'}</div>
+ <div class="campi" style="grid-template-columns:repeat(3,1fr)">${campo("pallet",i,"l","Lunghezza mm",'inputmode="decimal"')}${campo("pallet",i,"p","Larghezza mm",'inputmode="decimal"')}${campo("pallet",i,"h","Altezza mm",'inputmode="decimal"')}${campo("pallet",i,"lordo","Peso lordo kg",'inputmode="decimal"')}${campo("pallet",i,"tara","Tara kg",'inputmode="decimal"')}<label>Imballo<select onchange="S.pallet[${i}].tipo=this.value;sporca()">${IMB.map(x=>`<option ${x===p.tipo?"selected":""}>${x}</option>`).join("")}</select></label></div>
+ <details><summary>Contenuto: ${p.righe.length} voci</summary>${p.righe.map((r,k)=>`<div class="voce"><span class="sp"><b>${h(r.codice)}</b> <small>${h(pezzo(r.codice).desc_en)}</small></span><input style="width:90px" value="${h(r.qta)}" aria-label="Quantità" oninput="S.pallet[${i}].righe[${k}].qta=this.value;sporca()"><button class="x" onclick="S.pallet[${i}].righe.splice(${k},1);ridisegna()">Togli</button></div>`).join("")}</details>
+ <div class="riga"><button class="p" onclick="stampa('content-list','${p.id}')">Content List</button><span class="sp"></span>${p.container?`<span class="et ok">${h(nomeC(S.container.find(c=>c.id===p.container)||{}))}</span>`:'<span class="et">non caricato</span>'}<button class="x" onclick="togliPallet(${i})">Sciogli</button></div></div>`}).join("")||'<p class="aiuto">Ancora nessun pallet.</p>'}</div>`,
+container:()=>`<h2>Carica i container</h2><p class="aiuto">Aggiungi il container, spunta i pallet che entrano e, se serve, carica i pezzi sfusi.</p>
+ <div class="card riga"><select onchange="noto(this.value)" aria-label="Aggiungi container"><option value="">+ Aggiungi container…</option>${NOTI.map((x,k)=>S.container.some(c=>c.sigla===x.sigla)?"":`<option value="${k}">n. ${h(x.numero)} · ${h(x.sigla)}</option>`).join("")}</select><button onclick="vuoto()">Container non in elenco</button></div>
+ ${S.container.map((c,i)=>{const L=suC(c),kg=L.reduce((a,p)=>a+n(p.lordo),0),max=n(c.portata),senza=L.filter(p=>!n(p.lordo)).length;return `<div class="card"><div class="riga"><h3>${h(nomeC(c))}</h3>${c.pl?`<span class="et ok">Packing List ${h(c.pl)}</span>`:""}<span class="sp"></span><button class="x" onclick="togliCont(${i})">Togli</button></div>
+ <div class="barra ${max&&kg>max?"no":""}"><i style="width:${max?Math.min(100,100*kg/max):0}%"></i></div><div class="aiuto">${kg} kg di pallet${max?` su ${max} kg di portata`:""}${senza?` · ${senza} pallet senza peso`:""}${sfuse(c).length?" · gli sfusi non sono nel peso":""}${max&&kg>max?' · <span class="et no">oltre la portata</span>':""}</div>
+ <b>Pallet</b><div>${S.pallet.filter(p=>!p.container||p.container===c.id).map(p=>`<label class="chip ${p.container?"s":""}"><input type="checkbox" ${p.container?"checked":""} onchange="carico('${p.id}','${c.id}',this.checked)">${h(p.numero||"nuovo")} <small>${p.righe.length} voci</small></label>`).join("")||'<span class="aiuto">Nessun pallet libero.</span>'}</div>
+ ${sfuse(c).length?`<details><summary>Pezzi sfusi: ${sfuse(c).length} voci</summary>${sfuse(c).map((r,k)=>`<div class="voce"><span class="sp"><b>${h(r.codice)}</b> <small>${h(pezzo(r.codice).desc_en)}</small></span><input style="width:90px" value="${h(r.qta)}" aria-label="Quantità" oninput="S.container[${i}].righe[${k}].qta=this.value;sporca()"><button class="x" onclick="S.container[${i}].righe.splice(${k},1);ridisegna()">Togli</button></div>`).join("")}</details>`:""}
+ <details ${c.sigillo?"":"open"}><summary>Numero, sigilli e vettore</summary><div class="campi">${campo("container",i,"numero","Nostro numero")}${campo("container",i,"sigla","Codice sul container")}${campo("container",i,"sigillo","Sigillo SICIET")}${campo("container",i,"sigillo2","Sigillo vettore")}${campo("container",i,"vettore","Vettore / targa")}${campo("container",i,"data","Data di carico",'type="date"')}${campo("container",i,"tara","Tara kg")}${campo("container",i,"l","Lunghezza mm")}${campo("container",i,"p","Larghezza mm")}${campo("container",i,"h","Altezza mm")}</div></details></div>`}).join("")}
+ ${S.container.length&&S.ordini.length?`<div class="card"><h3>Pezzi sfusi</h3><p class="aiuto">Vanno solo nella Packing List, senza Content List.</p>${scegliPezzi(`${selOrdine()}<select id="incont" aria-label="Container">${S.container.map(c=>`<option value="${c.id}">${h(nomeC(c))}</option>`).join("")}</select><button class="p serve" onclick="sfuso()">Carica nel container</button>`)}</div>`:S.ordini.length?"":serveOrdine()}`,
+documenti:()=>{const voce=(t,s,b)=>`<div class="voce"><span class="sp"><b>${t}</b><br><small class="aiuto">${s}</small></span>${b}</div>`,manca='<span class="et att">da realizzare</span>';
+ return `<h2>Documenti da stampare</h2><p class="aiuto">La Content List è solo dei pallet. La Packing List comprende pallet e pezzi sfusi.</p>
+ <div class="card"><h3>Packing List · una per container</h3>${S.container.map(c=>voce(h(c.pl||nomeC(c)),`${h(nomeC(c))} · ${suC(c).length} pallet · ${sfuse(c).length} voci sfuse`,suC(c).length||sfuse(c).length?`<button class="p" onclick="stampa('packing-list','${c.id}')">Apri</button>`:'<span class="et">vuoto</span>')).join("")||'<p class="aiuto">Nessun container.</p>'}</div>
+ <div class="card"><h3>Content List · una per pallet</h3>${S.pallet.map(p=>voce(h(p.numero||"Nuovo pallet"),`${p.righe.length} voci${mancaPallet(p).length?" · manca "+mancaPallet(p).join(", "):""}`,`<button onclick="stampa('content-list','${p.id}')">Apri</button>`)).join("")||'<p class="aiuto">Nessun pallet.</p>'}</div>
+ <div class="card"><h3>LISL · uno per riga d'ordine</h3>${S.ordini.map(o=>voce(h(nomeO(o)),"bozza con i pallet e gli sfusi di questa riga",`<button onclick="faiLisl('${o.id}')">Crea bozza LISL</button>`)).join("")}
+ ${voce("Excel LISL compilato","oggi le righe si copiano e incollano nel modulo",manca)}${voce("Packing list sul modulo PEG","richiesta nell'ordine, da confermare",manca)}</div>`},
+ddt:()=>{const liberi=P.filter(v=>v.approvata>usata(v.codice)).length;return `<h2>DDT e uscita merce</h2><p class="aiuto">Il DDT si emette in Mago: copia il testo e incollalo nel documento.</p>
+ ${S.container.map((c,i)=>{const L=[...suC(c),...sfuse(c)],t=[...new Set(L.map(x=>{const o=ordine(x.ordine);return `Vs. ordine ${o.po} riga ${o.linea}`}))].join(", ");return `<div class="card"><h3>${h(nomeC(c))}</h3>${c.pl?`<div class="riga"><input id="ddt${i}" readonly style="flex:1;min-width:220px" value="${h(t+" – Rif. Packing List "+c.pl)}"><button class="p" onclick="copiaTesto(${i})">Copia</button></div>`:'<p class="aiuto">Salva dopo aver caricato il container.</p>'}<p class="aiuto">Numero DDT di Mago e registrazione dell'uscita: <span class="et att">da realizzare</span></p></div>`}).join("")||'<div class="card">Nessun container.</div>'}
+ <div class="card">Pezzi controllati non ancora su pallet o container: <b>${liberi}</b> voci.</div>`}
+};
+function conteggio(k){return{ordine:S.ordini.length+(S.ordini.length===1?" riga":" righe"),arrivo:P.filter(v=>v.stato==="approvato").length+" controllate",pallet:S.pallet.length+" pallet",container:S.container.length+" container",documenti:(S.pallet.length+S.container.filter(c=>c.pl).length)+" pronti",ddt:"DDT in Mago"}[k]}
+function vai(s){scheda=s;scelti.clear();filtro="";try{sessionStorage.setItem("scheda",s)}catch(e){}disegna();scrollTo(0,0)}
+function disegna(){const y=scrollY,aperti=[...m.querySelectorAll("details")].map(d=>d.open),lista=document.getElementById("pz")?.scrollTop,prima=m.dataset.s;
+ document.getElementById("schede").innerHTML=SCHEDE.map(([k,t,chi],i)=>`<button class="${k===scheda?"att":""}" onclick="vai('${k}')"><i>${i+1}</i><span><b>${t}</b><small>${chi} · ${conteggio(k)}</small></span></button>`).join("");
+ const i=SCHEDE.findIndex(x=>x[0]===scheda),a=SCHEDE[i-1],b=SCHEDE[i+1];
+ m.innerHTML=(commessa==="DEMO"?'<div class="avviso"><b>Esempio dimostrativo:</b> arrivi, controlli, pesi e sigilli sono inventati.</div>':"")+V_[scheda]()+`<div class="piede">${a?`<button onclick="vai('${a[0]}')">← ${a[1]}</button>`:"<span></span>"}${b?`<button class="p" onclick="vai('${b[0]}')">Avanti: ${b[1]} →</button>`:""}</div>`;
+ m.dataset.s=scheda;elencoPezzi();
+ if(prima===scheda){m.querySelectorAll("details").forEach((d,k)=>{if(k<aperti.length)d.open=aperti[k]});const q=document.getElementById("pz");if(q&&lista)q.scrollTop=lista;scrollTo(0,y)}}
+addEventListener("beforeunload",e=>{if(sporco)e.preventDefault()});carica();
+</script></body></html>
