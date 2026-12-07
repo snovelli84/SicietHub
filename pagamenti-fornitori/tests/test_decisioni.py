@@ -51,10 +51,23 @@ class Decisioni(unittest.TestCase):
         self.assertEqual(len(DEC.storico(1)["decisioni"]), 3)
 
     def test_solleciti(self):
-        self.assertEqual(DEC.solleciti([fattura(1, giorni=40)], 500, date(2026, 12, 1)), 0)   # primo avvio: solo base
-        self.assertEqual(DEC.solleciti([fattura(1, giorni=40), fattura(2, giorni=40)], 500), 2)   # nuova fattura: 2 capi avvisati
-        self.assertEqual(DEC.solleciti([fattura(1, giorni=12)], 500), 2)                      # a 15 giorni: sollecito ai 2 capi
-        self.assertEqual(DEC.solleciti([fattura(1, giorni=12)], 500), 0)                      # una sola volta
+        self.assertEqual(DEC.solleciti([fattura(1, giorni=40)], 500), 0)                  # lontana: niente
+        self.assertEqual(DEC.solleciti([fattura(1, giorni=-3)], 500), 0)                  # scaduta: niente
+        self.assertEqual(DEC.solleciti([fattura(1, giorni=14), fattura(2, giorni=10)], 500), 2)   # una mail per capo, non per fattura
+        mail = DEC.registro_mail()
+        self.assertEqual(sorted(m["destinatario"] for m in mail), ["BENNI ROBERTO (indirizzo da AD)", "DESSÌ ALESSANDRO (indirizzo da AD)"])
+        self.assertIn("2 partite", mail[0]["corpo"])
+        self.assertEqual(DEC.solleciti([fattura(1, giorni=14)], 500), 0)                  # una sola volta
+        self.assertEqual(DEC.solleciti([fattura(1, giorni=6)], 500), 2)                   # promemoria a 7 giorni
+        self.assertEqual(DEC.solleciti([fattura(1, giorni=5)], 500), 0)
+        self.assertEqual(DEC.solleciti([fattura(3, giorni=3)], 500), 2)                   # già stretta: un solo avviso
+        self.assertEqual(DEC.solleciti([fattura(3, giorni=2)], 500), 0)
+
+    def test_solleciti_non_per_decise_o_sotto_soglia(self):
+        f = fattura(1, giorni=10)
+        DEC.decidi(f, "S1001", "autorizzata", "", "", "BENNI ROBERTO", "t")
+        self.assertEqual(DEC.solleciti([f], 500), 1)                                       # solo Dessì deve ancora confermare
+        self.assertEqual(DEC.solleciti([fattura(4, da_pagare=100, giorni=10)], 500), 0)
 
 
 if __name__ == "__main__":

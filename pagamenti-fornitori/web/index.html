@@ -37,12 +37,13 @@ dl.dati{display:grid;grid-template-columns:max-content 1fr;gap:.25rem .9rem;marg
 <main>
   <div class="riquadro comandi">
     <label>Responsabile <select id="f-resp"><option value="">tutti</option></select></label>
-    <label>Scadenza <select id="f-scad"><option value="">tutte</option><option value="scadute">scadute</option><option value="15">entro 15 giorni</option><option value="30">entro 30 giorni</option><option value="60">entro 60 giorni</option><option value="sospette">scadenza sospetta</option></select></label>
+    <label>Scadenza <select id="f-scad"><option value="finestra" selected>prossime (mese in corso / 15 gg)</option><option value="">tutte</option><option value="scadute">scadute</option><option value="15">entro 15 giorni</option><option value="30">entro 30 giorni</option><option value="60">entro 60 giorni</option><option value="sospette">scadenza sospetta</option></select></label>
     <label>Stato <select id="f-stato"><option value="">tutti</option><option value="libere">non bloccate</option><option value="bloccate">bloccate in Mago</option><option value="pdf">con PDF</option></select></label>
-    <label>Esito <select id="f-esito"><option value="">tutti</option><option value="da_valutare">da valutare</option><option value="parziale">autorizzate in parte</option><option value="autorizzata">autorizzate</option><option value="da_bloccare">non autorizzate da bloccare</option><option value="bloccata_in_mago">bloccate in Mago</option><option value="risolta">risolte</option></select></label>
+    <label>Esito <select id="f-esito"><option value="non_confermate" selected>non ancora confermate</option><option value="">tutti</option><option value="da_valutare">da valutare</option><option value="parziale">autorizzate in parte</option><option value="autorizzata">autorizzate</option><option value="da_bloccare">non autorizzate da bloccare</option><option value="bloccata_in_mago">bloccate in Mago</option><option value="risolta">risolte</option></select></label>
     <label><input type="checkbox" id="f-soglia" checked> solo sopra soglia</label>
     <label>Cerca <input id="f-q" placeholder="fornitore, numero, commessa…" size="26"></label>
   </div>
+  <div id="ritardo"></div>
   <div class="indicatori" id="kpi"></div>
   <div class="riquadro"><h2 id="t-titolo">Fatture da pagare</h2><div class="scorre" id="tab"></div>
     <p class="muto">Fatture e note di credito fornitori non ancora pagate (Mago, aggiornamento ogni 30 minuti). Importi «da pagare» IVA compresa, al netto dei pagamenti parziali. Responsabile = capo della commessa (dati di SICIET Commesse); spese generali, commesse interne, in economia o di ex capi: Amministrazione. Clic su una riga per il dettaglio, le righe e il PDF.</p></div>
@@ -72,19 +73,30 @@ async function carica(){
   $("#soglia").value=D.impostazioni.soglia_euro;
   const resp=[...new Set(D.fatture.flatMap(f=>f.responsabili))].sort((a,b)=>a==="Amministrazione"?-1:b==="Amministrazione"?1:a.localeCompare(b,"it"));
   const v=$("#f-resp").value; $("#f-resp").innerHTML=`<option value="">tutti</option>`+resp.map(x=>`<option>${esc(x)}</option>`).join(""); $("#f-resp").value=v;
-  const c0=chi()||leggiLS("pf-chi"); $("#chi").innerHTML=`<option value="">— scegli —</option>`+D.autorizzazioni.identita.map(x=>`<option>${esc(x)}</option>`).join(""); $("#chi").value=c0;
+  const A_=D.autorizzazioni, c0=A_.dal_dominio?(A_.identita[0]||""):(chi()||leggiLS("pf-chi")); $("#chi").innerHTML=`<option value="">— scegli —</option>`+D.autorizzazioni.identita.map(x=>`<option>${esc(x)}</option>`).join(""); $("#chi").value=c0;
+  if(A_.dal_dominio)$("#chi").disabled=A_.identita.length<2;
   $("#fascia").hidden=!D.autorizzazioni.modalita_prova; aggiornaChi(false);
+  if(A_.dal_dominio)$("#fascia").innerHTML="⚠︎ <strong>Modalità prova:</strong> le mail non vengono spedite. L'identità è quella del tuo accesso.";
+  if(D.solo_mie){                                          // capo commessa: niente riepiloghi e comandi da direzione
+    for(const e of [$("#kpi"),$("#b-mail"),$("#soglia").closest(".comandi"),$("#f-resp").closest("label"),$("#chi").closest("label"),document.querySelector("nav.azienda")])if(e)e.style.display="none";
+    $("#f-resp").value="";
+  }
   disegna();
 }
 function aggiornaChi(ridisegna=true){
   const c=chi(); scriviLS("pf-chi",c); $("#b-mail").hidden=c!=="Amministrazione";
-  if(c&&c!=="Amministrazione"){ $("#f-resp").value=c; }
+  if(c&&c!=="Amministrazione"&&!(D&&D.solo_mie)){ $("#f-resp").value=c; }
   if(ridisegna) disegna();
 }
+const isoLocale=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
+function limiteFinestra(){ const o=new Date(), fm=new Date(o.getFullYear(),o.getMonth()+1,0), p15=new Date(o.getFullYear(),o.getMonth(),o.getDate()+15);
+  return isoLocale(fm>p15?fm:p15); }
+function inRitardo(){ const resp=$("#f-resp").value, soglia=$("#f-soglia").checked?(+D.impostazioni.soglia_euro||0):-Infinity;
+  return D.fatture.filter(f=>f.scaduta&&!f.scadenza_sospetta&&(f.stato==="da_valutare"||f.stato==="parziale")&&(!resp||f.responsabili.includes(resp))&&Math.abs(f.da_pagare)>=soglia); }
 function filtrate(){
   const es=$("#f-esito").value, resp=$("#f-resp").value, sc=$("#f-scad").value, st=$("#f-stato").value, q=$("#f-q").value.toLowerCase(), soglia=$("#f-soglia").checked?(+D.impostazioni.soglia_euro||0):-Infinity;
-  return D.fatture.filter(f=>(!es||f.stato===es)&&(!resp||f.responsabili.includes(resp))&&Math.abs(f.da_pagare)>=soglia
-    &&(!sc||(sc==="scadute"?f.scaduta&&!f.scadenza_sospetta:sc==="sospette"?f.scadenza_sospetta:(f.giorni_alla_scadenza!=null&&f.giorni_alla_scadenza>=0&&f.giorni_alla_scadenza<=+sc)))
+  return D.fatture.filter(f=>(!es||(es==="non_confermate"?(f.stato==="da_valutare"||f.stato==="parziale"):f.stato===es))&&(!resp||f.responsabili.includes(resp))&&Math.abs(f.da_pagare)>=soglia
+    &&(!sc||(sc==="finestra"?(!f.scadenza_sospetta&&f.giorni_alla_scadenza!=null&&f.giorni_alla_scadenza>=0&&f.scadenza<=limiteFinestra()):sc==="scadute"?f.scaduta&&!f.scadenza_sospetta:sc==="sospette"?f.scadenza_sospetta:(f.giorni_alla_scadenza!=null&&f.giorni_alla_scadenza>=0&&f.giorni_alla_scadenza<=+sc)))
     &&(!st||(st==="bloccate"?f.bloccata_mago:st==="libere"?!f.bloccata_mago:f.allegati.length>0))
     &&(!q||[f.fornitore,f.numero,f.numero_fornitore,...f.commesse.map(c=>c.commessa+" "+c.descrizione)].join(" ").toLowerCase().includes(q)));
 }
@@ -99,6 +111,9 @@ function disegna(){
   const L=filtrate().sort((a,b)=>{const x=val(a,ord.k),y=val(b,ord.k); if(x==null) return 1; if(y==null) return -1; return (typeof x==="string"?x.localeCompare(y,"it"):x-y)*ord.dir;});
   const somma=a=>a.reduce((s,f)=>s+f.da_pagare,0), sc=L.filter(f=>f.scaduta&&!f.scadenza_sospetta), p15=L.filter(f=>f.giorni_alla_scadenza!=null&&f.giorni_alla_scadenza>=0&&f.giorni_alla_scadenza<=15);
   const dv=L.filter(f=>f.stato==="da_valutare"||f.stato==="parziale"), db=L.filter(f=>f.stato==="da_bloccare");
+  const rit=inRitardo(), filtroRit=$("#f-scad").value==="scadute";
+  $("#ritardo").innerHTML=rit.length&&!filtroRit?`<div class="riquadro" style="border-left:4px solid #d33"><strong>${nf0.format(rit.length)} scadut${rit.length===1?"a":"e"} ancora da confermare</strong> (${eur0(somma(rit))}) · <a href="#" id="mostra-ritardo">mostrale</a></div>`:"";
+  const mr=$("#mostra-ritardo"); if(mr) mr.onclick=e=>{ e.preventDefault(); $("#f-scad").value="scadute"; $("#f-esito").value="non_confermate"; disegna(); };
   $("#kpi").innerHTML=[["Fatture in elenco",nf0.format(L.length),eur0(somma(L))],["Da valutare",nf0.format(dv.length),eur0(somma(dv))],["Non autorizzate da bloccare",nf0.format(db.length),eur0(somma(db))],["Scadute",nf0.format(sc.length),eur0(somma(sc))],["Scadono entro 15 giorni",nf0.format(p15.length),eur0(somma(p15))],
     ["Scadenze sospette",nf0.format(L.filter(f=>f.scadenza_sospetta).length),"da correggere in Mago"],["Bloccate in Mago",nf0.format(L.filter(f=>f.bloccata_mago).length),""],["Con PDF",nf0.format(L.filter(f=>f.allegati.length).length),"di cortesia o del Digital Hub"]]
     .map(([e,v,s])=>`<div class="riquadro"><div class="et">${e}</div><div class="val">${v}</div><div class="muto">${s}</div></div>`).join("");

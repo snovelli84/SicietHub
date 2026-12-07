@@ -157,38 +157,43 @@ def registro_mail(n=200):
 
 
 def solleciti(fatture, soglia, oggi=None):
-    """Da chiamare dopo ogni estrazione. Per ogni quota di un capo ancora da valutare, sopra soglia:
-    «nuova» la prima volta che compare (non al primo avvio: le fatture già presenti fanno da base) e un sollecito
-    a N giorni dalla scadenza (solleciti_giorni_prima). Ogni avviso si registra una sola volta."""
+    """Da chiamare dopo ogni estrazione. Conta la data di SCADENZA: per ogni capo, una sola mail riepilogativa quando
+    delle sue partite (sopra soglia, non ancora decise, scadenza non sospetta) arrivano a solleciti_giorni_prima giorni
+    dalla scadenza (15 e 7). Ogni partita riceve ciascun avviso una sola volta; se è già a meno di 7 giorni al primo
+    controllo, riceve solo l'avviso più stretto. Ritorna il numero di mail registrate."""
     oggi = oggi or date.today()
+    soglie = sorted(A["solleciti_giorni_prima"], reverse=True)          # [15, 7]
     dec = attive()
-    nuove = 0
+    per_capo = {}
     with BLOCCO, _conn() as c:
-        primo_avvio = c.execute("SELECT COUNT(*) FROM solleciti").fetchone()[0] == 0
         for f in fatture:
-            if abs(f["da_pagare"]) < soglia:
+            g = f.get("giorni_alla_scadenza")
+            if abs(f["da_pagare"]) < soglia or g is None or g < 0 or f.get("scadenza_sospetta"):
                 continue
             for q in f["commesse"]:
                 if not q.get("capo") or (f["id"], q["commessa"]) in dec:
                     continue
-                tipi = []
-                visto = c.execute("SELECT 1 FROM solleciti WHERE fattura_id = ? AND commessa = ? AND tipo = 'vista'", (f["id"], q["commessa"])).fetchone()
-                if not visto:
-                    c.execute("INSERT INTO solleciti VALUES (?,?,?,?)", (f["id"], q["commessa"], "vista", _ora()))
-                    if not primo_avvio:
-                        tipi.append(("nuova", "Nuova fattura da autorizzare"))
-                g = f.get("giorni_alla_scadenza")
-                for n in sorted(A["solleciti_giorni_prima"], reverse=True):
-                    if g is not None and 0 <= g <= n and not f.get("scadenza_sospetta"):
-                        tipi.append((f"meno{n}", f"Sollecito: scade tra {g} giorni"))
-                for tipo, titolo in tipi:
-                    if c.execute("SELECT 1 FROM solleciti WHERE fattura_id = ? AND commessa = ? AND tipo = ?", (f["id"], q["commessa"], tipo)).fetchone():
-                        continue
-                    c.execute("INSERT INTO solleciti VALUES (?,?,?,?)", (f["id"], q["commessa"], tipo, _ora()))
-                    corpo = "\n".join([f"{titolo}.", "", f"Fornitore: {f['fornitore']}", f"Fattura: n. {f['numero_fornitore']} del {f['data'] or 'n.d.'}",
-                                       f"Da pagare: {_eur(f['da_pagare'])} - scadenza {f['scadenza'] or 'n.d.'}",
-                                       f"Commessa: {q['commessa']} {q['descrizione']}", "",
-                                       "Aprire SICIET Pagamenti Fornitori per autorizzare o non autorizzare il pagamento."])
-                    _registra_mail(c, f"{q['responsabile']} (indirizzo da AD)", f"{titolo}: {f['fornitore']} {f['numero_fornitore']}", corpo, tipo, f["id"])
-                    nuove += 1
-    return nuove
+                dentro = [n for n in soglie if g <= n]
+                if not dentro:
+                    continue
+                fatti = {r[0] for r in c.execute("SELECT tipo FROM solleciti WHERE fattura_id = ? AND commessa = ?", (f["id"], q["commessa"]))}
+                dovuti = [n for n in dentro if f"avviso{n}" not in fatti]
+                if not dovuti:
+                    continue
+                stretto = min(dentro)
+                for n in dovuti:                                              # registra anche quelli più larghi, già superati
+                    c.execute("INSERT OR IGNORE INTO solleciti VALUES (?,?,?,?)", (f["id"], q["commessa"], f"avviso{n}", _ora()))
+                per_capo.setdefault(q["responsabile"], []).append((stretto, g, f, q))
+        for capo, righe in per_capo.items():
+            righe.sort(key=lambda r: (r[0], r[1]))
+            blocchi = []
+            for n in sorted({r[0] for r in righe}):
+                blocchi += ["", f"Scadenza entro {n} giorni:" if n != min(soglie) else f"Scadenza entro {n} giorni (promemoria):"]
+                for _, g, f, q in [r for r in righe if r[0] == n]:
+                    blocchi.append(f"- {f['scadenza']}: {f['fornitore']}, fattura n. {f['numero_fornitore'] or f['numero']} del {f['data'] or 'n.d.'}, "
+                                   f"{_eur(f['da_pagare'])} - commessa {q['commessa']} {q['descrizione']}")
+            corpo = "\n".join([(f"C'è 1 partita fornitore da confermare per le tue commesse." if len(righe) == 1 else f"Ci sono {len(righe)} partite fornitori da confermare per le tue commesse."), *blocchi, "",
+                               "Apri SICIET Pagamenti Fornitori per autorizzare o non autorizzare il pagamento:", A.get("indirizzo_pagina", ""),
+                               "(accedi con il tuo utente di dominio)"])
+            _registra_mail(c, f"{capo} (indirizzo da AD)", ("1 partita da confermare in scadenza" if len(righe) == 1 else f"{len(righe)} partite da confermare in scadenza"), corpo, "avviso_scadenze", righe[0][2]["id"])
+    return len(per_capo)

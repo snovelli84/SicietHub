@@ -14,10 +14,11 @@ import importlib.util
 import json
 import re
 import threading
+import unicodedata
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import quote, urlparse
+from urllib.parse import quote, urlparse, unquote
 
 from pagamenti import aziende
 from pagamenti import decisioni as DEC
@@ -85,6 +86,36 @@ def registro(n=20):
         return []
 
 
+def chi_hub(richiesta):
+    """Il nome passato dall'HUB; vale solo se la richiesta arriva dal Mac mini stesso."""
+    n = richiesta.headers.get("X-Hub-Utente")
+    return unquote(n)[:60] if n and richiesta.client_address[0] == "127.0.0.1" else ""
+
+
+def identita_hub(richiesta, valide):
+    """Con l'HUB ognuno è solo se stesso: il proprio nome di responsabile e, se è in Amministrazione, quella voce."""
+    nome = chi_hub(richiesta)
+    if not nome:
+        return None
+    parole = lambda x: sorted(unicodedata.normalize("NFKD", x).encode("ascii", "ignore").decode().lower().split())
+    gruppi = unquote(richiesta.headers.get("X-Hub-Gruppi") or "").split(",")
+    return [r for r in valide if (r == DEC.SENZA_CAPO and "R_Amministrazione" in gruppi) or parole(r) == parole(nome)]
+
+
+def solo_mie(richiesta):
+    return richiesta.headers.get("X-Hub-Solo-Mie") == "1" and richiesta.client_address[0] == "127.0.0.1"
+
+
+def vista_capo(fatture, mie):
+    """Le sole fatture con una quota del capo, e di ciascuna solo le sue quote."""
+    out = []
+    for f in fatture:
+        quote_mie = [q for q in f["commesse"] if q["responsabile"] in mie]
+        if quote_mie:
+            out.append(dict(f, commesse=quote_mie, responsabili=[r for r in f["responsabili"] if r in mie]))
+    return out
+
+
 class Gestore(BaseHTTPRequestHandler):
     server_version = "SICIET-Pagamenti/1.0"
 
@@ -113,6 +144,8 @@ class Gestore(BaseHTTPRequestHandler):
             self.end_headers()
             return
         azienda, self.path = VESTE.separa(self.path)
+        if solo_mie(self) and azienda != "siciet":
+            return self._invia(403, {"errore": "non disponibile"})
         with aziende.per(azienda):
             metodo()
 
@@ -122,9 +155,30 @@ class Gestore(BaseHTTPRequestHandler):
     def do_POST(self):
         self._instrada(self._post)
 
+    def _mie_fatture(self):
+        """-> (nomi del capo, fatture che può vedere)"""
+        fatt = (_json(aziende.percorso(F_FATT)) or {}).get("fatture", [])
+        mie = set(identita_hub(self, {r for x in fatt for r in x["responsabili"]}) or [])
+        return mie, vista_capo(fatt, mie)
+
+    def _permesso_al_capo(self, percorso):
+        if percorso in ("/", "/index.html", "/api/fatture") or percorso.startswith("/design/"):
+            return True
+        m = re.fullmatch(r"/api/(storico|fattura|allegato)/(\d{1,10})", percorso)
+        if not m:
+            return False
+        fatture, n = self._mie_fatture()[1], int(m[2])
+        if m[1] == "storico":
+            return any(f["id"] == n for f in fatture)
+        if m[1] == "fattura":
+            return any(f["documento_id"] == n for f in fatture)
+        return any(a["id"] == n for f in fatture for a in f["allegati"] + [x for o in f["ordini"] for x in o["allegati"]])
+
     def _get(self):
         u = urlparse(self.path)
         try:
+            if solo_mie(self) and not self._permesso_al_capo(u.path):
+                return self._invia(403, {"errore": "non disponibile"})
             if u.path in ("/", "/index.html"):
                 return self._invia(200, VESTE.vesti((WEB / "index.html").read_text(encoding="utf-8"), aziende.corrente()).encode("utf-8"), "text/html; charset=utf-8")
             if u.path.startswith("/design/"):
@@ -145,6 +199,14 @@ class Gestore(BaseHTTPRequestHandler):
                 d["autorizzazioni"] = dict(modalita_prova=DEC.A["modalita_prova"], motivi=DEC.A["motivi_non_autorizzo"],
                                            invio_mail=DEC.A["invio_mail"], mail_amministrazione=DEC.A["mail_amministrazione"],
                                            identita=[DEC.SENZA_CAPO] + sorted({r for f in d["fatture"] for r in f["responsabili"]} - {DEC.SENZA_CAPO}))
+                mie = identita_hub(self, d["autorizzazioni"]["identita"])
+                if mie is not None:
+                    d["autorizzazioni"].update(identita=mie, dal_dominio=True)
+                if solo_mie(self):
+                    d["fatture"] = vista_capo(d["fatture"], set(d["autorizzazioni"]["identita"]))
+                    d["impostazioni"] = {"soglia_euro": d["impostazioni"]["soglia_euro"]}
+                    d["autorizzazioni"].pop("mail_amministrazione", None)
+                    d["solo_mie"] = True
                 return self._invia(200, d)
             if u.path == "/api/impostazioni":
                 return self._invia(200, dict(impostazioni=impostazioni(), registro=registro()))
@@ -152,7 +214,11 @@ class Gestore(BaseHTTPRequestHandler):
                 return self._invia(200, DEC.registro_mail())
             m = re.fullmatch(r"/api/storico/(\d{1,10})", u.path)
             if m:
-                return self._invia(200, DEC.storico(int(m.group(1))))
+                s = DEC.storico(int(m.group(1)))
+                if solo_mie(self):
+                    mie = self._mie_fatture()[0]
+                    s = dict(decisioni=[x for x in s["decisioni"] if x["responsabile"] in mie], amministrazione=s["amministrazione"], mail=[])
+                return self._invia(200, s)
             m = re.fullmatch(r"/api/fattura/(\d{1,10})", u.path)
             if m:
                 from pagamenti import mago
@@ -189,12 +255,15 @@ class Gestore(BaseHTTPRequestHandler):
             raise ValueError("fattura non trovata (forse già pagata)")
         ident = str(d.get("identita") or "")
         valide = {DEC.SENZA_CAPO} | {r for x in fatt for r in x["responsabili"]}
-        if ident not in valide:
+        mie = identita_hub(self, valide)
+        if ident not in (valide if mie is None else mie):
             raise PermissionError("identità non valida")
         return f, ident
 
     def _post(self):
         p = urlparse(self.path).path
+        if solo_mie(self) and p != "/api/decisione":
+            return self._invia(403, {"errore": "non disponibile"})
         if p in ("/api/decisione", "/api/amministrazione"):
             try:
                 d = self._corpo()

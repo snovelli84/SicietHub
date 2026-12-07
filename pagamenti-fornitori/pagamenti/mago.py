@@ -216,6 +216,8 @@ def estrai():
         soglia = float(CFG["impostazioni"]["soglia_euro"])
     n = decisioni.solleciti(dati["fatture"], soglia)
     print(f"Avvisi ai capi registrati: {n}")
+    from pagamenti import posta_invio
+    print(f"Mail spedite: {posta_invio.spedisci()}")
 
 
 def estrai_tutte():
