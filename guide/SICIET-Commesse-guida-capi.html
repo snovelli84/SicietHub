@@ -1,0 +1,57 @@
+<!doctype html><html lang=it><meta charset=utf-8><title>SICIET Commesse</title><style>@page{size:A4;margin:16mm 15mm}
+*{box-sizing:border-box}body{font:11pt/1.5 -apple-system,Helvetica,Arial,sans-serif;color:#1f2937;margin:0}
+.top{display:flex;align-items:center;justify-content:space-between;border-bottom:3px solid #1f4e8c;padding-bottom:10px;margin-bottom:18px}
+.top img{height:38px}.top small{color:#6b7280}
+h1{font-size:26pt;color:#1f4e8c;margin:6px 0 4px}.sub{color:#4b5563;font-size:12pt;margin:0 0 18px}
+h2{font-size:15pt;color:#1f4e8c;border-left:5px solid #6aa84f;padding-left:10px;margin:24px 0 8px;break-after:avoid}
+h3{font-size:11.5pt;margin:14px 0 4px}
+.box{background:#eef4fb;border:1px solid #c9dcf0;border-radius:8px;padding:10px 14px;margin:10px 0;break-inside:avoid}
+.warn{background:#fff6e5;border-color:#f0d49a}.ok{background:#edf7ee;border-color:#b9deb9}
+img.sc{width:100%;border:1px solid #d1d5db;border-radius:6px;margin:8px 0 2px}
+.cap{font-size:9pt;color:#6b7280;margin-bottom:10px}
+table{border-collapse:collapse;width:100%;margin:8px 0;font-size:10pt;break-inside:avoid}th,td{border:1px solid #d1d5db;padding:5px 8px;text-align:left;vertical-align:top}th{background:#f3f4f6}
+.pill{display:inline-block;padding:1px 9px;border-radius:99px;font-size:9.5pt;font-weight:600}
+.r{background:#fde8e8;color:#b42318}.a{background:#fff0d6;color:#9a5b00}.g{background:#e3f4e6;color:#1e7a3a}
+ol li,ul li{margin:3px 0}.foot{margin-top:26px;font-size:9pt;color:#6b7280;border-top:1px solid #e5e7eb;padding-top:8px}
+</style><body>
+<div class=top><img src="../design/logo/commesse.svg"><small>Guida · aggiornata al 09/12/2026</small></div>
+<h1>SICIET Commesse</h1><p class=sub>La guida rapida per i Capi Commessa</p>
+<h2>1. Come si entra</h2>
+<ol><li>Apri <b>hub.siciet.it</b> dal PC aziendale (rete SICIET o VPN): l'accesso è automatico con il tuo utente Windows, <b>senza password</b>.</li>
+<li>Nell'<b>Area riservata</b> clicca <b>SICIET Commesse</b>.</li></ol>
+<div class=box>Vedi <b>solo le tue commesse</b> (e le relative varianti). Lo ricorda il badge «Solo le tue commesse». Le altre non sono visibili.</div>
+
+<h2>2. «Le mie commesse»: lo stato a colpo d'occhio</h2>
+<img class=sc src="g-commesse-2.png"><div class=cap>La tua pagina iniziale (esempio con dati reali di test).</div>
+<p>Ogni commessa aperta è una scheda, ordinata per priorità. Tre stati:</p>
+<table><tr><td><span class="pill r">Richiede attenzione</span></td><td>c'è qualcosa di urgente (es. incassi molto scaduti, margine negativo).</td></tr>
+<tr><td><span class="pill a">Da tenere d'occhio</span></td><td>fatture scadute da incassare da poco, nessun movimento da molti mesi, ordine cliente mancante.</td></tr>
+<tr><td><span class="pill g">In regola</span></td><td>nessun punto da controllare.</td></tr></table>
+<p>Nella scheda trovi: <b>Margine</b>, <b>Da incassare</b> (con il già scaduto), <b>Fatturato sull'ordine</b> (barra %) e <b>Residuo da fatturare</b>. L'icona <b>ⓘ</b> accanto a ogni voce spiega come è calcolata.</p>
+<p>In alto, gli <b>avvisi</b> con il pulsante «Apri la commessa» portano direttamente al dettaglio. Per gli incassi scaduti rivolgiti all'Amministrazione.</p>
+
+<h2>3. Il dettaglio di una commessa</h2>
+<p>Cliccando una scheda si apre una finestra con quattro riquadri (ordine, fatturato, costi, incassi). Se la commessa ha varianti, l'opzione <b>«Includi le varianti»</b> somma anche quelle: tienila attiva per avere il quadro complessivo, disattivala per guardare solo la commessa principale.</p>
+<p>Le altre schede in alto: <b>Chiuse</b> (storico), <b>Futuro</b> (previsioni di fatturazione), <b>Incassi</b>, <b>Elenco commesse</b>. Con «Mostra» scegli quali periodi vedere; <b>Ripristina</b> riporta i filtri iniziali. «Stampa cruscotto (PDF)» crea una stampa della vista.</p>
+
+<h2>4. Il team della commessa: «Apertura commessa»</h2>
+<p>Dalla scheda <b>Apertura commessa</b> gestisci <b>solo il team</b>: i dati di apertura (cliente, importi, documenti) li compila l'Amministrazione.</p>
+<ol><li>Scegli la tua commessa e apri <b>«Gestisci il team»</b>.</li>
+<li>Aggiungi o togli persone e per ciascuna indica l'accesso alle cartelle: <b>lettura e scrittura</b> oppure <b>sola lettura</b>, e se può vedere i <b>dati economici</b>.</li>
+<li>Salva. Entro <b>circa 5 minuti</b> i permessi sono aggiornati sul server dei file.</li></ol>
+<div class="box warn"><b>Attenzione:</b> la persona aggiunta riceve una mail «Accesso a…». Perché i nuovi permessi siano attivi deve però <b>disconnettersi e riaccedere a Windows</b> (o riavviare il PC).</div>
+
+<h2>5. Le mail che ricevi</h2>
+<ul><li><b>Commessa aperta</b>: arriva alla creazione della struttura con il verbale di apertura.</li>
+<li><b>Revisione</b>: se l'Amministrazione aggiorna i dati di apertura.</li>
+<li><b>Riepilogo pagamenti fornitori</b>: vedi la guida «SICIET Pagamenti Fornitori».</li></ul>
+
+<h2>6. ARIA</h2>
+<p>Dall'Area riservata trovi anche <b>ARIA</b>, l'assistente: puoi fare domande in italiano sulle tue commesse («qual è il residuo da fatturare della S1845?»). Risponde solo sui dati che puoi vedere.</p>
+
+<h2>7. Cose da sapere</h2>
+<ul><li>I dati arrivano da Mago e si aggiornano più volte al giorno (ora in alto: «Dati aggiornati al…»).</li>
+<li>Se una cifra non ti torna, passa sopra a ⓘ e poi segnalacelo: è proprio lo scopo del test.</li>
+<li>Le commesse di cui non sei capo non compaiono: se ne manca una tua, avvisa l'Amministrazione.</li></ul>
+
+<div class=foot>SICIET · Per dubbi o segnalazioni scrivi all'Amministrazione / IT. Questa guida riguarda la fase di test: il tuo parere ci serve.</div></body></html>

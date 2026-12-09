@@ -71,7 +71,7 @@ class Decisioni(unittest.TestCase):
         self.assertEqual(DEC.solleciti([fattura(1, giorni=14), fattura(2, giorni=10)], 500), 2)   # una mail per capo, non per fattura
         mail = DEC.registro_mail()
         self.assertEqual(sorted(m["destinatario"] for m in mail), ["BENNI ROBERTO (indirizzo da AD)", "DESSÌ ALESSANDRO (indirizzo da AD)"])
-        self.assertIn("2 partite", mail[0]["corpo"])
+        self.assertIn("2 fatture fornitori", mail[0]["corpo"])
         self.assertEqual(DEC.solleciti([fattura(1, giorni=14)], 500), 0)                  # una sola volta
         self.assertEqual(DEC.solleciti([fattura(1, giorni=6)], 500), 2)                   # promemoria a 7 giorni
         self.assertEqual(DEC.solleciti([fattura(1, giorni=5)], 500), 0)

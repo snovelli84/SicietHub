@@ -237,13 +237,9 @@ def solleciti(fatture, soglia, oggi=None):
                 per_capo.setdefault(q["responsabile"], []).append((stretto, g, f, q))
         for capo, righe in per_capo.items():
             righe.sort(key=lambda r: (r[0], r[1]))
-            blocchi = []
-            for n in sorted({r[0] for r in righe}):
-                blocchi += ["", f"Scadenza entro {n} giorni:" if n != min(soglie) else f"Scadenza entro {n} giorni (promemoria):"]
-                for _, g, f, q in [r for r in righe if r[0] == n]:
-                    blocchi.append(f"- {f['scadenza']}: {f['fornitore']}, fattura n. {f['numero_fornitore'] or f['numero']} del {f['data'] or 'n.d.'}, "
-                                   f"{_eur(f['da_pagare'])} - commessa {q['commessa']} {q['descrizione']}")
-            corpo = "\n".join([(f"C'è 1 partita fornitore da confermare per le tue commesse." if len(righe) == 1 else f"Ci sono {len(righe)} partite fornitori da confermare per le tue commesse."), *blocchi, "",
+            n_fatt = len(righe)
+            corpo = "\n".join([("C'è 1 fattura fornitore collegata alle tue commesse da verificare." if n_fatt == 1
+                                else f"Ci sono {n_fatt} fatture fornitori collegate alle tue commesse da verificare."), "",
                                "Apri SICIET Pagamenti Fornitori per autorizzare o non autorizzare il pagamento:", A.get("indirizzo_pagina", ""),
                                "(accedi con il tuo utente di dominio)"])
             _registra_mail(c, f"{capo} (indirizzo da AD)", ("1 partita da confermare in scadenza" if len(righe) == 1 else f"{len(righe)} partite da confermare in scadenza"), corpo, "avviso_scadenze", righe[0][2]["id"])
