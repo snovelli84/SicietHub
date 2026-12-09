@@ -67,3 +67,40 @@ def persone():
     gruppo = cerca("(&(objectClass=group)(cn=R_CapiCommessa))", "cn")[0]["dn"][0]
     capi = sorted({nome_di(v) for v in cerca(f"(&{ATTIVI}(memberOf:1.2.840.113556.1.4.1941:={gruppo}))", "givenName", "sn")})
     return tutte, capi
+
+
+_team = {"quando": 0.0, "dati": {}}
+
+
+def team_commesse():
+    """-> {numero: {"capo": [...], "rw": [...], "r": [...], "eco": [...]}} dai gruppi CMnnnn_* (solo lettura, in cache 10 minuti).
+    Le varianti (CMnnnn_Q01_RW) non sono incluse."""
+    if time.time() - _team["quando"] < 600 and _team["dati"]:
+        return _team["dati"]
+    nomi = {v["distinguishedName"][0]: nome_di(v) for v in cerca(f"(&{ATTIVI})", "distinguishedName", "givenName", "sn")}
+    ruoli = {"Capo": "capo", "TeamRW": "rw", "TeamR": "r", "EcoRW": "eco", "EcoR": "eco"}
+    out = {}
+    for g in cerca("(&(objectClass=group)(cn=CM*_*))", "cn", "member"):
+        m = re.fullmatch(r"CM(\d+)_(Capo|TeamRW|TeamR|EcoRW|EcoR)", g["cn"][0])
+        if not m:
+            continue
+        d = out.setdefault(m[1], {"capo": [], "rw": [], "r": [], "eco": []})
+        d[ruoli[m[2]]] += [nomi[x] for x in g.get("member", []) if x in nomi]
+    for d in out.values():
+        for k in d:
+            d[k] = sorted(set(d[k]))
+    _team.update(quando=time.time(), dati=out)
+    return out
+
+
+_sam = {"quando": 0.0, "dati": {}}
+
+
+def sam_persone():
+    """-> {chiave del nome: sAMAccountName} delle persone con utenza attiva (cache 10 minuti)."""
+    if time.time() - _sam["quando"] < 600 and _sam["dati"]:
+        return _sam["dati"]
+    dati = {chiave(nome_di(v)): v["sAMAccountName"][0] for v in cerca(f"(&{ATTIVI})", "sAMAccountName", "givenName", "sn")
+            if v.get("sAMAccountName")}
+    _sam.update(quando=time.time(), dati=dati)
+    return dati

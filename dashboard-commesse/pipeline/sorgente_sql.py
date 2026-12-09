@@ -190,6 +190,13 @@ def nomi_tipologie(raw, s):
     return nomi
 
 
+def _allegati_vendite(conn, s):
+    """Fatture di vendita che hanno un PDF nell'archivio documentale (vista vw_SICIET_AllegatiVendite, facoltativa)."""
+    dms = re.sub(r"_M4$", "_DMS_M4", s.get("database", ""))
+    Q["allegati_vendite"] = f"SELECT PrimaryKeyValue FROM {dms}.dbo.vw_SICIET_AllegatiVendite WHERE ExtensionType = '.pdf'"
+    return _select_facoltativa(conn, "allegati_vendite")
+
+
 def _leggi_una_volta(conn, cfg):
     s = cfg["sql"]
     return dict(
@@ -210,6 +217,7 @@ def _leggi_una_volta(conn, cfg):
         incassi_righe=_select(conn, "incassi_righe"),
         cashflow=_select(conn, "cashflow"),
         tipologie_nomi=_select_facoltativa(conn, "tipologie_nomi"),
+        allegati_vendite=_allegati_vendite(conn, s),
     )
 
 
@@ -277,6 +285,7 @@ def _incassi_per_gruppo(raw, s, oggi, pref, gruppo):
                     continue
                 d = scad
             incassi[pid].append((d, _f(imp)))
+    con_pdf = {int(m[1]) for (pk,) in raw.get("allegati_vendite", []) for m in [re.match(r"SaleDocId:(\d+);", pk or "")] if m}
     righe = defaultdict(dict)
     for sid, job, imp in raw.get("incassi_righe", []):
         if job:
@@ -334,7 +343,7 @@ def _incassi_per_gruppo(raw, s, oggi, pref, gruppo):
             q = imp / imp_tot
             k = imp / tot_l                  # da IVA compresa a imponibile della commessa
             nota = sgn < 0
-            out[g].append(dict(data=_data(data), nr=str(nr or "").strip(),
+            out[g].append(dict(id=int(sid), pdf=int(sid) in con_pdf, data=_data(data), nr=str(nr or "").strip(),
                                tipo="Nota di credito" if nota else tipi.get(int(tipo or 0), "Fattura"),
                                imponibile=round(sgn * abs(imp), 2), quota=round(q, 4), scadenza=scadenza,
                                saldata=res_l <= 0.005, incassato=round(sgn * inc_l * abs(k), 2), residuo=round(sgn * res_l * abs(k), 2),
@@ -672,6 +681,13 @@ def costruisci(raw, cfg, override=None, oggi=None):
         c["tipologia"] = base.get("tipologia", "")                 # gruppo commessa di Mago (MA_Jobs.GroupCode) della principale
         c["tipologia_descr"] = tip_nomi.get(c["tipologia"], c["tipologia"])
         c["tipologie_varianti"] = sorted({j["tipologia"] for j in jobs if j["job"] != base["job"] and j.get("tipologia")})
+        # righe collegate alla principale (varianti, riparazioni…): cifre proprie, per mostrarle o nasconderle nella vista del capo
+        c["varianti"] = [dict(codice=j["job"], descrizione=j["descr"], stato="Disabilitata" if j["disabilitata"] else j["stato"],
+                              apertura=j["creazione"],
+                              ricavi=round(mov_job[j["job"]]["ricavi"], 2) if j["job"] in mov_job else 0.0,
+                              costi=round(mov_job[j["job"]]["costi"], 2) if j["job"] in mov_job else 0.0)
+                         for j in sorted(jobs, key=lambda x: x["job"])
+                         if j["job"] != base["job"] and (j["job"] in mov_job or not j["disabilitata"])]
         fi = sorted(inc_g.get(g, []), key=lambda r: (r["data"] or "", r["nr"]))
         c["fatture_incassi"] = fi
         c["incassato"] = round(sum(r["incassato"] for r in fi), 2)

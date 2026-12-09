@@ -1,0 +1,193 @@
+"""Archivio delle schede di apertura commessa: SQLite sul Mac mini, con registro delle modifiche e copie di sicurezza.
+Qui non si crea nulla sul file server: le richieste «in coda» le legge, più avanti, lo script del server."""
+import json
+import re
+import shutil
+import sqlite3
+import time
+from pathlib import Path
+
+QUI = Path(__file__).resolve().parent
+import os
+DATI = Path(os.environ.get("SICIET_APERTURA_DATI") or QUI / "dati-locali")
+CODICE = re.compile(r"S\d{4}[A-Z]{0,4}\d{0,3}")
+STATI = ("bozza", "in_coda", "creata", "errore", "gia_aperta")      # gia_aperta: gestita col vecchio sistema, non da aprire
+PREDEFINITA = dict(cliente="", breve="", ordine="", capo="", lavoro="", doc=[], offerta="", commerciale="", elettrico="", meccanico="",
+                   team=[], cloud=[], varianti="")
+CAMPI_TEAM = ("team",)                      # quello che può cambiare il capo commessa
+
+
+def _db(percorso=None):
+    p = Path(percorso) if percorso else DATI / "apertura.db"
+    p.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    c = sqlite3.connect(p, timeout=10)
+    c.row_factory = sqlite3.Row
+    c.executescript("""
+        CREATE TABLE IF NOT EXISTS schede(codice TEXT PRIMARY KEY, dati TEXT NOT NULL, stato TEXT NOT NULL DEFAULT 'bozza',
+            rev INTEGER NOT NULL DEFAULT 0, team_rev INTEGER NOT NULL DEFAULT 0, esito TEXT NOT NULL DEFAULT '',
+            aperta_il TEXT, aperta_da TEXT, aggiornata_il TEXT, aggiornata_da TEXT);
+        CREATE TABLE IF NOT EXISTS eventi(id INTEGER PRIMARY KEY AUTOINCREMENT, quando TEXT NOT NULL, chi TEXT NOT NULL,
+            codice TEXT, azione TEXT NOT NULL, dettaglio TEXT);""")
+    return c
+
+
+def _ora():
+    return time.strftime("%Y-%m-%dT%H:%M:%S")
+
+
+def _riga(r):
+    d = dict(PREDEFINITA, **json.loads(r["dati"]))
+    return dict(codice=r["codice"], dati=d, stato=r["stato"], rev=r["rev"], team_rev=r["team_rev"], esito=r["esito"],
+                aperta_il=r["aperta_il"], aperta_da=r["aperta_da"], aggiornata_il=r["aggiornata_il"], aggiornata_da=r["aggiornata_da"])
+
+
+def leggi(codice, db=None):
+    with _db(db) as c:
+        r = c.execute("SELECT * FROM schede WHERE codice=?", (codice,)).fetchone()
+    return _riga(r) if r else None
+
+
+def elenco(db=None):
+    with _db(db) as c:
+        return [_riga(r) for r in c.execute("SELECT * FROM schede ORDER BY codice")]
+
+
+def _evento(c, chi, codice, azione, dettaglio=""):
+    c.execute("INSERT INTO eventi(quando, chi, codice, azione, dettaglio) VALUES (?,?,?,?,?)", (_ora(), chi, codice, azione, dettaglio))
+
+
+def _pulisci_team(team):
+    out, visti = [], set()
+    for x in team or []:
+        p = str(x.get("p", "")).strip().upper()[:80]
+        if p and p not in visti:
+            visti.add(p)
+            out.append(dict(p=p, a="R" if x.get("a") == "R" else "RW", eco=bool(x.get("eco"))))
+    return out
+
+
+def salva(codice, nuovi, chi, amministratore, db=None):
+    """Amministrazione e Direzione: tutta la scheda. Capo commessa: solo il team (e solo della sua commessa: lo controlla il chiamante)."""
+    if not CODICE.fullmatch(codice):
+        raise ValueError("codice commessa non valido")
+    with _db(db) as c:
+        r = c.execute("SELECT * FROM schede WHERE codice=?", (codice,)).fetchone()
+        vecchia = _riga(r) if r else dict(dati=dict(PREDEFINITA), stato="bozza", team_rev=0)
+        dati = dict(vecchia["dati"])
+        if amministratore:
+            for k in PREDEFINITA:
+                if k in nuovi:
+                    dati[k] = nuovi[k]
+        elif "team" in nuovi:
+            dati["team"] = nuovi["team"]
+        dati["team"] = _pulisci_team(dati.get("team"))
+        cambiato_team = dati["team"] != vecchia["dati"].get("team", [])
+        team_rev = vecchia["team_rev"] + (1 if cambiato_team else 0)
+        c.execute("INSERT INTO schede(codice, dati, stato, team_rev, aggiornata_il, aggiornata_da) VALUES (?,?,?,?,?,?) "
+                  "ON CONFLICT(codice) DO UPDATE SET dati=excluded.dati, team_rev=excluded.team_rev, "
+                  "aggiornata_il=excluded.aggiornata_il, aggiornata_da=excluded.aggiornata_da",
+                  (codice, json.dumps(dati, ensure_ascii=False), vecchia["stato"], team_rev, _ora(), chi))
+        _evento(c, chi, codice, "team" if (cambiato_team and not amministratore) else "scheda",
+                "team: " + ", ".join(f"{x['p']} {x['a']}{'+eco' if x['eco'] else ''}" for x in dati["team"]) if cambiato_team else "")
+    return leggi(codice, db)
+
+
+def manca(dati, variante):
+    """Che cosa impedisce l'apertura (le stesse regole dello script del server)."""
+    m = []
+    if not str(dati.get("cliente", "")).strip():
+        m.append("cliente")
+    if not variante and not str(dati.get("breve", "")).strip():
+        m.append("descrizione breve")
+    if not str(dati.get("capo", "")).strip():
+        m.append("capo commessa")
+    return m
+
+
+def apri(codice, variante, chi, db=None, riga=""):
+    """Mette la commessa «in coda per la creazione». Se era già aperta, solo una nuova revisione del verbale.
+    Una VARIANTE non ha un verbale suo: va aggiunta a quello della commessa madre (che deve essere nel nuovo sistema),
+    e se la madre è già stata creata il suo verbale passa a una nuova revisione."""
+    s = leggi(codice, db)
+    if not s:
+        raise ValueError("scheda non salvata")
+    m = manca(s["dati"], variante)
+    if m:
+        raise ValueError("manca: " + ", ".join(m))
+    madre = None
+    if variante:
+        madre = leggi(re.match(r"S\d{4}", codice)[0], db)
+        if not madre or madre["stato"] not in ("in_coda", "creata"):
+            raise ValueError("la commessa madre non è nel nuovo sistema: apri prima la madre (se è una commessa già aperta col vecchio sistema, la variante si apre col vecchio sistema)")
+    with _db(db) as c:
+        gia = s["stato"] in ("in_coda", "creata")
+        c.execute("UPDATE schede SET stato=?, rev=?, aperta_il=?, aperta_da=?, esito='' WHERE codice=?",
+                  ("creata" if s["stato"] == "creata" else "in_coda", s["rev"] + 1 if gia else 0, _ora(), chi, codice))
+        _evento(c, chi, codice, "nuova revisione del verbale" if gia and not variante else "apertura richiesta")
+        if variante and not gia:
+            righe = [x for x in str(madre["dati"].get("varianti", "")).splitlines() if x.strip()]
+            if not any(x.split()[0].upper() == codice for x in righe):
+                righe.append((riga or codice).strip())
+                madre["dati"]["varianti"] = "\n".join(righe)
+                nuova_rev = madre["rev"] + 1 if madre["stato"] == "creata" else madre["rev"]
+                c.execute("UPDATE schede SET dati=?, rev=?, aggiornata_il=?, aggiornata_da=? WHERE codice=?",
+                          (json.dumps(madre["dati"], ensure_ascii=False), nuova_rev, _ora(), chi, madre["codice"]))
+                _evento(c, chi, madre["codice"], "variante aggiunta al verbale",
+                        f"{codice}" + (f" · nuova revisione {nuova_rev}" if nuova_rev != madre["rev"] else ""))
+    return leggi(codice, db)
+
+
+def segna_gia_aperta(codice, si, chi, db=None):
+    """Una commessa già sistemata fuori dal nuovo sistema: sparisce da «da aprire». Con si=False torna in bozza."""
+    if not CODICE.fullmatch(codice):
+        raise ValueError("codice commessa non valido")
+    with _db(db) as c:
+        r = c.execute("SELECT stato FROM schede WHERE codice=?", (codice,)).fetchone()
+        if r and r["stato"] in ("in_coda", "creata"):
+            raise ValueError("la commessa è già stata aperta dal nuovo sistema")
+        if si:
+            c.execute("INSERT INTO schede(codice, dati, stato, aggiornata_il, aggiornata_da) VALUES (?,?,?,?,?) "
+                      "ON CONFLICT(codice) DO UPDATE SET stato='gia_aperta', aggiornata_il=excluded.aggiornata_il, aggiornata_da=excluded.aggiornata_da",
+                      (codice, json.dumps(PREDEFINITA), "gia_aperta", _ora(), chi))
+        elif r:
+            c.execute("UPDATE schede SET stato='bozza' WHERE codice=? AND stato='gia_aperta'", (codice,))
+        _evento(c, chi, codice, "segnata già aperta" if si else "rimessa da aprire")
+    return leggi(codice, db)
+
+
+def esito(codice, stato, testo, chi="script", db=None):
+    if stato not in ("creata", "errore"):
+        raise ValueError("stato non valido")
+    with _db(db) as c:
+        n = c.execute("UPDATE schede SET stato=?, esito=? WHERE codice=? AND stato IN ('in_coda','creata','errore')",
+                      (stato, testo[:500], codice)).rowcount
+        if not n:
+            raise ValueError("richiesta sconosciuta")
+        _evento(c, chi, codice, "esito " + stato, testo[:500])
+
+
+def richieste(db=None):
+    """Quello che lo script del server deve fare: commesse in coda, in errore (si riprovano) e team cambiati dopo la creazione."""
+    return [s for s in elenco(db) if s["stato"] in ("in_coda", "creata", "errore")]
+
+
+def registro(codice=None, n=50, db=None):
+    with _db(db) as c:
+        q, a = ("SELECT * FROM eventi WHERE codice=? ORDER BY id DESC LIMIT ?", (codice, n)) if codice else ("SELECT * FROM eventi ORDER BY id DESC LIMIT ?", (n,))
+        return [dict(r) for r in c.execute(q, a)]
+
+
+def copia_sicurezza(tenere=30):
+    """Una copia al giorno del database, le ultime `tenere`."""
+    sorgente = DATI / "apertura.db"
+    if not sorgente.exists():
+        return None
+    cartella = DATI / "copie"
+    cartella.mkdir(mode=0o700, exist_ok=True)
+    dest = cartella / f"apertura-{time.strftime('%Y%m%d')}.db"
+    if not dest.exists():
+        with sqlite3.connect(sorgente) as a, sqlite3.connect(dest) as b:
+            a.backup(b)
+    for vecchia in sorted(cartella.glob("apertura-*.db"))[:-tenere]:
+        vecchia.unlink()
+    return dest

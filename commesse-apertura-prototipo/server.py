@@ -1,4 +1,4 @@
-"""PROTOTIPO: apertura commesse partendo da Mago. Legge soltanto; non crea cartelle, gruppi né email."""
+"""Apertura commesse partendo da Mago. Salva le schede nell'archivio locale (archivio.py); cartelle e gruppi li crea, più avanti, lo script del server."""
 import json
 import re
 import sys
@@ -12,6 +12,11 @@ DESIGN = QUI.parent / "design"
 sys.path.append(str(QUI.parent / "pagamenti-fornitori"))
 from pagamenti import mago                      # noqa: E402  (collegamento in sola lettura)
 import dominio                                  # noqa: E402
+import archivio                                 # noqa: E402
+import hmac                                     # noqa: E402
+import os                                       # noqa: E402
+import subprocess                               # noqa: E402
+from urllib.parse import unquote                # noqa: E402
 
 AMMESSI = {"127.0.0.1", "10.10.60.14", "10.10.60.2"}   # Mac mini e PC di Simone: niente password
 SQL = """select j.Job, j.Description, c.CompanyName, j.GroupCode, j.TBCreated
@@ -94,6 +99,35 @@ def commesse():
     return _cache[1]
 
 
+def chiave_script():
+    """Chiave con cui lo script del server legge le richieste. Se non è impostata, quelle rotte restano chiuse."""
+    k = os.environ.get("SICIET_APERTURA_CHIAVE")
+    if not k:
+        r = subprocess.run(["/usr/bin/security", "find-generic-password", "-s", "siciet-apertura-chiave", "-w"], capture_output=True, text=True)
+        k = r.stdout.strip() if r.returncode == 0 else ""
+    return k
+
+
+def verbale_pdf(codice):
+    """PDF del verbale, reso dalla stessa pagina che si stampa. Serve Chromium (playwright): senza, None."""
+    try:
+        from playwright.sync_api import sync_playwright
+    except ImportError:
+        return None
+    with sync_playwright() as p:
+        b = p.chromium.launch()
+        try:
+            pg = b.new_page()
+            pg.goto(f"http://127.0.0.1:{os.environ.get('PORTA_APERTURA', '8087')}/verbale?c={codice}&anteprima", wait_until="networkidle")
+            return pg.pdf(format="A4", print_background=True, prefer_css_page_size=True)
+        finally:
+            b.close()
+
+
+def stessa_persona(a, b):
+    return bool(a) and bool(b) and dominio.chiave(a) == dominio.chiave(b)
+
+
 class Gestore(BaseHTTPRequestHandler):
     def _invia(self, codice, corpo, tipo="application/json; charset=utf-8"):
         dati = corpo if isinstance(corpo, bytes) else json.dumps(corpo, ensure_ascii=False).encode()
@@ -104,10 +138,26 @@ class Gestore(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(dati)
 
+    def io(self):
+        """Chi è: lo dice solo l'HUB (richiesta dal Mac mini con le sue intestazioni). Senza HUB si può solo guardare."""
+        nome = self.headers.get("X-Hub-Utente")
+        if nome and self.client_address[0] == "127.0.0.1":
+            return dict(nome=unquote(nome)[:80], login=unquote(self.headers.get("X-Hub-Login") or "")[:60],
+                        ruolo="capo" if self.headers.get("X-Hub-Solo-Mie") == "1" else "amm")
+        return dict(nome="", login="", ruolo="ospite")
+
+    def _mie(self, io, r):
+        """Una commessa è del capo se il capo scritto in Mago o nella scheda è lui."""
+        s = archivio.leggi(r["codice"])
+        return stessa_persona(io["nome"], r["capo"]) or bool(s and stessa_persona(io["nome"], s["dati"].get("capo")))
+
     def do_GET(self):
-        if self.client_address[0] not in AMMESSI:
-            return self._invia(403, {"error": "Prototipo non accessibile da questa postazione."})
         p = self.path.split("?")[0]
+        if p.startswith("/api/richieste") or p.startswith("/api/verbale/"):
+            return self._script("GET", p)
+        if self.client_address[0] not in AMMESSI:
+            return self._invia(403, {"error": "Non accessibile da questa postazione."})
+        io = self.io()
         if p == "/":
             return self._invia(200, (QUI / "index.html").read_bytes(), "text/html; charset=utf-8")
         if p == "/verbale":
@@ -117,6 +167,8 @@ class Gestore(BaseHTTPRequestHandler):
         if p in ("/Verbale-apertura-commessa.docx", "/Verbale-prova-S2056.docx"):
             return self._invia(200, (QUI / "esempi" / p[1:]).read_bytes(),
                                "application/vnd.openxmlformats-officedocument.wordprocessingml.document")
+        if p == "/api/io":
+            return self._invia(200, io)
         if p == "/api/persone":
             try:
                 commesse()
@@ -126,17 +178,130 @@ class Gestore(BaseHTTPRequestHandler):
                 return self._invia(502, {"error": "Mago non risponde."})
         if p == "/api/commesse":
             try:
-                return self._invia(200, commesse())
+                righe = commesse()
             except Exception as e:                  # noqa: BLE001
                 print("ERRORE Mago", type(e).__name__, e)
                 return self._invia(502, {"error": "Mago non risponde."})
+            try:                                    # già gestite: nel dominio esistono già i gruppi CMnnnn_* del vecchio sistema
+                gestite = set(dominio.team_commesse())
+            except Exception:                       # noqa: BLE001
+                gestite = set()
+            righe = [dict(r, ad=r["numero"] in gestite) for r in righe]
+            if io["ruolo"] == "capo":               # un capo vede solo le sue commesse (e le loro varianti)
+                mie = {r["numero"] for r in righe if self._mie(io, r) and not r["variante"]}
+                righe = [r for r in righe if r["numero"] in mie]
+            return self._invia(200, righe)
+        if p == "/api/schede":
+            stati = {s["codice"]: {k: s[k] for k in ("stato", "rev", "team_rev", "esito", "aperta_il", "aggiornata_il")} for s in archivio.elenco()}
+            return self._invia(200, stati)
+        m = re.fullmatch(r"/api/scheda/(S\d{4}[A-Z]{0,4}\d{0,3})", p)
+        if m:
+            if io["ruolo"] == "capo" and not self._autorizza_capo(io, m[1]):
+                return self._invia(403, {"error": "Non è una tua commessa."})
+            return self._invia(200, archivio.leggi(m[1]) or dict(codice=m[1], dati=dict(archivio.PREDEFINITA), stato="bozza", rev=0, team_rev=0, esito=""))
+        if p == "/api/registro" and io["ruolo"] == "amm":
+            q = re.search(r"[?&]c=(S\d{4}[A-Z]{0,4}\d{0,3})", self.path)
+            return self._invia(200, archivio.registro(q[1] if q else None))
         m = re.fullmatch(r"/design/((?:logo/)?[\w\-]+\.(css|svg|png))", p)
         if m and (DESIGN / m[1]).is_file():
             tipo = {"css": "text/css; charset=utf-8", "svg": "image/svg+xml", "png": "image/png"}[m[2]]
             return self._invia(200, (DESIGN / m[1]).read_bytes(), tipo)
         return self._invia(404, {"error": "Richiesta sconosciuta."})
 
+    def _autorizza_capo(self, io, codice):
+        try:
+            righe = commesse()
+        except Exception:                           # noqa: BLE001
+            return False
+        numero = re.match(r"S(\d{4})", codice)[1]
+        return any(r["numero"] == numero and not r["variante"] and self._mie(io, r) for r in righe)
+
+    def _corpo(self):
+        n = int(self.headers.get("Content-Length") or 0)
+        if n > 100_000:
+            raise ValueError("richiesta troppo grande")
+        return json.loads(self.rfile.read(n) or b"{}")
+
+    def do_PUT(self):
+        return self._scrivi()
+
+    def do_POST(self):
+        p = self.path.split("?")[0]
+        if p.startswith("/api/esito/"):
+            return self._script("POST", p)
+        return self._scrivi()
+
+    def _scrivi(self):
+        io = self.io()
+        if io["ruolo"] == "ospite":
+            return self._invia(403, {"error": "Per modificare apri la pagina da hub.siciet.it."})
+        p = self.path.split("?")[0]
+        m = re.fullmatch(r"/api/(scheda|apri|gia)/(S\d{4}[A-Z]{0,4}\d{0,3})", p)
+        if not m:
+            return self._invia(404, {"error": "Richiesta sconosciuta."})
+        cod = m[2]
+        amm = io["ruolo"] == "amm"
+        if not amm and not self._autorizza_capo(io, cod):
+            return self._invia(403, {"error": "Non è una tua commessa."})
+        try:
+            if m[1] == "scheda":
+                s = archivio.salva(cod, self._corpo(), io["nome"] or io["login"], amm)
+                archivio.copia_sicurezza()
+                return self._invia(200, s)
+            if not amm:
+                return self._invia(403, {"error": "L'apertura la richiede l'Amministrazione."})
+            if m[1] == "gia":
+                return self._invia(200, archivio.segna_gia_aperta(cod, bool(self._corpo().get("si", True)), io["nome"] or io["login"]))
+            variante = re.match(r"S\d{4}(.*)", cod)[1]
+            riga = ""
+            if variante:                            # riga per il verbale della madre: «codice descrizione», come proposta da Mago
+                r = next((x for x in _cache[1] if x["codice"] == cod), None)
+                riga = f"{cod} {r['descrizione']}".strip() if r else cod
+            return self._invia(200, archivio.apri(cod, variante, io["nome"] or io["login"], riga=riga))
+        except ValueError as e:
+            return self._invia(400, {"error": str(e)})
+
+    def _pdf_verbale(self, p):
+        m = re.fullmatch(r"/api/verbale/(S\d{4}[A-Z]{0,4}\d{0,3})\.pdf", p)
+        if not m or not archivio.leggi(m[1]):
+            return self._invia(404, {"error": "Scheda sconosciuta."})
+        try:
+            dati = verbale_pdf(m[1])
+        except Exception as e:                      # noqa: BLE001
+            print("ERRORE verbale", type(e).__name__, e)
+            dati = None
+        if not dati:
+            return self._invia(503, {"error": "Il verbale in PDF non è disponibile (manca Chromium)."})
+        return self._invia(200, dati, "application/pdf")
+
+    def _script(self, metodo, p):
+        """Lo script del server: con la chiave, legge le richieste e risponde con l'esito. Chiuso se la chiave non è impostata."""
+        k = chiave_script()
+        if not k:
+            return self._invia(503, {"error": "Chiave dello script non impostata."})
+        if not hmac.compare_digest(self.headers.get("X-Chiave", ""), k):
+            return self._invia(403, {"error": "Chiave non valida."})
+        try:
+            if metodo == "GET" and p.startswith("/api/verbale/"):
+                return self._pdf_verbale(p)
+            if metodo == "GET":
+                rich = archivio.richieste()
+                try:                                # nome della persona -> utenza del dominio (sAMAccountName)
+                    sam = dominio.sam_persone()
+                except Exception:                   # noqa: BLE001
+                    sam = {}
+                for r in rich:
+                    nomi = {r["dati"].get("capo", "")} | {x["p"] for x in r["dati"].get("team", [])}
+                    r["persone"] = {n: sam.get(dominio.chiave(n)) for n in nomi if n}
+                return self._invia(200, rich)
+            cod = p.rsplit("/", 1)[1]
+            d = self._corpo()
+            archivio.esito(cod, d.get("stato", ""), str(d.get("testo", "")))
+            return self._invia(200, {"ok": True})
+        except ValueError as e:
+            return self._invia(400, {"error": str(e)})
+
 
 if __name__ == "__main__":
-    print("Prototipo apertura commesse su http://0.0.0.0:8087/")
-    ThreadingHTTPServer(("127.0.0.1", 8087), Gestore).serve_forever()
+    print("Apertura commesse su http://127.0.0.1:8087/")
+    ThreadingHTTPServer(("127.0.0.1", int(os.environ.get("PORTA_APERTURA", "8087"))), Gestore).serve_forever()

@@ -28,8 +28,9 @@ tr:last-child td{border-bottom:0}
 <script>
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const q=new URLSearchParams(location.search),codice=q.get("c")||"";
-let s=null;try{s=JSON.parse(localStorage.getItem("proto_"+codice))}catch(e){}
-if(!s){document.body.textContent="Compila prima la scheda della commessa in questo browser."}else{
+fetch("/api/scheda/"+codice).then(r=>r.ok?r.json():null).then(r=>{
+if(!r||!r.aggiornata_il){document.body.textContent="Compila prima la scheda della commessa.";return}
+const s=Object.assign({},r.dati,{rev:r.rev,data:r.aperta_il?new Date(r.aperta_il).toLocaleDateString("it-IT",{day:"2-digit",month:"2-digit",year:"numeric"}):""});
 document.title=`Verbale apertura commessa ${codice} Rev ${s.rev||0}`;
 const it=d=>/^\d{4}-/.test(d||"")?d.split("-").reverse().join("/"):d||"";
 const doc=s.doc||[],righe=Array.from({length:14},(_,i)=>{const d=doc[i]||{};return `<tr><td>${esc(d.tipo)}</td><td>${esc(it(d.data))}</td><td>${esc(d.num)}</td><td>${esc(d.note)}</td></tr>`}).join("");
@@ -44,5 +45,5 @@ document.body.innerHTML=`${q.has("anteprima")?"":'<div class="barra"><button onc
 <div class="q"><table class="com"><tr><th style="width:26%">Commessa N°</th><th style="width:37%">Capo commessa</th><th>Eventuali responsabili tecnici</th></tr>
 <tr><td class="grande" rowspan="2">${esc(codice)}</td><td class="capo" rowspan="2">${esc((s.capo||"").toUpperCase())}</td><td class="imp" style="border-bottom:.6pt solid #d6dee8">Imp. El. ${esc(s.elettrico)}</td></tr>
 <tr><td class="imp">Imp. Mec. ${esc(s.meccanico)}</td></tr></table></div>
-<div class="q var"><span class="et">Eventuali commesse varianti</span><div>${esc(s.varianti)}</div></div>`}
+<div class="q var"><span class="et">Eventuali commesse varianti</span><div>${esc(s.varianti)}</div></div>`})
 </script></body></html>
