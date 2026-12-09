@@ -65,7 +65,9 @@ Q = {
     "fatturato_su_ordini": ("SELECT d.Job, SUM(CASE WHEN p.CreditNote = '1' THEN -d.TaxableAmount ELSE d.TaxableAmount END) "
                             "FROM MA_SaleDocDetail d LEFT JOIN MA_SaleDoc h ON h.SaleDocId = d.SaleDocId "
                             "LEFT JOIN MA_PyblsRcvbls p ON p.PymtSchedId = h.PymtSchedId AND p.PymtSchedId <> 0 "
-                            "WHERE d.SaleOrdId IS NOT NULL AND d.SaleOrdId <> 0 GROUP BY d.Job"),
+                            "WHERE d.SaleOrdId IS NOT NULL AND d.SaleOrdId <> 0 "
+                            # i documenti di trasporto (3407873, 3407888) richiamano l'ordine ma non sono fatture: contati due volte
+                            "AND (h.DocumentType IS NULL OR h.DocumentType NOT IN (3407873, 3407888)) GROUP BY d.Job"),
     # Fatture di acconto (tipo documento di vendita dedicato): la commessa è sulla riga, non sempre in testata
     "acconti_emessi": ("SELECT d.Job, h.DocumentDate, h.DocNo, SUM(d.TaxableAmount) FROM MA_SaleDocDetail d "
                        "JOIN MA_SaleDoc h ON h.SaleDocId = d.SaleDocId WHERE h.DocumentType = ? "
