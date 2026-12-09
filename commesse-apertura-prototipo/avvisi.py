@@ -77,3 +77,54 @@ def invia_tutte(codice, dati, testo_esito, risolvi, madre=None, verbale=None, co
             ok, es = invia("commesse", indirizzi, oggetto, testo, conf=conf, html=html, allegati=allegati)
             esiti.append(f"{', '.join(indirizzi)}: {es}")
     return "; ".join(esiti) or "nessuna mail"
+
+
+# ---------- le altre tre mail del sistema vecchio ----------
+IT = ["simone.novelli@siciet.it"]                      # chi riceve gli errori (come ITNotify)
+
+
+def _semplice(h):
+    return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", h)).strip()
+
+
+def mail_accesso(codice, dati, membro, testo_esito):
+    """«Accesso a …» a chi viene aggiunto al team. membro = {p: nome, a: RW|R, eco: bool}."""
+    e = _h.escape
+    nome = f"{codice} {dati.get('cliente', '')} {dati.get('breve', '')}".strip()
+    livello = "modifica" if membro.get("a") == "RW" else "sola lettura"
+    eco = " e <b>accesso ai dati economici</b>" if membro.get("eco") else ""
+    h = (f"<p>Sei stato aggiunto a <b>{e(nome)}</b> con accesso in <b>{livello}</b>{eco}.</p>"
+         f"<p>Cartella: <code>{e(cartella_utente(testo_esito))}</code></p>"
+         "<p>Se non vedi ancora la cartella, disconnettiti da Windows e accedi di nuovo.</p>")
+    return [membro["p"]], f"Accesso a {nome}", _semplice(h), h, []
+
+
+def mail_errore(codice, testo):
+    h = (f"<p>La commessa <b>{_h.escape(codice)}</b> non è stata creata sul file server.</p>"
+         f"<p>{_h.escape(testo)}</p><p>Lo script riprova da solo; se serve, dettagli nel log sul file server.</p>")
+    return IT, f"Commesse: errore su {codice}", _semplice(h), h, []
+
+
+def mail_revisione(codice, dati, rev, verbale=None):
+    e = _h.escape
+    nome = f"{codice} {dati.get('cliente', '')} {dati.get('breve', '')}".strip()
+    h = (f"<p>È stata emessa la <b>revisione {rev}</b> del verbale di apertura della commessa <b>{e(nome)}</b>.</p>"
+         "<p>Il PDF è anche nella cartella <code>01_Amm</code>.</p>")
+    all_ = [(f"Verbale apertura commessa {codice} Rev {rev}.pdf", verbale, "application/pdf")] if verbale else []
+    return _membri(), f"Verbale apertura commessa {codice} - Rev {rev}", _semplice(h), h, all_
+
+
+def spedisci(mail, risolvi, conf=None, invia=posta.invia):
+    """mail = (destinatari, oggetto, testo, html, allegati) come da componi(). Riepilogo per il registro."""
+    dest, oggetto, testo, html, allegati = mail
+    indirizzi, esiti = [], []
+    for d in dest:
+        a = d if "@" in d else risolvi(d)
+        if a:
+            indirizzi.append(a)
+        else:
+            esiti.append(f"{d}: indirizzo non trovato")
+    if indirizzi:
+        ok, es = invia("commesse", indirizzi, oggetto, testo, conf=conf, html=html, allegati=allegati)
+        esiti.append(f"{', '.join(indirizzi)}: {es}")
+    return "; ".join(esiti) or "nessuna mail"

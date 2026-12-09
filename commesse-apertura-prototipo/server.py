@@ -3,7 +3,7 @@ import json
 import re
 import sys
 import time
-from datetime import datetime
+from datetime import datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -281,8 +281,14 @@ class Gestore(BaseHTTPRequestHandler):
             return self._invia(403, {"error": "Non è una tua commessa."})
         try:
             if m[1] == "scheda":
+                prima = archivio.leggi(cod)
                 s = archivio.salva(cod, self._corpo(), io["nome"] or io["login"], amm)
                 archivio.copia_sicurezza()
+                if prima and prima["stato"] == "creata" and s["team_rev"] != prima["team_rev"]:
+                    gia = {x["p"] for x in prima["dati"].get("team", [])}
+                    nuovi = [x for x in s["dati"].get("team", []) if x["p"] not in gia]
+                    if nuovi:
+                        self._avvisa_team(cod, nuovi, s["esito"])
                 return self._invia(200, s)
             if not amm:
                 return self._invia(403, {"error": "L'apertura la richiede l'Amministrazione."})
@@ -293,7 +299,11 @@ class Gestore(BaseHTTPRequestHandler):
             if variante:                            # riga per il verbale della madre: «codice descrizione», come proposta da Mago
                 r = next((x for x in _cache[1] if x["codice"] == cod), None)
                 riga = f"{cod} {r['descrizione']}".strip() if r else cod
-            return self._invia(200, archivio.apri(cod, variante, io["nome"] or io["login"], riga=riga))
+            prima = archivio.leggi(cod)
+            ris = archivio.apri(cod, variante, io["nome"] or io["login"], riga=riga)
+            if prima and prima["stato"] == "creata" and ris["rev"] > prima["rev"] and not variante:
+                self._avvisa_revisione(cod, ris["rev"])
+            return self._invia(200, ris)
         except ValueError as e:
             return self._invia(400, {"error": str(e)})
 
@@ -332,6 +342,43 @@ class Gestore(BaseHTTPRequestHandler):
         if not dati:
             return self._invia(503, {"error": "Il verbale in PDF non è disponibile (manca Chromium)."})
         return self._invia(200, dati, "application/pdf")
+
+    def _registra_mail(self, cod, azione, riepilogo):
+        with archivio._db(None) as c:
+            archivio._evento(c, "sistema", cod, azione, riepilogo[:500])
+
+    def _avvisa_team(self, cod, nuovi_membri, testo):
+        """«Accesso a…» a chi è stato aggiunto al team (solo se la commessa esiste già sul file server)."""
+        try:
+            dati = archivio.leggi(cod)["dati"]
+            r = [f"{m['p']}: " + avvisi.spedisci(avvisi.mail_accesso(cod, dati, m, testo), dominio.mail_persona) for m in nuovi_membri]
+        except Exception as e:                          # noqa: BLE001
+            r = [f"errore: {type(e).__name__}: {str(e)[:150]}"]
+        self._registra_mail(cod, "mail accesso al team", "; ".join(r))
+
+    def _avvisa_errore(self, cod, testo):
+        """Errore dello script: una mail all'IT al massimo ogni ora per commessa."""
+        try:
+            with archivio._db(None) as c:
+                recente = c.execute("SELECT 1 FROM eventi WHERE codice=? AND azione='mail errore' AND quando > ?",
+                                    (cod, (datetime.now() - timedelta(hours=1)).strftime("%Y-%m-%dT%H:%M:%S"))).fetchone()
+            if recente:
+                return
+            r = avvisi.spedisci(avvisi.mail_errore(cod, testo), dominio.mail_persona)
+        except Exception as e:                          # noqa: BLE001
+            r = f"errore: {type(e).__name__}: {str(e)[:150]}"
+        self._registra_mail(cod, "mail errore", r)
+
+    def _avvisa_revisione(self, cod, rev):
+        try:
+            try:
+                pdf = verbale_pdf(cod)
+            except Exception:                           # noqa: BLE001
+                pdf = None
+            r = avvisi.spedisci(avvisi.mail_revisione(cod, archivio.leggi(cod)["dati"], rev, pdf), dominio.mail_persona)
+        except Exception as e:                          # noqa: BLE001
+            r = f"errore: {type(e).__name__}: {str(e)[:150]}"
+        self._registra_mail(cod, "mail nuova revisione verbale", r)
 
     def _avvisa(self, cod, testo):
         """Mail di apertura (capo + commesse@), una sola volta, alla prima creazione. Mai bloccante."""
@@ -385,6 +432,11 @@ class Gestore(BaseHTTPRequestHandler):
             archivio.esito(cod, d.get("stato", ""), str(d.get("testo", "")))
             if d.get("stato") == "creata" and prima != "creata":
                 self._avvisa(cod, str(d.get("testo", "")))
+                team = (archivio.leggi(cod) or {}).get("dati", {}).get("team") or []
+                if team:
+                    self._avvisa_team(cod, team, str(d.get("testo", "")))
+            elif d.get("stato") == "errore":
+                self._avvisa_errore(cod, str(d.get("testo", "")))
             return self._invia(200, {"ok": True})
         except ValueError as e:
             return self._invia(400, {"error": str(e)})

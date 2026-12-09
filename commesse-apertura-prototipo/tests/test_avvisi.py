@@ -42,3 +42,17 @@ class Avvisi(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class AltreMail(unittest.TestCase):
+    def test_accesso_errore_revisione(self):
+        d, h, t, html, a = avvisi.mail_accesso("S2058", DATI, dict(p="ROSSI MARIO", a="R", eco=True), r"Creata: D:\x\SICIET Commesse\2058 X")
+        self.assertEqual((d, h), (["ROSSI MARIO"], "Accesso a S2058 LA CAPITANA MANUFATTO"))
+        self.assertIn("sola lettura", html)
+        self.assertIn("economici", html)
+        self.assertIn(r"K:\SICIET Commesse\2058 X", html)
+        self.assertEqual(avvisi.mail_errore("S2058", "boom")[0], avvisi.IT)
+        m = avvisi.mail_revisione("S2058", DATI, 2, b"%PDF")
+        self.assertIn("Rev 2", m[1])
+        self.assertEqual(m[4][0][1], b"%PDF")
+        self.assertIn("revisione 2", m[3])
