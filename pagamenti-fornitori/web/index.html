@@ -62,6 +62,7 @@ const ESITO={sotto_soglia:["","sotto soglia"],da_valutare:["giallo","da valutare
   da_bloccare:["rosso","NON autorizzata: da bloccare"],bloccata_in_mago:["verde","non autorizzata, bloccata in Mago ✓"],risolta:["","risolta"]};
 const tagEsito=st=>{const [c,t]=ESITO[st]||["",st]; return `<span class="etichetta ${c}">${esc(t)}</span>`;};
 const chi=()=>$("#chi").value;
+const puoCambiare=()=>!!(D&&D.riassegna&&D.riassegna.abilitato&&(D.riassegna.hub||chi()==="Amministrazione"));
 const leggiLS=k=>{try{return localStorage.getItem(k)||"";}catch(e){return "";}}, scriviLS=(k,v)=>{try{localStorage.setItem(k,v);}catch(e){}};
 const COLS=[["esito","Esito"],["scadenza","Scadenza"],["fornitore","Fornitore"],["numero_fornitore","N. fornitore"],["numero","Protocollo"],["data","Data"],["commessa","Commessa"],["responsabile","Responsabile"],["imponibile","Imponibile"],["da_pagare","Da pagare"],["pagamento","Pagamento"],["allegati","PDF"],["stato","Stato"]];
 const ORD_ES={da_bloccare:0,da_valutare:1,parziale:2,bloccata_in_mago:3,autorizzata:4,risolta:5,sotto_soglia:6};
@@ -132,8 +133,8 @@ async function apri(id){
   $("#d-c").innerHTML=`<div class="colonne">
     <div class="riquadro"><h2>Dati</h2><dl class="dati"><dt>Fornitore</dt><dd>${esc(f.fornitore)} (${esc(f.fornitore_codice)})</dd><dt>Documento</dt><dd>${esc(f.tipo)} n. ${esc(f.numero_fornitore)} · protocollo ${esc(f.numero)} del ${dt(f.data)}</dd>
       <dt>Imponibile / totale</dt><dd>${eur(f.imponibile)} / ${eur(f.totale)}</dd><dt>Da pagare</dt><dd><strong>${eur(f.da_pagare)}</strong></dd><dt>Scadenza</dt><dd>${dt(f.scadenza)} ${stato(f)}</dd><dt>Pagamento</dt><dd>${esc(f.pagamento)}</dd></dl></div>
-    <div class="riquadro"><h2>Commesse e responsabili</h2><div class="scorre" style="max-height:none"><table><thead><tr><th>Commessa</th><th>Descrizione</th><th>Responsabile</th><th class="n">Imponibile</th><th class="n">Quota</th></tr></thead><tbody>${
-      f.commesse.map(c=>`<tr><td>${esc(c.commessa||"—")}${c.varianti.length>1||(c.varianti[0]&&c.varianti[0]!==c.commessa)?`<br><span class="muto">${esc(c.varianti.join(", "))}</span>`:""}</td><td class="lungo">${esc(c.descrizione||(c.commessa?"":"spese generali / senza commessa"))}</td><td>${esc(c.responsabile)}</td><td class="n">${eur(c.imponibile)}</td><td class="n">${nf0.format(c.quota*100)} %</td></tr>`).join("")}</tbody></table></div></div></div>
+    <div class="riquadro"><h2>Commesse e responsabili</h2><div class="scorre" style="max-height:none"><table><thead><tr><th>Commessa</th><th>Descrizione</th><th>Responsabile</th><th class="n">Imponibile</th><th class="n">Quota</th>${puoCambiare()?"<th></th>":""}</tr></thead><tbody>${
+      f.commesse.map(c=>`<tr><td>${esc(c.commessa||"—")}${c.varianti.length>1||(c.varianti[0]&&c.varianti[0]!==c.commessa)?`<br><span class="muto">${esc(c.varianti.join(", "))}</span>`:""}</td><td class="lungo">${esc(c.descrizione||(c.commessa?"":"spese generali / senza commessa"))}</td><td>${esc(c.responsabile)}${c.riassegnata?` <span class="etichetta" title="In Mago il capo è ${esc(c.responsabile_mago)}">riassegnata</span>`:""}</td><td class="n">${eur(c.imponibile)}</td><td class="n">${nf0.format(c.quota*100)} %</td>${puoCambiare()?`<td>${c.commessa?`<button class="pulsante vuoto" data-cambia="${esc(c.commessa)}" data-resp="${esc(c.responsabile)}" data-mago="${esc(c.responsabile_mago||c.responsabile)}">Cambia capo</button>`:""}</td>`:""}</tr>`).join("")}</tbody></table></div></div></div>
     <div class="riquadro"><h2>Autorizzazione al pagamento ${tagEsito(f.stato)}</h2><div id="d-aut"></div></div>
     <div class="riquadro"><h2>Documenti</h2><p style="display:flex;gap:.5rem;flex-wrap:wrap;margin:0">${f.allegati.map(bott).join("")||'<span class="muto">Nessun allegato archiviato in Mago per questa fattura.</span>'}</p>
       ${f.ordini.length?`<p class="muto" style="margin:.7rem 0 .3rem">Ordini a fornitore collegati:</p><p style="display:flex;gap:.5rem;flex-wrap:wrap;margin:0">${f.ordini.map(o=>`<span class="etichetta">ordine ${esc(o.numero)}</span> ${o.allegati.map(bott).join(" ")}`).join(" ")}</p>`:""}</div>
@@ -189,6 +190,13 @@ document.addEventListener("click",e=>{
     box.querySelector(".no-aut").hidden=false; return; }
   const cf=e.target.closest("[data-conferma]");
   if(cf){ const box=cf.closest(".decidi"); return invia("/api/decisione",{fattura_id:APERTA,commessa:box.dataset.q,esito:"non_autorizzata",motivo:box.querySelector(".motivo").value,nota:box.querySelector(".nota").value}); }
+  const cb=e.target.closest("[data-cambia]");
+  if(cb){ const sc=D.riassegna.scelta, att=cb.dataset.resp, ma=cb.dataset.mago;
+    const lista=sc.map((n,i)=>`${i+1}. ${n}${n===ma?" (come in Mago)":""}`).join("\n");
+    const r=prompt(`Nuovo capo per la commessa ${cb.dataset.cambia} (ora: ${att}).\nScrivi il numero:\n${lista}`);
+    if(!r) return; const n=sc[parseInt(r,10)-1]; if(!n) return alert("Numero non valido");
+    const nota=prompt("Motivo (facoltativo):")||"";
+    return invia("/api/riassegna",{commessa:cb.dataset.cambia,responsabile:n,nota}); }
   const am=e.target.closest("[data-amm]");
   if(am) return invia("/api/amministrazione",{fattura_id:APERTA,azione:am.dataset.amm,nota:(document.querySelector(".nota-amm")||{}).value||""});
   const th=e.target.closest("th[data-k]"); if(th){ const k=th.dataset.k; ord.dir=ord.k===k?-ord.dir:1; ord.k=k; return disegna(); }

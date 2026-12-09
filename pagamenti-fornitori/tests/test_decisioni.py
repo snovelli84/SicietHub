@@ -30,6 +30,21 @@ class Decisioni(unittest.TestCase):
             DEC.decidi(f, "S1001", "non_autorizzata", "Altro", "", "BENNI ROBERTO", "t")    # con Altro serve la nota
         self.assertEqual(DEC.stato(fattura(da_pagare=100), {}, {}, 500), "sotto_soglia")
 
+    def test_riassegna_il_capo_di_una_commessa(self):
+        validi = {"BENNI ROBERTO", "PICCIOLINI VINCENZO", "Amministrazione"}
+        DEC.riassegna("S1001", "PICCIOLINI VINCENZO", validi, "BENNI ROBERTO", "ex capo", "Vincenzo Picciolini", "t")
+        f = DEC.applica_riassegnazioni([fattura()])[0]
+        q = f["commesse"][0]
+        self.assertEqual((q["responsabile"], q["responsabile_mago"], q["riassegnata"]), ("PICCIOLINI VINCENZO", "BENNI ROBERTO", True))
+        self.assertEqual(f["responsabili"], ["DESSÌ ALESSANDRO", "PICCIOLINI VINCENZO"])
+        DEC.decidi(f, "S1001", "autorizzata", "", "", "PICCIOLINI VINCENZO", "t")      # ora spetta a lui
+        with self.assertRaises(PermissionError):
+            DEC.decidi(f, "S1001", "autorizzata", "", "", "BENNI ROBERTO", "t")
+        with self.assertRaises(ValueError):
+            DEC.riassegna("S1001", "NESSUNO", validi, "BENNI ROBERTO", "", "x", "t")
+        DEC.riassegna("S1001", "BENNI ROBERTO", validi, "BENNI ROBERTO", "", "x", "t")  # torna quello di Mago
+        self.assertNotIn("riassegnata", DEC.applica_riassegnazioni([fattura()])[0]["commesse"][0])
+
     def test_percorso_completo(self):
         f = fattura()
         self.assertEqual(self.st(f), "da_valutare")

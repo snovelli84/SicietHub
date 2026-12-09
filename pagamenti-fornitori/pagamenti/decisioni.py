@@ -31,6 +31,10 @@ CREATE TABLE IF NOT EXISTS amministrazione (id INTEGER PRIMARY KEY, fattura_id I
   nota TEXT, chi TEXT NOT NULL, postazione TEXT, quando TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS mail (id INTEGER PRIMARY KEY, quando TEXT NOT NULL, destinatario TEXT NOT NULL, oggetto TEXT NOT NULL,
   corpo TEXT NOT NULL, tipo TEXT NOT NULL, fattura_id INTEGER, inviata INTEGER NOT NULL DEFAULT 0, esito_invio TEXT);
+CREATE TABLE IF NOT EXISTS riassegnazioni (commessa TEXT PRIMARY KEY, responsabile TEXT NOT NULL, originale TEXT, nota TEXT,
+  chi TEXT NOT NULL, postazione TEXT, quando TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS riassegnazioni_storico (id INTEGER PRIMARY KEY, commessa TEXT NOT NULL, da_responsabile TEXT, a_responsabile TEXT,
+  nota TEXT, chi TEXT NOT NULL, postazione TEXT, quando TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS solleciti (fattura_id INTEGER NOT NULL, commessa TEXT NOT NULL, tipo TEXT NOT NULL, quando TEXT NOT NULL,
   PRIMARY KEY (fattura_id, commessa, tipo));
 """
@@ -144,6 +148,52 @@ def azione_amministrazione(fattura_id, azione, nota, chi, postazione):
                   (int(fattura_id), azione, (nota or "").strip()[:1000], chi, postazione, _ora()))
 
 
+def riassegnazioni():
+    """{commessa: riga}: capo scelto da Direzione/Amministrazione al posto di quello di Mago."""
+    with BLOCCO, _conn() as c:
+        return {r["commessa"]: dict(r) for r in c.execute("SELECT * FROM riassegnazioni")}
+
+
+def applica_riassegnazioni(fatture):
+    """Cambia sul posto il responsabile delle quote riassegnate (vale per decisioni, viste dei capi e solleciti)."""
+    r = riassegnazioni()
+    if not r:
+        return fatture
+    for f in fatture:
+        for q in f["commesse"]:
+            x = r.get(q["commessa"]) if q.get("commessa") else None
+            if x:
+                q["responsabile_mago"] = q["responsabile"]
+                q["responsabile"], q["capo"], q["riassegnata"] = x["responsabile"], x["responsabile"] != SENZA_CAPO, True
+        f["responsabili"] = sorted({q["responsabile"] for q in f["commesse"]})
+    return fatture
+
+
+def riassegna(commessa, responsabile, validi, originale, nota, chi, postazione):
+    """Imposta il responsabile di una commessa. `responsabile` vuoto o uguale all'originale di Mago: torna quello di Mago.
+    `validi`: i nomi ammessi (quelli che compaiono nei dati, più l'Amministrazione)."""
+    commessa = (commessa or "").strip()
+    if not commessa:
+        raise ValueError("commessa mancante")
+    responsabile = (responsabile or "").strip()
+    if responsabile and responsabile != originale and responsabile not in validi:
+        raise ValueError("responsabile non valido")
+    with BLOCCO, _conn() as c:
+        prima = c.execute("SELECT responsabile FROM riassegnazioni WHERE commessa = ?", (commessa,)).fetchone()
+        da = prima["responsabile"] if prima else originale
+        if not responsabile or responsabile == originale:
+            c.execute("DELETE FROM riassegnazioni WHERE commessa = ?", (commessa,))
+            a = originale
+        else:
+            c.execute("INSERT INTO riassegnazioni (commessa, responsabile, originale, nota, chi, postazione, quando) VALUES (?,?,?,?,?,?,?) "
+                      "ON CONFLICT(commessa) DO UPDATE SET responsabile=excluded.responsabile, nota=excluded.nota, chi=excluded.chi, "
+                      "postazione=excluded.postazione, quando=excluded.quando",
+                      (commessa, responsabile, originale, (nota or "").strip()[:500], chi, postazione, _ora()))
+            a = responsabile
+        c.execute("INSERT INTO riassegnazioni_storico (commessa, da_responsabile, a_responsabile, nota, chi, postazione, quando) VALUES (?,?,?,?,?,?,?)",
+                  (commessa, da, a, (nota or "").strip()[:500], chi, postazione, _ora()))
+
+
 def storico(fattura_id):
     with BLOCCO, _conn() as c:
         return dict(decisioni=[dict(r) for r in c.execute("SELECT * FROM decisioni WHERE fattura_id = ? ORDER BY id DESC", (int(fattura_id),))],
@@ -161,6 +211,7 @@ def solleciti(fatture, soglia, oggi=None):
     delle sue partite (sopra soglia, non ancora decise, scadenza non sospetta) arrivano a solleciti_giorni_prima giorni
     dalla scadenza (15 e 7). Ogni partita riceve ciascun avviso una sola volta; se è già a meno di 7 giorni al primo
     controllo, riceve solo l'avviso più stretto. Ritorna il numero di mail registrate."""
+    applica_riassegnazioni(fatture)
     oggi = oggi or date.today()
     soglie = sorted(A["solleciti_giorni_prima"], reverse=True)          # [15, 7]
     dec = attive()

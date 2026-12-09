@@ -157,7 +157,7 @@ class Gestore(BaseHTTPRequestHandler):
 
     def _mie_fatture(self):
         """-> (nomi del capo, fatture che può vedere)"""
-        fatt = (_json(aziende.percorso(F_FATT)) or {}).get("fatture", [])
+        fatt = DEC.applica_riassegnazioni((_json(aziende.percorso(F_FATT)) or {}).get("fatture", []))
         mie = set(identita_hub(self, {r for x in fatt for r in x["responsabili"]}) or [])
         return mie, vista_capo(fatt, mie)
 
@@ -188,6 +188,7 @@ class Gestore(BaseHTTPRequestHandler):
                 d = _json(aziende.percorso(F_FATT))
                 if d is None:
                     return self._invia(503, {"errore": "Nessuna estrazione disponibile: eseguire `python -m pagamenti.mago`."})
+                DEC.applica_riassegnazioni(d["fatture"])
                 imp = impostazioni(); d["impostazioni"] = imp
                 dec, amm = DEC.attive(), DEC.ultime_azioni_amm()
                 for f in d["fatture"]:
@@ -199,6 +200,9 @@ class Gestore(BaseHTTPRequestHandler):
                 d["autorizzazioni"] = dict(modalita_prova=DEC.A["modalita_prova"], motivi=DEC.A["motivi_non_autorizzo"],
                                            invio_mail=DEC.A["invio_mail"], mail_amministrazione=DEC.A["mail_amministrazione"],
                                            identita=[DEC.SENZA_CAPO] + sorted({r for f in d["fatture"] for r in f["responsabili"]} - {DEC.SENZA_CAPO}))
+                nomi = {r for f in d["fatture"] for r in f["responsabili"]} | set(d.get("capi_elenco") or [])
+                d["riassegna"] = dict(abilitato=self._puo_riassegnare() is not False and not solo_mie(self),
+                                      hub=chi_hub(self) != "", scelta=sorted(nomi - {DEC.SENZA_CAPO}) + [DEC.SENZA_CAPO])
                 mie = identita_hub(self, d["autorizzazioni"]["identita"])
                 if mie is not None:
                     d["autorizzazioni"].update(identita=mie, dal_dominio=True)
@@ -249,7 +253,7 @@ class Gestore(BaseHTTPRequestHandler):
         return d
 
     def _fattura_e_identita(self, d):
-        fatt = (_json(aziende.percorso(F_FATT)) or {}).get("fatture", [])
+        fatt = DEC.applica_riassegnazioni((_json(aziende.percorso(F_FATT)) or {}).get("fatture", []))
         f = next((x for x in fatt if x["id"] == d.get("fattura_id")), None)
         if not f:
             raise ValueError("fattura non trovata (forse già pagata)")
@@ -260,8 +264,38 @@ class Gestore(BaseHTTPRequestHandler):
             raise PermissionError("identità non valida")
         return f, ident
 
+    def _puo_riassegnare(self):
+        """Con l'HUB: solo chi è nell'elenco di Direzione o in un gruppo ammesso. Senza HUB: None (vale l'identità scelta: Amministrazione)."""
+        nome = chi_hub(self)
+        if not nome:
+            return None
+        conf = DEC.A["riassegnano_il_capo"]
+        parole = lambda x: sorted(unicodedata.normalize("NFKD", x).encode("ascii", "ignore").decode().lower().split())
+        gruppi = set(unquote(self.headers.get("X-Hub-Gruppi") or "").split(","))
+        return any(parole(n) == parole(nome) for n in conf["nomi"]) or bool(gruppi & set(conf["gruppi"]))
+
     def _post(self):
         p = urlparse(self.path).path
+        if p == "/api/riassegna" and not solo_mie(self):
+            try:
+                d = self._corpo()
+                fatt = DEC.applica_riassegnazioni((_json(aziende.percorso(F_FATT)) or {}).get("fatture", []))
+                dati = _json(aziende.percorso(F_FATT)) or {}
+                perm = self._puo_riassegnare()
+                if perm is False or (perm is None and str(d.get("identita") or "") != DEC.SENZA_CAPO):
+                    raise PermissionError("riservato a Direzione e Amministrazione")
+                commessa = str(d.get("commessa") or "")
+                originale = next((q.get("responsabile_mago", q["responsabile"]) for f in fatt for q in f["commesse"] if q["commessa"] == commessa), None)
+                if originale is None:
+                    raise ValueError("commessa non presente tra le fatture")
+                validi = {r for f in fatt for r in f["responsabili"]} | set(dati.get("capi_elenco") or []) | {DEC.SENZA_CAPO}
+                chi = chi_hub(self) or str(d.get("identita") or "")
+                DEC.riassegna(commessa, d.get("responsabile"), validi, originale, d.get("nota"), chi, self.client_address[0])
+                return self._invia(200, {"ok": True})
+            except PermissionError as e:
+                return self._invia(403, {"errore": str(e)})
+            except (ValueError, json.JSONDecodeError) as e:
+                return self._invia(400, {"errore": str(e)})
         if solo_mie(self) and p != "/api/decisione":
             return self._invia(403, {"errore": "non disponibile"})
         if p in ("/api/decisione", "/api/amministrazione"):

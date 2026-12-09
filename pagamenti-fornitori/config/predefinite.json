@@ -47,6 +47,7 @@
       7
     ],
     "mail_amministrazione": "amministrazione@siciet.it",
+    "riassegnano_il_capo": {"nomi": ["Vincenzo Picciolini", "Simona Picciolini", "Lorella Picciolini"], "gruppi": ["R_Amministrazione"]},
     "invio_mail": false,
     "indirizzo_pagina": "https://hub.siciet.it:8443/"
   }

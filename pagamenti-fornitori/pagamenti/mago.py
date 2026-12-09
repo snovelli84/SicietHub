@@ -192,7 +192,8 @@ def costruisci(raw, capi, oggi=None):
             commesse=quote, responsabili=sorted({q["responsabile"] for q in quote}),
             allegati=allegati.get(("PurchaseDocId", doc["id"]), []) if doc else [], ordini=ordini.get(doc["id"], []) if doc else []))
     fatture.sort(key=lambda f: (f["scadenza"] or "9999", f["fornitore"]))
-    return dict(estratto_il=datetime.now().isoformat(timespec="seconds"), oggi=o_s, fatture=fatture)
+    return dict(estratto_il=datetime.now().isoformat(timespec="seconds"), oggi=o_s, fatture=fatture,
+                capi_elenco=sorted({str(v) for v in capi.values() if v}))     # tra cui scegliere in caso di riassegnazione
 
 
 def estrai():
