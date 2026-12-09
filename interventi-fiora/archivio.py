@@ -12,6 +12,8 @@ import time
 import uuid
 from pathlib import Path
 
+import scadenze
+
 QUI = Path(__file__).resolve().parent
 DATI = Path(os.environ.get("SICIET_INTERVENTI_DATI") or QUI / "dati-locali")
 STATI = ("Da eseguire", "In corso", "Sospeso", "Completato")
@@ -21,12 +23,14 @@ COMMESSE_INIZIALI = (("S1941", "Acquedotto del Fiora – Lotto 1 Grosseto", "Man
 MAGGIORAZIONI = (-0.10, -0.15)                  # sconti negativi = ricarico sul costo dei materiali
 ESTENSIONI = {".pdf", ".jpg", ".jpeg", ".png", ".heic", ".webp", ".gif", ".doc", ".docx", ".xls", ".xlsx", ".csv", ".txt", ".zip", ".eml", ".msg", ".dwg"}
 MAX_ALLEGATO = 30 * 1024 * 1024
-CAMPI = ("odl", "oda", "data_richiesta", "data_fine_esecuzione", "comune", "impianto", "intervento", "priorita", "commessa",
+CAMPI = ("odl", "oda", "ricevuto_il", "misto", "coordinate", "data_richiesta", "data_fine_esecuzione", "comune", "impianto", "intervento", "priorita", "commessa",
          "caposquadra", "secondo_tecnico", "stato", "data_prevista", "data_inizio", "data_termine", "note_tecniche",
          "data_invio_contabilita", "tipo_intervento", "ultimo_sap", "sal_n", "importo_sal", "importo_precedente")
-APERTURA = ("odl", "oda", "data_richiesta", "data_fine_esecuzione", "comune", "impianto", "intervento", "priorita")   # i dati dell'apertura intervento
+APERTURA = ("odl", "oda", "ricevuto_il", "data_richiesta", "data_fine_esecuzione", "comune", "impianto", "intervento", "priorita")   # i dati dell'apertura intervento
 DATE = {"data_richiesta", "data_fine_esecuzione", "data_prevista", "data_inizio", "data_termine", "data_invio_contabilita", "ultimo_sap"}
 NUMERI = {"importo_sal", "importo_precedente"}
+ESITI = ("Guasto risolto", "Necessita ulteriore intervento", "Rimane da rimontare la macchina")
+STATO_DA_ESITO = {"Guasto risolto": "Completato", "Necessita ulteriore intervento": "In corso", "Rimane da rimontare la macchina": "Sospeso"}
 
 
 def _db(percorso=None):
@@ -87,6 +91,17 @@ def _migra(c):
         c.executescript("ALTER TABLE odl RENAME TO odl_old; " + sql.replace("odl TEXT NOT NULL UNIQUE", "odl TEXT NOT NULL").replace("CREATE TABLE odl(", "CREATE TABLE odl(", 1)
                         + "; INSERT INTO odl SELECT * FROM odl_old; DROP TABLE odl_old;")
         c.execute("PRAGMA foreign_keys=ON")
+    if "ricevuto_il" not in [r[1] for r in c.execute("PRAGMA table_info(odl)")]:
+        c.execute("ALTER TABLE odl ADD COLUMN ricevuto_il TEXT NOT NULL DEFAULT ''")      # data e ora di arrivo della richiesta: da qui conta la scadenza
+    for tab, cols in (("rapporti", (("mezzo", "TEXT NOT NULL DEFAULT ''"), ("ora_inizio", "TEXT NOT NULL DEFAULT ''"), ("ora_fine", "TEXT NOT NULL DEFAULT ''"),
+                                    ("n_operatori", "INTEGER"), ("esito", "TEXT NOT NULL DEFAULT ''"), ("misto", "INTEGER NOT NULL DEFAULT 0"),
+                                    ("firmatario", "TEXT NOT NULL DEFAULT ''"), ("firma", "TEXT NOT NULL DEFAULT ''"), ("lat", "REAL"), ("lon", "REAL"))),
+                      ("odl", (("misto", "INTEGER NOT NULL DEFAULT 0"), ("coordinate", "TEXT NOT NULL DEFAULT ''")))):
+        esistenti = [r[1] for r in c.execute(f"PRAGMA table_info({tab})")]
+        for nome, tipo in cols:
+            if nome not in esistenti:
+                c.execute(f"ALTER TABLE {tab} ADD COLUMN {nome} {tipo}")
+    c.execute("CREATE TABLE IF NOT EXISTS avvisi_scadenza(odl_id INTEGER NOT NULL, livello TEXT NOT NULL, quando TEXT NOT NULL, PRIMARY KEY(odl_id, livello))")
     if "rapporto_id" not in [r[1] for r in c.execute("PRAGMA table_info(allegati)")]:
         c.execute("ALTER TABLE allegati ADD COLUMN rapporto_id INTEGER")
     c.execute("CREATE UNIQUE INDEX IF NOT EXISTS odl_unico ON odl(commessa, odl, oda)")
@@ -140,6 +155,7 @@ def _arricchisci(o, righe, allegati=None):
     d["delta"] = (d["importo_sal"] - importo) if (d.get("importo_sal") is not None and importo is not None) else None
     d["emesso"] = d.get("n_consuntivo") is not None
     d["n_righe"] = len(righe)
+    d["scad"] = scadenze.calcola(d)
     if allegati is not None:
         d["allegati"] = allegati
     return d
@@ -187,6 +203,15 @@ def _pulisci(campo, v):
         if v in (None, ""):
             return None
         return float(str(v).replace(",", "."))
+    if campo == "ricevuto_il":
+        return scadenze.normalizza(v)
+    if campo == "misto":
+        return 1 if str(v).lower() in ("1", "true", "on", "si", "sì") else 0
+    if campo == "coordinate":
+        v = " ".join(str(v or "").replace(";", ",").split())
+        if v and not re.fullmatch(r"-?\d{1,2}(\.\d+)?\s*,\s*-?\d{1,3}(\.\d+)?", v):
+            raise ValueError("coordinate non valide: scrivi latitudine e longitudine, per esempio 42.43967, 11.21765")
+        return v.replace(" ", "")
     v = " ".join(str(v or "").split()) if campo not in ("note_tecniche",) else str(v or "").strip()
     if campo in DATE and v and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", v):
         raise ValueError(f"data non valida per «{campo}»: usa AAAA-MM-GG")
@@ -203,6 +228,8 @@ def crea(dati, chi, db=None):
         if not v.get("odl"):
             raise ValueError("manca il numero ODL")
         v.setdefault("priorita", "Standard")
+        if v["priorita"] in scadenze.PRIORITA and not v.get("ricevuto_il"):
+            v["ricevuto_il"] = time.strftime(scadenze.FORMATO)        # il conto alla rovescia parte da quando lo inseriamo, se non si indica altro
         v.setdefault("commessa", COMMESSA)
         if c.execute("SELECT 1 FROM odl WHERE commessa=? AND odl=? AND oda=?", (v["commessa"], v["odl"], v.get("oda", ""))).fetchone():
             raise ValueError("questo ODL (con questo ODA) esiste già")
@@ -401,7 +428,7 @@ def imposta_utente(login, nome, ruolo, chi, db=None):
 
 def elenco_campo(commessa, db=None):
     """Quello che vede un tecnico: gli interventi ancora aperti, senza importi."""
-    cols = ("id", "pos", "odl", "oda", "comune", "impianto", "intervento", "priorita", "stato", "caposquadra", "secondo_tecnico", "data_fine_esecuzione", "n_consuntivo")
+    cols = ("id", "pos", "odl", "oda", "comune", "impianto", "intervento", "priorita", "stato", "caposquadra", "secondo_tecnico", "data_fine_esecuzione", "n_consuntivo", "coordinate", "misto", "ricevuto_il")
     with _db(db) as c:
         out = []
         for o in c.execute("SELECT * FROM odl WHERE commessa=? AND (stato<>'Completato' OR n_consuntivo IS NULL) ORDER BY "
@@ -417,6 +444,7 @@ def rapporti_di(odl_id, db=None):
         out = []
         for r in c.execute("SELECT * FROM rapporti WHERE odl_id=? ORDER BY id DESC", (odl_id,)):
             d = dict(r)
+            d["ha_firma"] = bool(d.pop("firma", ""))
             d["foto"] = [dict(a) for a in c.execute("SELECT id, nome, tipo, dimensione FROM allegati WHERE rapporto_id=? ORDER BY id", (r["id"],))]
             out.append(d)
     return out
@@ -427,14 +455,38 @@ def nuovo_rapporto(odl_id, dati, chi, login="", db=None):
     data = str(dati.get("data") or time.strftime("%Y-%m-%d")).strip()
     if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", data):
         raise ValueError("data non valida")
-    stato = str(dati.get("stato") or "")
+    esito = str(dati.get("esito") or "").strip()
+    if esito and esito not in ESITI:
+        raise ValueError("esito non valido")
+    stato = str(dati.get("stato") or "") or STATO_DA_ESITO.get(esito, "")
     if stato and stato not in STATI:
         raise ValueError("stato non valido")
+    ora_i, ora_f = (str(dati.get(k) or "").strip() for k in ("ora_inizio", "ora_fine"))
+    for h in (ora_i, ora_f):
+        if h and not re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", h):
+            raise ValueError("orario non valido (HH:MM)")
+    firma = str(dati.get("firma") or "")
+    if firma and (not firma.startswith("data:image/png;base64,") or len(firma) > 150_000):
+        raise ValueError("firma non valida")
+    try:
+        lat = float(dati["lat"]) if dati.get("lat") not in (None, "") else None
+        lon = float(dati["lon"]) if dati.get("lon") not in (None, "") else None
+    except (TypeError, ValueError):
+        lat = lon = None
+    if lat is not None and not (-90 <= lat <= 90 and -180 <= lon <= 180):
+        lat = lon = None
+    try:
+        n_op = int(dati["n_operatori"]) if dati.get("n_operatori") not in (None, "") else None
+    except (TypeError, ValueError):
+        n_op = None
     attivita = str(dati.get("attivita") or "").strip()[:4000]
     if not attivita:
         raise ValueError("scrivi le attività svolte")
     ore = dati.get("ore")
     ore = _num(ore, "ore") if ore not in (None, "") else None
+    if ore is None and ora_i and ora_f:                      # le ore si ricavano da inizio e fine (anche a cavallo della mezzanotte)
+        m = (int(ora_f[:2]) * 60 + int(ora_f[3:])) - (int(ora_i[:2]) * 60 + int(ora_i[3:]))
+        ore = round((m % 1440) / 60, 2)
     if ore is not None and not 0 <= ore <= 500:
         raise ValueError("ore non valide")
     with _db(db) as c:
@@ -445,9 +497,17 @@ def nuovo_rapporto(odl_id, dati, chi, login="", db=None):
             raise ValueError("questo intervento è già chiuso: avvisa l'ufficio")
         cap = " ".join(str(dati.get("caposquadra") or "").split())[:60]
         sec = " ".join(str(dati.get("secondo_tecnico") or "").split())[:60]
-        cur = c.execute("INSERT INTO rapporti(odl_id, data, stato, caposquadra, secondo_tecnico, ore, attivita, materiali, note, creato_il, creato_da, login) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
-                        (odl_id, data, stato, cap, sec, ore, attivita, str(dati.get("materiali") or "").strip()[:2000], str(dati.get("note") or "").strip()[:2000], _ora(), chi, login))
+        misto = 1 if str(dati.get("misto") or "").lower() in ("1", "true", "on") else 0
+        cur = c.execute("INSERT INTO rapporti(odl_id, data, stato, caposquadra, secondo_tecnico, ore, attivita, materiali, note, creato_il, creato_da, login,"
+                        " mezzo, ora_inizio, ora_fine, n_operatori, esito, misto, firmatario, firma, lat, lon) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                        (odl_id, data, stato, cap, sec, ore, attivita, str(dati.get("materiali") or "").strip()[:2000], str(dati.get("note") or "").strip()[:2000], _ora(), chi, login,
+                         " ".join(str(dati.get("mezzo") or "").split())[:60], ora_i, ora_f, n_op, esito, misto,
+                         " ".join(str(dati.get("firmatario") or "").split())[:80], firma, lat, lon))
         agg = {}
+        if misto and not o["misto"]:
+            agg["misto"] = 1
+        if lat is not None and not o["coordinate"]:
+            agg["coordinate"] = f"{lat:.5f},{lon:.5f}"
         if stato and stato != o["stato"]:
             agg["stato"] = stato
         if cap and not o["caposquadra"]:
@@ -579,13 +639,14 @@ def cerca_prezzario(q="", solo_preferiti=False, limite=40, db=None, commessa=COM
     parole = [p for p in re.split(r"\s+", q.strip()) if p][:6]
     cond, par = ["commessa=?"], [commessa]
     for p in parole:
-        cond.append("(codice LIKE ? OR descrizione LIKE ?)")
-        par += [f"%{p}%", f"%{p}%"]
+        cond.append("(codice LIKE ? OR descrizione LIKE ? OR nota LIKE ?)")
+        par += [f"%{p}%", f"%{p}%", f"%{p}%"]
     if solo_preferiti:
         cond.append("preferito=1")
-    sql = "SELECT * FROM prezzario" + (" WHERE " + " AND ".join(cond) if cond else "") + " ORDER BY preferito DESC, codice LIMIT ?"
+    sql = "SELECT * FROM prezzario" + (" WHERE " + " AND ".join(cond) if cond else "") + " ORDER BY preferito DESC, (codice LIKE ?) DESC, length(descrizione), codice LIMIT ?"
     with _db(db) as c:
-        return [dict(r, netto_unitario=netto_unitario(r)) for r in c.execute(sql, [*par, limite])]
+        # prima i preferiti, poi chi ha la parola nel codice, poi le descrizioni più brevi (di solito le più mirate)
+        return [dict(r, netto_unitario=netto_unitario(r)) for r in c.execute(sql, [*par, (parole[0] if parole else "") + "%", limite])]
 
 
 def preferito(codice, si, chi, db=None, commessa=COMMESSA):
@@ -628,3 +689,25 @@ def copia_sicurezza(tenere=30):
     for vecchia in sorted(cartella.glob("interventi-*.db"))[:-tenere]:
         vecchia.unlink()
     return dest
+
+
+# ---------- avvisi di scadenza ----------
+def scadenze_da_avvisare(db=None, adesso=None):
+    """ODL che hanno appena raggiunto «urgente» o «scaduto» e per cui non è ancora partito l'avviso di quel livello.
+    -> [(odl, livello)] con odl = dict arricchito; chi lo chiama spedisce e poi registra con avviso_inviato()."""
+    out = []
+    with _db(db) as c:
+        fatti = {(r[0], r[1]) for r in c.execute("SELECT odl_id, livello FROM avvisi_scadenza")}
+        for o in c.execute("SELECT * FROM odl WHERE ricevuto_il <> '' OR priorita='NSLA'"):
+            d = dict(o)
+            s = scadenze.calcola(d, adesso)
+            if not s or s["livello"] not in ("urgente", "scaduto") or (o["id"], s["livello"]) in fatti:
+                continue
+            d["scad"] = s
+            out.append((d, s["livello"]))
+    return out
+
+
+def avviso_inviato(odl_id, livello, db=None):
+    with _db(db) as c:
+        c.execute("INSERT OR IGNORE INTO avvisi_scadenza VALUES (?,?,?)", (odl_id, livello, _ora()))

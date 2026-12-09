@@ -12,6 +12,7 @@ import urllib.request
 from urllib.parse import quote
 
 import archivio
+import scadenze
 
 STATO = {"ultima": None, "esito": "mai eseguita", "ok": None, "rapporti": 0, "errori": []}
 _blocco = threading.Lock()
@@ -52,13 +53,19 @@ def chiave_odl(o):
     return f"{o['commessa']}:{o['odl']}:{o['oda']}"
 
 
+def _scad(o):
+    s = scadenze.calcola(o)
+    return dict(scadenza=s["scadenza"], livello=s["livello"]) if s else dict(scadenza="", livello="")
+
+
 def odl_aperti(db=None):
     out = []
     for c in archivio.commesse(db):
         for o in archivio.elenco_campo(c["codice"], db):
             out.append(dict(chiave=chiave_odl(dict(o, commessa=c["codice"])), commessa=c["codice"], odl=o["odl"], oda=o["oda"], comune=o["comune"], impianto=o["impianto"],
                             intervento=o["intervento"], priorita=o["priorita"], stato=o["stato"], caposquadra=o["caposquadra"],
-                            secondo_tecnico=o["secondo_tecnico"], entro=o["data_fine_esecuzione"]))
+                            secondo_tecnico=o["secondo_tecnico"], entro=o["data_fine_esecuzione"], coordinate=o["coordinate"], misto=o["misto"],
+                            **_scad(o)))
     return out
 
 

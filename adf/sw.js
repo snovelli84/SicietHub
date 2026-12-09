@@ -3,7 +3,7 @@
  * Si prende sempre la versione più recente dalla rete; solo se manca si usa l'ultima copia salvata.
  * Le richieste al servizio dei rapporti non passano di qui.
  */
-const CACHE = "adf-1";
+const CACHE = "adf-2";
 
 self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", e => e.waitUntil(self.clients.claim()));

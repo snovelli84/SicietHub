@@ -8,9 +8,17 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, quote, unquote, urlsplit
 
+import sys
+import threading
+import time
+
 import adf_sync
 import archivio
 import importazione
+import rapportino
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "design"))
+import posta  # noqa: E402
 
 PERMESSI_HUB = QUI_HUB = Path(__file__).resolve().parent.parent / "hub-interno" / "permessi.json"
 
@@ -19,6 +27,37 @@ DESIGN = QUI.parent / "design"
 AMMESSI = {"127.0.0.1", "10.10.60.14", "10.10.60.2"}      # Mac mini e PC di Simone: niente password, sola lettura senza HUB
 PORTA = int(os.environ.get("PORTA_INTERVENTI", "8089"))
 INCORPORABILI = {".pdf", ".jpg", ".jpeg", ".png", ".gif", ".webp", ".txt"}
+
+DESTINATARI_SCADENZE = ["simone.novelli@siciet.it"]            # sovrascrivibile in design/posta.local.json: interventi_destinatari
+
+
+def avvisa_scadenze(invia=None):
+    """Una mail per ogni intervento che diventa «urgente» (resta il 20% del tempo) e una quando risulta «scaduto». Mai più di una per livello."""
+    invia = invia or posta.invia
+    n = 0
+    conf = posta.carica()
+    dest = conf.get("interventi_destinatari") or DESTINATARI_SCADENZE
+    for o, livello in archivio.scadenze_da_avvisare():
+        s = o["scad"]
+        quando = "SCADUTO" if livello == "scaduto" else "in scadenza"
+        testo = "\n".join([f"ODL {o['odl']} ({o['commessa']}), {o['priorita']}: {quando}.", f"{o['comune']} - {o['impianto']}", f"{o['intervento']}", "",
+                           f"Richiesta ricevuta il {o['ricevuto_il'] or 'n.d.'}; fine intervento entro il {s['scadenza']} ({s['testo']}).",
+                           *( [f"Obiettivo di risoluzione: {s['obiettivo']}"] if s.get("obiettivo") else []), "",
+                           "Se si supera l'ora di fine intervento si applicano le penali.", "Apri SICIET Interventi Fiora:", "https://hub.siciet.it:8450/"])
+        ok, esito = invia("commesse", dest, f"Fiora {o['priorita']}: ODL {o['odl']} {quando}", testo, conf)
+        if ok:
+            archivio.avviso_inviato(o["id"], livello)
+            n += 1
+    return n
+
+
+def ciclo_scadenze(ogni=300):
+    while True:
+        try:
+            avvisa_scadenze()
+        except Exception as e:                                  # noqa: BLE001
+            print("avvisi di scadenza non riusciti:", type(e).__name__, str(e)[:120], flush=True)
+        time.sleep(ogni)
 
 
 def consuntivo_pdf(odl_id):
@@ -147,7 +186,7 @@ class Gestore(BaseHTTPRequestHandler):
             return self._invia(200, archivio.registro(int(m[1])))
         if p == "/api/prezzario":
             return self._invia(200, archivio.cerca_prezzario((q.get("q") or [""])[0][:80], (q.get("preferiti") or ["0"])[0] == "1",
-                                                              min(int((q.get("n") or ["40"])[0]), 100),
+                                                              min(int((q.get("n") or ["40"])[0]), 300),
                                                               commessa=com or archivio.COMMESSA))
         m = re.fullmatch(r"/api/allegato/(\d+)", p)
         if m:
@@ -161,6 +200,16 @@ class Gestore(BaseHTTPRequestHandler):
             return self._invia(200, f.read_bytes(), tipo,
                                {"Content-Disposition": f"{disp}; filename=\"{nome}\"; filename*=UTF-8''{quote(a['nome'])}",
                                 "Content-Security-Policy": "sandbox"})
+        m = re.fullmatch(r"/api/rapporto/(\d+)\.pdf", p)
+        if m:
+            try:
+                dati = rapportino.pdf(int(m[1]))
+            except Exception as e:                  # noqa: BLE001
+                print("ERRORE pdf rapporto", type(e).__name__, e, flush=True)
+                dati = None
+            if not dati:
+                return self._invia(503, {"error": "Il PDF non è disponibile (rapporto sconosciuto o manca Chromium)."})
+            return self._invia(200, dati, "application/pdf", {"Content-Disposition": f"inline; filename*=UTF-8''{quote(rapportino.nome_file(int(m[1])))}"})
         m = re.fullmatch(r"/api/consuntivo/(\d+)\.pdf", p)
         if m:
             d = archivio.leggi(int(m[1]))
@@ -244,6 +293,16 @@ class Gestore(BaseHTTPRequestHandler):
                 nome = unquote((q.get("nome") or [""])[0])
                 archivio.aggiungi_allegato(int(m[1]), nome, self._corpo(archivio.MAX_ALLEGATO + 1024), chi, (q.get("categoria") or [""])[0])
                 return self._invia(200, archivio.leggi(int(m[1])))
+            m = re.fullmatch(r"/api/rapporto/(\d+)/allega", p)
+            if m:
+                d = rapportino.dati(int(m[1]))
+                if not d:
+                    return self._invia(404, {"error": "Rapporto sconosciuto."})
+                pdf = rapportino.pdf(int(m[1]))
+                if not pdf:
+                    return self._invia(503, {"error": "Il PDF non è disponibile (manca Chromium)."})
+                archivio.aggiungi_allegato(d[1]["id"], rapportino.nome_file(int(m[1])), pdf, chi, "Relazione di lavoro")
+                return self._invia(200, archivio.leggi(d[1]["id"]))
             if p == "/api/campo/rapporto":
                 d = self._json()
                 rid = archivio.nuovo_rapporto(int(d.get("odl_id") or 0), d, chi, self.io()["login"])
@@ -332,5 +391,6 @@ class Gestore(BaseHTTPRequestHandler):
 if __name__ == "__main__":
     archivio.copia_sicurezza()
     adf_sync.avvia()
+    threading.Thread(target=ciclo_scadenze, daemon=True).start()
     print(f"Interventi Fiora su http://127.0.0.1:{PORTA}/", flush=True)
     ThreadingHTTPServer(("127.0.0.1", PORTA), Gestore).serve_forever()

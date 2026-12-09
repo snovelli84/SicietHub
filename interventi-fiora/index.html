@@ -26,7 +26,14 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
 .dx{text-align:right}
 td input,td select{width:100%;min-width:4rem}
 td input.q{width:6rem;text-align:right}
-.risultati{max-height:16rem;overflow:auto;border:1px solid var(--line);border-radius:8px;margin:.4rem 0}
+.risultati{max-height:min(34rem,60vh);overflow:auto;border:1px solid var(--line);border-radius:8px;margin:.4rem 0}
+label.riga{flex-direction:row;align-items:center;gap:.45rem;grid-column:1/-1}
+label.riga input{width:auto;min-width:0}
+.risultati.ampia{max-height:78vh}
+.risultati .conta{position:sticky;top:0;background:var(--card);cursor:default;font-size:.85rem;color:var(--muted);z-index:1;grid-template-columns:1fr auto}
+.risultati .ds{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.risultati div:hover .ds{-webkit-line-clamp:unset}
+.risultati mark{background:#fff3b0;color:inherit;border-radius:3px;padding:0 1px}
 .risultati div{display:grid;grid-template-columns:9rem 1fr 4rem 7rem 2rem;gap:.5rem;padding:.35rem .6rem;border-bottom:1px solid var(--line);cursor:pointer;align-items:center}
 .risultati div:hover{background:var(--neutro-bg)}
 .risultati .cod{font-family:ui-monospace,Menlo,monospace;font-size:.85rem}
@@ -60,7 +67,7 @@ td input.q{width:6rem;text-align:right}
   <button class="btn" id="nuovo">+ Nuovo intervento</button>
 </div>
 <div class="card scorre"><table id="tab"><thead><tr>
-<th>Pos.</th><th>ODL</th><th>ODA</th><th>Richiesta</th><th>Fine esecuzione</th><th>Comune</th><th>Impianto</th><th>Intervento</th><th>Priorità</th><th>Stato</th><th>Cons.</th><th class="n">Importo</th><th class="n">SAL</th><th class="n">Delta</th>
+<th>Pos.</th><th>ODL</th><th>ODA</th><th>Richiesta</th><th>Fine esecuzione</th><th>Comune</th><th>Impianto</th><th>Intervento</th><th>Priorità</th><th>Scadenza</th><th>Stato</th><th>Cons.</th><th class="n">Importo</th><th class="n">SAL</th><th class="n">Delta</th>
 </tr></thead><tbody></tbody></table></div>
 </main>
 
@@ -73,7 +80,8 @@ td input.q{width:6rem;text-align:right}
 <label>Data richiesta<input type="date" name="data_richiesta"></label>
 <label>Data fine esecuzione<input type="date" name="data_fine_esecuzione"></label>
 <label>Comune<input name="comune" list="l-comuni"></label>
-<label>Priorità<select name="priorita"><option>Standard</option><option>Urgente</option><option>Emergenza</option></select></label>
+<label>Priorità<select name="priorita"><option>FEM1</option><option>FEM2</option><option>FEM3</option><option>FEM4</option><option>NSLA</option><option>Standard</option></select></label>
+<label>Richiesta ricevuta il (data e ora)<input type="datetime-local" name="ricevuto_il" title="Se lo lasci vuoto vale adesso: da qui parte il conto alla rovescia"></label>
 <label class="largo">Descrizione impianto<input name="impianto"></label>
 <label class="largo">Descrizione intervento<textarea name="intervento" rows="3"></textarea></label>
 </div>
@@ -107,21 +115,32 @@ async function carica(){
   [ODL,NUOVI]=await Promise.all([api("/api/odl?c="+COM),api("/api/rapporti-nuovi?c="+COM)]);
   disegna();
 }
+const TAGSCAD={in_regola:"ok",in_scadenza:"att",urgente:"crit",scaduto:"crit",chiuso:""};
+const ETSCAD={in_regola:"in regola",in_scadenza:"in scadenza",urgente:"urgente",scaduto:"SCADUTO",chiuso:"chiuso"};
+const dh=s=>s?s.slice(8,10)+"/"+s.slice(5,7)+" "+s.slice(11,16):"";
+const scad=o=>o.scad?`<span class="tag ${TAGSCAD[o.scad.livello]}" title="Scade il ${esc(dh(o.scad.scadenza))}${o.scad.obiettivo?" · obiettivo di risoluzione "+esc(dh(o.scad.obiettivo)):""}">${o.scad.livello==="chiuso"?"completato":esc(o.scad.testo)}</span><br><small class="muto">${esc(dh(o.scad.scadenza))}</small>`:"";
+const mappa=o=>"https://www.google.com/maps/search/?api=1&query="+encodeURIComponent(o.coordinate||`${o.impianto||""} ${o.comune||""}`.trim());
+const PRIOR=["FEM1","FEM2","FEM3","FEM4","NSLA","Standard","Urgente","Emergenza"];
+const optPrior=cur=>PRIOR.map(p=>`<option ${p===cur?"selected":""}>${p}</option>`).join("");
+let URG=false;
 function disegna(){
   const tot=ODL.reduce((s,o)=>s+(o.importo||0),0), sal=ODL.reduce((s,o)=>s+(o.importo_sal||0),0);
   const n=s=>ODL.filter(o=>o.stato===s).length;
   $("#kpi").innerHTML=[["Interventi",ODL.length,""],["Da eseguire",n("Da eseguire"),""],["In corso / sospesi",n("In corso")+n("Sospeso"),""],["Completati",n("Completato"),""],
     ["Consuntivato",eur(tot),"importo dei consuntivi"],["Contabilizzato su SAL",eur(sal),"differenza "+eur(sal-ODL.filter(o=>o.importo_sal!=null).reduce((s,o)=>s+(o.importo||0),0))]]
     .map(k=>`<div class="kpi"><div class="et">${k[0]}</div><div class="val">${k[1]}</div><div class="sub">${k[2]}</div></div>`).join("");
-  $("#filtri").innerHTML=["Tutti",...STATI].map(s=>`<button type="button" class="${(FILTRO||"Tutti")===s?"on":""}" data-f="${s}">${s}</button>`).join("");
+  const aperti=ODL.filter(o=>o.scad&&["urgente","scaduto"].includes(o.scad.livello)).length;
+  $("#filtri").innerHTML=["Tutti",...STATI].map(s=>`<button type="button" class="${(FILTRO||"Tutti")===s?"on":""}" data-f="${s}">${s}</button>`).join("")+
+    ` <button type="button" class="${URG?"on":""}" data-ord="1" title="Mette in cima gli interventi con meno tempo">Più urgenti prima${aperti?` (${aperti} urgenti/scaduti)`:""}</button>`;
   const c=CERCA.toLowerCase();
-  const v=ODL.filter(o=>(!FILTRO||o.stato===FILTRO)&&(!c||[o.odl,o.oda,o.comune,o.impianto,o.intervento,o.caposquadra,o.secondo_tecnico].join(" ").toLowerCase().includes(c)));
-  $("#tab tbody").innerHTML=v.map(o=>`<tr class="clic" data-id="${o.id}"><td>${esc(o.pos)}</td><td><b>${esc(o.odl)}</b>${NUOVI[o.id]?` <span class="tag att" title="Rapporto dal campo da leggere">campo</span>`:""}</td><td>${esc(o.oda)}</td><td>${dt(o.data_richiesta)}</td><td>${dt(o.data_fine_esecuzione)}</td>
-   <td>${esc(o.comune)}</td><td>${esc(o.impianto)}</td><td>${esc(o.intervento)}</td><td>${esc(o.priorita)}</td><td><span class="tag ${TAGSTATO[o.stato]||""}">${esc(o.stato)}</span></td>
+  let v=ODL.filter(o=>(!FILTRO||o.stato===FILTRO)&&(!c||[o.odl,o.oda,o.comune,o.impianto,o.intervento,o.caposquadra,o.secondo_tecnico].join(" ").toLowerCase().includes(c)));
+  if(URG)v=v.slice().sort((a,b)=>{const x=a.scad&&a.scad.livello!=="chiuso"?a.scad.residuo_ore:1e9,y=b.scad&&b.scad.livello!=="chiuso"?b.scad.residuo_ore:1e9;return x-y});
+  $("#tab tbody").innerHTML=v.map(o=>`<tr class="clic" data-id="${o.id}"><td>${esc(o.pos)}</td><td><b>${esc(o.odl)}</b>${o.misto?' <span class="tag att" title="Intervento misto: il PDF non si carica su SAP">misto</span>':""} <a href="${mappa(o)}" target="_blank" rel="noopener" title="Apri su Google Maps" onclick="event.stopPropagation()">📍</a>${NUOVI[o.id]?` <span class="tag att" title="Rapporto dal campo da leggere">campo</span>`:""}</td><td>${esc(o.oda)}</td><td>${dt(o.data_richiesta)}</td><td>${dt(o.data_fine_esecuzione)}</td>
+   <td>${esc(o.comune)}</td><td>${esc(o.impianto)}</td><td>${esc(o.intervento)}</td><td>${esc(o.priorita)}</td><td>${scad(o)}</td><td><span class="tag ${TAGSTATO[o.stato]||""}">${esc(o.stato)}</span></td>
    <td>${o.n_consuntivo??(o.n_righe?"bozza":"")}</td><td class="n">${eur(o.importo)}</td><td class="n">${eur(o.importo_sal)}</td>
-   <td class="n ${o.delta&&Math.abs(o.delta)>0.005?"neg":""}">${o.delta!=null?eur(o.delta):""}</td></tr>`).join("")||`<tr><td colspan="14" class="muto">Nessun intervento.</td></tr>`;
+   <td class="n ${o.delta&&Math.abs(o.delta)>0.005?"neg":""}">${o.delta!=null?eur(o.delta):""}</td></tr>`).join("")||`<tr><td colspan="15" class="muto">Nessun intervento.</td></tr>`;
 }
-$("#filtri").addEventListener("click",e=>{const b=e.target.closest("[data-f]");if(b){FILTRO=b.dataset.f==="Tutti"?"":b.dataset.f;disegna()}});
+$("#filtri").addEventListener("click",e=>{if(e.target.closest("[data-ord]")){URG=!URG;return disegna()}const b=e.target.closest("[data-f]");if(b){FILTRO=b.dataset.f==="Tutti"?"":b.dataset.f;disegna()}});
 $("#cerca").addEventListener("input",e=>{CERCA=e.target.value;disegna()});
 $("#tab tbody").addEventListener("click",e=>{const r=e.target.closest("tr[data-id]");if(r)apri(+r.dataset.id)});
 $("#btn-esporta").onclick=()=>{
@@ -157,9 +176,13 @@ function scheda(tab,reg){
   $("#sch-tab").onclick=e=>{const b=e.target.closest("[data-t]");if(b)scheda(b.dataset.t,reg)};
   const c=$("#sch-corpo");
   if(tab==="dati"){
-    c.innerHTML=`<form id="fdati"><div class="griglia">
+    c.innerHTML=(o.scad?`<div class="card" style="margin-bottom:.6rem"><b>Scadenza ${esc(dh(o.scad.scadenza))}</b> ${scad(o).split("<br>")[0]}${o.scad.obiettivo?` · obiettivo di risoluzione entro il ${esc(dh(o.scad.obiettivo))}`:""}<br><small class="muto">Il conto parte dalla ricezione della richiesta; ore solari. Penali se si supera l'ora di fine intervento.</small></div>`:"")+`<form id="fdati"><div class="griglia">
      ${campo("odl","ODL","text","readonly")}${campo("oda","ODA")}${campo("data_richiesta","Data richiesta","date")}${campo("data_fine_esecuzione","Data fine esecuzione","date")}
-     ${campo("comune","Comune","text",'list="l-comuni"')}<label>Priorità<select name="priorita" ${dis}>${["Standard","Urgente","Emergenza"].map(p=>`<option ${p===o.priorita?"selected":""}>${p}</option>`).join("")}</select></label>
+     ${campo("comune","Comune","text",'list="l-comuni"')}<label>Priorità<select name="priorita" ${dis}>${optPrior(o.priorita)}</select></label>
+     <label>Richiesta ricevuta il (data e ora)<input type="datetime-local" name="ricevuto_il" value="${esc((o.ricevuto_il||"").replace(" ","T"))}" ${dis}></label>
+     <label class="riga"><input type="checkbox" name="misto" value="1" ${o.misto?"checked":""} ${dis}> Intervento misto (intervengono anche altre aziende): non si carica su SAP</label>
+     <label>Coordinate impianto (lat, lon)<input name="coordinate" value="${esc(o.coordinate)}" placeholder="42.43967, 11.21765" ${dis}></label>
+     <label>Mappa<a class="btn vuoto" href="${mappa(o)}" target="_blank" rel="noopener" style="text-align:center">📍 Apri su Google Maps</a></label>
      <label class="largo">Descrizione impianto<input name="impianto" value="${esc(o.impianto)}" ${dis}></label>
      <label class="largo">Descrizione intervento<textarea name="intervento" rows="2" ${dis}>${esc(o.intervento)}</textarea></label>
      <label>Stato<select name="stato" ${dis}>${STATI.map(s=>`<option ${s===o.stato?"selected":""}>${s}</option>`).join("")}</select></label>
@@ -172,7 +195,7 @@ function scheda(tab,reg){
      <div style="display:flex;justify-content:space-between;gap:.5rem;margin-top:.5rem">
       <span>${puoi()&&!o.emesso?'<button type="button" class="btn rosso" id="elimina">Elimina intervento</button>':""}</span>
       ${puoi()?'<button class="btn">Salva</button>':""}</div></form>`;
-    $("#fdati").onsubmit=async e=>{e.preventDefault();const d=Object.fromEntries(new FormData(e.target));delete d.odl;
+    $("#fdati").onsubmit=async e=>{e.preventDefault();const d=Object.fromEntries(new FormData(e.target));delete d.odl;d.misto=e.target.misto.checked?"1":"0";
       try{APERTO=await jput("/api/odl/"+o.id,d);await carica();await riapri("dati")}catch(x){$("#e-dati").textContent=x.message}};
     const el=$("#elimina");if(el)el.onclick=async()=>{if(!confirm("Eliminare l'intervento "+o.odl+"? Sparisce anche il consuntivo e gli allegati."))return;
       try{await api("/api/odl/"+o.id,{method:"DELETE"});$("#scheda").close();carica()}catch(x){$("#e-dati").textContent=x.message}};
@@ -180,9 +203,13 @@ function scheda(tab,reg){
   if(tab==="campo"){c.innerHTML="<p class='muto'>Carico…</p>";
     api(`/api/odl/${o.id}/rapporti`).then(r=>{
       c.innerHTML=r.length?r.map(x=>`<div class="card" style="margin:.5rem 0"><div class="testata"><b>${dt(x.data)} – ${esc(x.creato_da||x.login)}</b><span class="tag ${TAGSTATO[x.stato]||""}">${esc(x.stato||"")}</span></div>
-        <div class="muto">${[x.caposquadra,x.secondo_tecnico].filter(Boolean).map(esc).join(" – ")}${x.ore!=null?" · "+x.ore+" ore":""} · inviato ${esc(x.creato_il.slice(0,16))}</div>
+        <div class="muto">${[x.caposquadra,x.secondo_tecnico].filter(Boolean).map(esc).join(" – ")}${x.n_operatori?" ("+x.n_operatori+" operatori)":""}${x.mezzo?" · "+esc(x.mezzo):""}${x.ora_inizio?" · "+esc(x.ora_inizio)+"–"+esc(x.ora_fine):""}${x.ore!=null?" · "+x.ore+" ore":""} · inviato ${esc(x.creato_il.slice(0,16))}</div>
+        ${x.esito?`<p><b>Esito:</b> ${esc(x.esito)}${x.misto?' <span class="tag att">misto</span>':""}${x.ha_firma?" · firmato"+(x.firmatario?" da "+esc(x.firmatario):""):""}${x.lat!=null?` · <a href="https://www.google.com/maps/search/?api=1&query=${x.lat},${x.lon}" target="_blank" rel="noopener">📍 posizione</a>`:""}</p>`:""}
+        <div style="display:flex;flex-wrap:wrap;gap:.4rem;margin:.3rem 0"><a class="btn vuoto" href="/api/rapporto/${x.id}.pdf" target="_blank">PDF relazione di lavoro + foto</a>${puoi()?`<button class="btn vuoto" data-allega="${x.id}">Allega il PDF all'ODL</button>`:""}</div>
         <p style="white-space:pre-wrap"><b>Attività:</b> ${esc(x.attivita)}</p>${x.materiali?`<p style="white-space:pre-wrap"><b>Materiali:</b> ${esc(x.materiali)}</p>`:""}${x.note?`<p style="white-space:pre-wrap"><b>Note:</b> ${esc(x.note)}</p>`:""}
         <div style="display:flex;flex-wrap:wrap;gap:.4rem">${x.foto.map(f=>`<a href="/api/allegato/${f.id}" target="_blank">${f.tipo===".pdf"?"PDF":`<img src="/api/allegato/${f.id}" alt="" style="height:6rem;border-radius:8px;border:1px solid var(--line)">`}</a>`).join("")}</div></div>`).join(""):"<p class='muto'>Nessun rapporto dal campo.</p>";
+      c.onclick=async e=>{const b=e.target.closest("[data-allega]");if(!b)return;b.disabled=true;b.textContent="Preparo il PDF…";
+        try{APERTO=await api(`/api/rapporto/${b.dataset.allega}/allega`,{method:"POST"});RIGHE=APERTO.righe.map(r=>({...r}));b.textContent="Allegato ✓";carica()}catch(x){b.disabled=false;b.textContent="Allega il PDF all'ODL";alert(x.message)}};
       delete NUOVI[o.id];carica()})}
   if(tab==="cons")consuntivo(c);
   if(tab==="all")allegati(c);
@@ -199,7 +226,7 @@ function consuntivo(c){
    ${o.n_righe===0&&o.importo_precedente!=null?`<p class="nota">Importo storico dall'Excel: ${eur(o.importo_precedente)}. Compilando il consuntivo qui, vale l'importo delle righe.</p>`:""}
    ${mod?`<h3>Aggiungi dal prezzario</h3>
    <div class="comandi"><input type="search" id="pz-q" placeholder="Codice o descrizione (es. FWAF, sonda, quadro…)" style="flex:1"> <label><input type="checkbox" id="pz-pref"> solo preferiti</label>
-   <button class="btn vuoto" id="add-mat">+ Materiale fuori prezzario</button></div>
+   <button class="btn vuoto" id="pz-ampia" type="button">Allarga elenco</button> <button class="btn vuoto" id="add-mat">+ Materiale fuori prezzario</button></div>
    <div class="risultati" id="pz-ris" hidden></div>`:""}
    <div class="scorre"><table><thead><tr><th>Data</th><th>Descrizione lavorazioni</th><th>Codice</th><th>U.M.</th><th class="n">Q.tà</th><th class="n">Unit. lordo</th><th class="n">Sconti</th><th class="n">Unit. netto</th><th class="n">Netto</th><th>Note</th><th></th></tr></thead><tbody id="righe"></tbody></table></div>
    <div class="tot" id="tot"></div><div class="errore" id="e-cons"></div>
@@ -210,11 +237,14 @@ function consuntivo(c){
   if(!mod)return;
   let t;const cerca=async()=>{const q=$("#pz-q").value.trim(),p=$("#pz-pref").checked;
     if(!q&&!p){$("#pz-ris").hidden=true;return}
-    const r=await api(`/api/prezzario?c=${COM}&q=${encodeURIComponent(q)}&preferiti=${p?1:0}&n=40`);
+    const r=await api(`/api/prezzario?c=${COM}&q=${encodeURIComponent(q)}&preferiti=${p?1:0}&n=300`);
     $("#pz-ris").hidden=false;
-    $("#pz-ris").innerHTML=r.map(v=>`<div data-cod="${esc(v.codice)}"><span class="cod">${esc(v.codice)}</span><span>${esc(v.descrizione)}</span><span>${esc(v.um)}</span><span class="n">${eur(v.prezzo*(1-v.sconto1)*(1-v.sconto2))}</span><button class="star ${v.preferito?"on":""}" data-star="${esc(v.codice)}" title="Preferito">★</button></div>`).join("")||`<div>${(COMMESSE.find(c=>c.codice===COM)||{}).n_voci?"Nessuna voce.":"Il prezzario di questa commessa non è ancora stato caricato."}</div>`;
+    const parole=q.split(/\s+/).filter(Boolean).map(w=>w.replace(/[.*+?^${}()|[\]\\]/g,"\\$&")),re=parole.length?new RegExp("("+parole.join("|")+")","gi"):null;
+    const ev=t=>{const e=esc(t);return re?e.replace(re,"<mark>$1</mark>"):e};
+    $("#pz-ris").innerHTML=(r.length?`<div class="conta"><span>${r.length>=300?"Più di 300 voci: aggiungi una parola per restringere":r.length+" voci trovate"} · tocca una riga per aggiungerla</span><span>★ = preferito</span></div>`:"")+r.map(v=>`<div data-cod="${esc(v.codice)}"><span class="cod">${ev(v.codice)}</span><span class="ds" title="${esc(v.descrizione)}">${ev(v.descrizione)}${v.nota?` <small class="muto">${ev(v.nota)}</small>`:""}</span><span>${esc(v.um)}</span><span class="n">${eur(v.prezzo*(1-v.sconto1)*(1-v.sconto2))}</span><button class="star ${v.preferito?"on":""}" data-star="${esc(v.codice)}" title="Preferito">★</button></div>`).join("")||`<div>${(COMMESSE.find(c=>c.codice===COM)||{}).n_voci?"Nessuna voce.":"Il prezzario di questa commessa non è ancora stato caricato."}</div>`;
     $("#pz-ris").dataset.r=JSON.stringify(r)};
   $("#pz-q").oninput=()=>{clearTimeout(t);t=setTimeout(cerca,250)};$("#pz-pref").onchange=cerca;
+  $("#pz-ampia").onclick=()=>{const a=$("#pz-ris").classList.toggle("ampia");$("#pz-ampia").textContent=a?"Riduci elenco":"Allarga elenco";if(a)$("#pz-ris").scrollIntoView({block:"start"})};
   $("#pz-ris").onclick=async e=>{
     const s=e.target.closest("[data-star]");
     if(s){e.stopPropagation();await jput("/api/preferito",{commessa:COM,codice:s.dataset.star,si:!s.classList.contains("on")},"POST");return cerca()}
