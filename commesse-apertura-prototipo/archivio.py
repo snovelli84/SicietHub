@@ -32,6 +32,9 @@ def _db(percorso=None):
         CREATE TABLE IF NOT EXISTS allegati(id INTEGER PRIMARY KEY AUTOINCREMENT, codice TEXT NOT NULL, nome TEXT NOT NULL, tipo TEXT NOT NULL DEFAULT '',
             file TEXT NOT NULL, dimensione INTEGER NOT NULL, caricato_il TEXT NOT NULL, caricato_da TEXT NOT NULL DEFAULT '', copiato_il TEXT, copiato_in TEXT);
         CREATE INDEX IF NOT EXISTS allegati_codice ON allegati(codice);""")
+    if "riga" not in [r[1] for r in c.execute("PRAGMA table_info(allegati)")]:
+        c.execute("ALTER TABLE allegati ADD COLUMN riga INTEGER")      # riga della tabella documenti del verbale a cui appartiene
+        c.execute("UPDATE allegati SET riga=0 WHERE riga IS NULL")
     return c
 
 
@@ -191,17 +194,24 @@ def nome_sicuro(nome):
     return base[:120] or "documento"
 
 
-def _vista(r):
-    return dict(id=r["id"], nome=r["nome"], tipo=r["tipo"], dimensione=r["dimensione"], caricato_il=r["caricato_il"], caricato_da=r["caricato_da"],
+def _vista(r, docs=None):
+    riga = r["riga"]
+    tipo = r["tipo"]
+    if docs is not None and riga is not None and riga < len(docs):        # il tipo è quello scritto nella riga del verbale
+        tipo = re.sub(r"[^\w '’.-]", "", str(docs[riga].get("tipo") or ""), flags=re.U).strip()[:30]
+    return dict(id=r["id"], riga=riga, nome=r["nome"], tipo=tipo, dimensione=r["dimensione"], caricato_il=r["caricato_il"], caricato_da=r["caricato_da"],
                 copiato_il=r["copiato_il"], copiato_in=r["copiato_in"])
 
 
 def allegati_di(codice, db=None):
     with _db(db) as c:
-        return [_vista(r) for r in c.execute("SELECT * FROM allegati WHERE codice=? ORDER BY id", (codice,))]
+        sc = c.execute("SELECT dati FROM schede WHERE codice=?", (codice,)).fetchone()
+        docs = (json.loads(sc["dati"]).get("doc") or []) if sc else []
+        return [_vista(r, docs) for r in c.execute("SELECT * FROM allegati WHERE codice=? ORDER BY riga, id", (codice,))]
 
 
-def aggiungi_allegato(codice, nome, tipo, dati, chi, db=None):
+def aggiungi_allegato(codice, nome, riga, dati, chi, db=None):
+    """riga: posizione nella tabella documenti del verbale (0 = prima riga)."""
     if not CODICE.fullmatch(codice):
         raise ValueError("codice commessa non valido")
     nome = nome_sicuro(nome)
@@ -212,15 +222,16 @@ def aggiungi_allegato(codice, nome, tipo, dati, chi, db=None):
         raise ValueError("file vuoto")
     if len(dati) > MAX_ALLEGATO:
         raise ValueError("file troppo grande (massimo 50 MB)")
-    tipo = tipo if tipo in TIPI_DOC else ""
+    if not isinstance(riga, int) or not 0 <= riga < 14:
+        raise ValueError("riga del verbale non valida")
     rel = f"{codice}/{uuid.uuid4().hex[:12]}{ext}"
     dest = DATI / "allegati" / rel
     dest.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     dest.write_bytes(dati)
     with _db(db) as c:
-        cur = c.execute("INSERT INTO allegati(codice, nome, tipo, file, dimensione, caricato_il, caricato_da) VALUES (?,?,?,?,?,?,?)",
-                        (codice, nome, tipo, rel, len(dati), _ora(), chi))
-        _evento(c, chi, codice, "documento allegato", f"{nome} ({len(dati) // 1024} KB)")
+        cur = c.execute("INSERT INTO allegati(codice, nome, riga, file, dimensione, caricato_il, caricato_da) VALUES (?,?,?,?,?,?,?)",
+                        (codice, nome, riga, rel, len(dati), _ora(), chi))
+        _evento(c, chi, codice, "documento allegato", f"{nome} ({len(dati) // 1024} KB), riga {riga + 1} del verbale")
     return next(a for a in allegati_di(codice, db) if a["id"] == cur.lastrowid)
 
 

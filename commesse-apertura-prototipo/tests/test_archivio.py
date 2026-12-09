@@ -72,15 +72,19 @@ class Archivio(unittest.TestCase):
 
 
     def test_documenti_allegati_e_copia_in_01_amm(self):
-        a = A.aggiungi_allegato("S2058", "../../Offerta 123.pdf", "Offerta", b"%PDF-1.4 prova", "Amm", self.db)
-        self.assertEqual((a["nome"], a["tipo"], a["dimensione"], a["copiato_il"]), ("Offerta 123.pdf", "Offerta", 14, None))
+        a = A.aggiungi_allegato("S2058", "../../Offerta 123.pdf", 0, b"%PDF-1.4 prova", "Amm", self.db)
+        self.assertEqual((a["nome"], a["tipo"], a["dimensione"], a["copiato_il"]), ("Offerta 123.pdf", "", 14, None))
         with self.assertRaises(ValueError):
-            A.aggiungi_allegato("S2058", "virus.exe", "", b"x", "Amm", self.db)
+            A.aggiungi_allegato("S2058", "virus.exe", 0, b"x", "Amm", self.db)
         with self.assertRaises(ValueError):
-            A.aggiungi_allegato("S2058", "vuoto.pdf", "", b"", "Amm", self.db)
+            A.aggiungi_allegato("S2058", "vuoto.pdf", 0, b"", "Amm", self.db)
         with self.assertRaises(ValueError):
-            A.aggiungi_allegato("S20", "x.pdf", "", b"x", "Amm", self.db)
-        self.assertEqual(A.aggiungi_allegato("S2058", "x.pdf", "tipo-inventato", b"x", "Amm", self.db)["tipo"], "")
+            A.aggiungi_allegato("S20", "x.pdf", 0, b"x", "Amm", self.db)
+        with self.assertRaises(ValueError):
+            A.aggiungi_allegato("S2058", "x.pdf", 99, b"x", "Amm", self.db)
+        A.salva("S2058", dict(doc=[{"tipo": "Offerta"}, {"tipo": "Ordine/1"}]), "t", True, self.db)
+        self.assertEqual(A.aggiungi_allegato("S2058", "x.pdf", 1, b"x", "Amm", self.db)["tipo"], "Ordine1")
+        self.assertEqual(A.allegati_di("S2058", self.db)[0]["tipo"], "Offerta")     # il tipo è quello della riga del verbale
         info, f = A.allegato(a["id"], self.db)
         self.assertEqual(f.read_bytes(), b"%PDF-1.4 prova")
         # lo script legge le richieste: ogni richiesta porta i suoi documenti

@@ -11,7 +11,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "design"))
 import posta  # noqa: E402
 
-COMUNICAZIONE = "commesse@siciet.it"                    # sicurezza, ambiente, personale…
+COMUNICAZIONE = "commesse@siciet.it"                    # sicurezza, ambiente, personale… (la lista in Exchange scarta i mittenti del relay)
 URL_PORTALE = "https://hub.siciet.it:8448/"
 VARIANTE = re.compile(r"(S\d{4})[A-Z]{1,4}\d{1,3}")
 
@@ -20,6 +20,12 @@ def cartella_utente(testo_esito):
     """«Creata: D:\\Siciet\\SICIET Commesse\\2058 …» -> «K:\\SICIET Commesse\\2058 …» (come la vedono le persone)."""
     t = re.sub(r"^\s*Creata:\s*", "", testo_esito or "")
     return re.sub(r"^.*?SICIET Commesse( TEST)?\\", "K:\\\\SICIET Commesse\\\\", t)
+
+
+def _membri():
+    """I membri della lista commesse@ (posta.local.json, chiave apertura_comunicazione), uno per uno: la lista in Exchange
+    accetta solo mittenti interni autenticati e il relay del Mac mini non lo è. Senza elenco, la lista stessa."""
+    return list(posta.carica().get("apertura_comunicazione") or [COMUNICAZIONE])
 
 
 def _riga(k, v):
@@ -51,7 +57,7 @@ def componi(codice, dati, testo_esito, madre=None, verbale=None):
     semplice = lambda h: re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", h)).strip()
     return [
         ([capo] if capo else [], f"{'Nuova sottocommessa' if var else 'Nuova commessa'}: {nome}", semplice(per_capo), per_capo, []),
-        ([COMUNICAZIONE], f"Apertura {cosa} {codice} - {dati.get('cliente', '')} {dati.get('breve', '')}".strip(),
+        (_membri(), f"Apertura {cosa} {codice} - {dati.get('cliente', '')} {dati.get('breve', '')}".strip(),
          semplice(per_com), per_com, allegati),
     ]
 

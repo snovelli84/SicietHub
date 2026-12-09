@@ -304,7 +304,8 @@ class Gestore(BaseHTTPRequestHandler):
                 n = int(self.headers.get("Content-Length") or 0)
                 if n > archivio.MAX_ALLEGATO:
                     raise ValueError("file troppo grande (massimo 50 MB)")
-                a = archivio.aggiungi_allegato(m[1], unquote((q.get("nome") or [""])[0]), (q.get("tipo") or [""])[0], self.rfile.read(n), chi)
+                riga = (q.get("riga") or [""])[0]
+                a = archivio.aggiungi_allegato(m[1], unquote((q.get("nome") or [""])[0]), int(riga) if riga.isdigit() else None, self.rfile.read(n), chi)
                 return self._invia(200, a)
             m = re.fullmatch(r"/api/allegato/(\d+)", p)
             if m and self.command == "DELETE":

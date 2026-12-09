@@ -17,7 +17,7 @@ class Avvisi(unittest.TestCase):
         m = avvisi.componi("S2058", DATI, r"Creata: D:\Siciet\SICIET Commesse\2058 X", verbale=b"%PDF")
         self.assertEqual(m[0][0], ["GIACOMO PICCIOLINI"])
         self.assertTrue(m[0][1].startswith("Nuova commessa"))
-        self.assertEqual(m[1][0], ["commesse@siciet.it"])
+        self.assertIn("@siciet.it", m[1][0][0])
         self.assertEqual(m[1][4][0][1], b"%PDF")
 
     def test_variante_usa_il_capo_della_madre(self):
@@ -29,7 +29,8 @@ class Avvisi(unittest.TestCase):
         inviate = []
         r = avvisi.invia_tutte("S2058", DATI, "Creata: x", lambda n: None,
                                invia=lambda *a, **k: (inviate.append(a[1]) or (True, "inviata")))
-        self.assertEqual(inviate, [["commesse@siciet.it"]])
+        self.assertEqual(len(inviate), 1)
+        self.assertIn("@siciet.it", inviate[0][0])
         self.assertIn("indirizzo non trovato", r)
 
     def test_con_invio_spento_non_spedisce(self):
