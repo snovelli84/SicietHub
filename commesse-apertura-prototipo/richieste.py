@@ -126,3 +126,10 @@ def mail_esito(r):
         testo.append(f"Nota: {r['nota']}")
     testo += ["", "Le tue richieste:", URL]
     return r["capo"] or r["creata_da"], f"{TIPI[r['tipo']]}: {quando}", "\n".join(testo)
+
+
+def conteggi(db=None):
+    """Richieste ancora da gestire per tipo (inviate o in lavorazione): i numeri sulle schede dell'Amministrazione."""
+    with _conn(db) as c:
+        return {t: c.execute("SELECT COUNT(*) FROM richieste WHERE tipo=? AND stato IN ('inviata','in_lavorazione')", (t,)).fetchone()[0]
+                for t in TIPI}

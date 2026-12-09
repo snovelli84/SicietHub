@@ -8,6 +8,7 @@
 <style>
 [hidden]{display:none!important}
 main{max-width:80rem;margin:0 auto}
+nav.schede{max-width:80rem;padding:0 1rem}
 .avviso{background:var(--att-bg);color:var(--att);border:2px solid var(--att);border-radius:10px;padding:.5rem .8rem;margin-bottom:.8rem;font-weight:650}
 .due{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:.9rem;align-items:start}
 @media(max-width:60rem){.due{grid-template-columns:1fr}}
@@ -35,10 +36,11 @@ tr.vecchia td{color:var(--muted)}
 </head>
 <body>
 <header><div class="top"><h1><span class="lockup"><img alt="" src="/design/logo/mark.png"><span class="rule" aria-hidden="true"></span><strong>Commesse · Apertura</strong></span></h1>
-<span id="chi" class="nota"></span> <a class="btn" href="/richieste" style="margin-left:auto">Richieste: nuova commessa / a fatturare</a></div></header>
+<span id="chi" class="nota"></span></div></header>
+<nav class="schede" id="nav" role="tablist" hidden></nav>
 <main>
 <datalist id="tipi"><option>Offerta</option><option>Lettera d'incarico</option><option>Ordine</option><option>Contratto</option></datalist>
-<div class="avviso" id="avviso">Le schede si salvano da sole. «Apri commessa» mette la commessa in coda: cartelle e gruppi sul file server li creerà lo script, quando sarà collegato. <span id="fonte"></span></div>
+<div class="avviso" id="avviso">Le schede si salvano da sole. «Apri commessa» crea cartelle e gruppi sul file server entro pochi minuti.</div>
 <section id="elenco" class="card"></section>
 <section id="scheda" hidden></section>
 </main>
@@ -201,10 +203,13 @@ $("scheda").onclick=e=>{
 };
 $("elenco").onclick=e=>{if(e.target.dataset.filtro){elenco.filtro=e.target.dataset.filtro;return elenco()}const r=e.target.closest("tr[data-c]");if(r)apri(r.dataset.c)};
 const prendi=async u=>{const r=await fetch(u),j=await r.json();if(!r.ok)throw new Error(j.error);return j};
+/* la navigazione dell'Amministrazione non dipende da Mago: si mostra anche se l'elenco non si legge */
+prendi("/api/io").then(io=>{const q=new URLSearchParams(location.search).get("c");
+if(io.ruolo==="amm"&&!q){$("nav").hidden=false;$("nav").innerHTML='<button role="tab" aria-selected="true">Commesse da aprire</button><a href="/richieste?t=apertura" id="n-a">Richieste di nuova commessa</a><a href="/richieste?t=fatturare" id="n-f">Comunicazioni a fatturare</a>';
+    prendi("/api/rc/conteggi").then(k=>{for(const[t,id]of[["apertura","n-a"],["fatturare","n-f"]])if(k[t])$(id).insertAdjacentHTML("beforeend",` <span class="tag">${k[t]}</span>`)}).catch(()=>{})}}).catch(()=>{});
 Promise.all([prendi("/api/io"),prendi("/api/commesse"),prendi("/api/persone"),prendi("/api/schede")]).then(([io,m,p,st])=>{
   IO=io;M=m;PERSONE=p.persone;CAPI=p.capi;STATI=st;
   $("chi").textContent=io.ruolo==="ospite"?"Sola lettura: apri da hub.siciet.it per modificare":io.nome+(io.ruolo==="capo"?" · capo commessa":"");
-  $("fonte").textContent=p.fonte==="dominio"?"Persone e capi vengono dal dominio, il capo proposto da Mago.":"Persone da "+p.fonte+".";
   if(io.ruolo==="capo")$("avviso").textContent="Qui vedi le tue commesse e ne gestisci il team. I dati di apertura li compila l'Amministrazione.";
   const q=new URLSearchParams(location.search).get("c");
   if(q&&M.some(x=>x.codice===q))apri(q);else elenco()}).catch(e=>{$("elenco").textContent="Non riesco a leggere i dati: "+e.message})

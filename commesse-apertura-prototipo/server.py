@@ -355,6 +355,8 @@ class Gestore(BaseHTTPRequestHandler):
     def _rc_get(self, io, p):
         if io["ruolo"] == "ospite":
             return self._invia(403, {"error": "Apri la pagina da hub.siciet.it."})
+        if p == "/api/rc/conteggi":
+            return self._invia(200, richieste.conteggi() if io["ruolo"] == "amm" else {})
         if p == "/api/rc/commesse":
             return self._invia(200, self._mie_commesse(io))
         m = re.fullmatch(r"/api/rc/(apertura|fatturare)", p)

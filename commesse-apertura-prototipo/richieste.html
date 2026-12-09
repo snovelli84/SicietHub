@@ -8,6 +8,7 @@
 <style>
 [hidden]{display:none!important}
 main{max-width:70rem;margin:0 auto}
+nav.schede{max-width:70rem;padding:0 1rem}
 .schede{display:flex;gap:.5rem;margin-bottom:.8rem;flex-wrap:wrap}
 .schede button{border:1px solid #1f4e8c;background:#fff;color:#1f4e8c;border-radius:8px;padding:.4rem .9rem;font-size:1rem;cursor:pointer}
 .schede button[aria-selected=true]{background:#1f4e8c;color:#fff}
@@ -21,22 +22,19 @@ table{width:100%;border-collapse:collapse;margin-top:.6rem}td,th{padding:.4rem;b
 .s.inviata{background:#fff0d6;color:#9a5b00}.s.in_lavorazione{background:#dbe8f6;color:#1f4e8c}.s.evasa{background:#e3f4e6;color:#1e7a3a}.s.rifiutata{background:#fde8e8;color:#b42318}
 .info{background:#eef4fb;border:1px solid #c9dcf0;border-radius:8px;padding:.5rem .8rem;margin:.6rem 0}
 .att{color:#9a5b00;font-weight:600}.err{color:#b42318;font-weight:600}.ok{color:#1e7a3a;font-weight:600}
-.az{display:flex;gap:.4rem;flex-wrap:wrap;margin-top:.3rem}.az input{min-height:2rem;padding:.1rem .4rem}.az button{min-height:2rem}
+.az{display:flex;flex-direction:column;gap:.35rem;margin-top:.4rem}.az div{display:flex;gap:.4rem;flex-wrap:wrap}.az input{min-height:2rem;padding:.1rem .4rem}.az button{min-height:2rem}
 </style>
 </head>
 <body>
 <header><div class="top"><h1><span class="lockup"><img alt="" src="/design/logo/mark.png"><span class="rule" aria-hidden="true"></span><strong>Commesse · Richieste</strong></span></h1>
-<span id="chi" class="nota"></span> <a class="btn" href="/" style="margin-left:auto">← Team e apertura</a></div></header>
+<span id="chi" class="nota"></span></div></header>
+<nav class="schede" id="nav" role="tablist" aria-label="Sezioni"></nav>
 <main>
-<div class="schede" role="tablist">
-<button id="t-fatturare" role="tab" aria-selected="true">Comunicazione a fatturare</button>
-<button id="t-apertura" role="tab" aria-selected="false">Richiesta apertura commessa</button>
-</div>
 <section class="card" id="modulo"></section>
 <section class="card" id="elenco" style="margin-top:.8rem"></section>
 </main>
 <script>
-var tipo="fatturare",io={},commesse=[],righe=[];
+var tipo=new URLSearchParams(location.search).get("t")==="fatturare"?"fatturare":"apertura",conteggi={},io={},commesse=[],righe=[];
 var $=function(i){return document.getElementById(i)};
 function esc(s){return String(s==null?"":s).replace(/[&<>"]/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]})}
 function eur(v){return v==null?"n.d.":Number(v).toLocaleString("it-IT",{minimumFractionDigits:2,maximumFractionDigits:2})+" €"}
@@ -44,10 +42,19 @@ var ST={inviata:"Inviata",in_lavorazione:"In lavorazione",evasa:"",rifiutata:"Ri
 function stato(r){var e=r.stato==="evasa"?(r.tipo==="apertura"?"Aperta":"Fatturata"):ST[r.stato];return '<span class="s '+r.stato+'">'+e+'</span>'}
 function dt(s){return s?s.slice(8,10)+"/"+s.slice(5,7)+"/"+s.slice(0,4):""}
 async function api(m,u,b){var r=await fetch(u,{method:m,headers:{"Content-Type":"application/json"},body:b?JSON.stringify(b):undefined});var j=await r.json().catch(function(){return{}});if(!r.ok)throw new Error(j.error||("Errore "+r.status));return j}
-function scheda(t){tipo=t;["fatturare","apertura"].forEach(function(x){$("t-"+x).setAttribute("aria-selected",x===t)});carica()}
-$("t-fatturare").onclick=function(){scheda("fatturare")};$("t-apertura").onclick=function(){scheda("apertura")};
+function nav(){
+  var amm=io.ruolo==="amm",n=function(t){return amm&&conteggi[t]?' <span class="s inviata">'+conteggi[t]+'</span>':""};
+  var v=[];
+  if(amm)v.push('<a href="/">Commesse da aprire</a>');
+  v.push('<button data-t="apertura" role="tab" aria-selected="'+(tipo==="apertura")+'">'+(amm?"Richieste di nuova commessa":"Richiedi nuova commessa")+n("apertura")+'</button>');
+  v.push('<button data-t="fatturare" role="tab" aria-selected="'+(tipo==="fatturare")+'">'+(amm?"Comunicazioni a fatturare":"Comunicazione a fatturare")+n("fatturare")+'</button>');
+  $("nav").innerHTML=v.join("");
+  $("nav").querySelectorAll("button").forEach(function(b){b.onclick=function(){tipo=b.dataset.t;history.replaceState(null,"","?t="+tipo);$("modulo").dataset.t="";carica()}})
+}
 
 function modulo(){
+  if(io.ruolo==="amm"){$("modulo").hidden=true;return}
+  $("modulo").hidden=false;
   if(tipo==="fatturare"){
     var o=commesse.map(function(c){return '<option value="'+esc(c.codice)+'">'+esc(c.codice+" · "+(c.cliente||"")+" · "+(c.descrizione||"").slice(0,50))+'</option>'}).join("");
     $("modulo").innerHTML='<h2>Comunicazione a fatturare</h2><p class="nota">Scegli la commessa e l\'importo da fatturare: l\'Amministrazione riceve subito la richiesta.</p>'+
@@ -63,7 +70,7 @@ function modulo(){
     $("f-commessa").onchange=agg;$("f-importo").oninput=agg;
     $("invia").onclick=function(){manda({commessa:$("f-commessa").value,importo:$("f-importo").value,note:$("f-note").value})};
   }else{
-    $("modulo").innerHTML='<h2>Richiesta apertura commessa</h2><p class="nota">Compila i dati principali: l\'Amministrazione apre la commessa in Mago e ti avvisa. Il team lo gestirai tu dalla scheda «Apertura commessa».</p>'+
+    $("modulo").innerHTML='<h2>Richiesta apertura commessa</h2><p class="nota">Compila i dati principali: l\'Amministrazione apre la commessa in Mago e ti avvisa. Il team lo gestisci tu dalla commessa, in «Le mie commesse» → «Gestisci il team».</p>'+
     '<div class="griglia"><label>Cliente *<input id="a-cliente" maxlength="120"></label>'+
     '<label>N. offerta / ordine<input id="a-riferimento" maxlength="120"></label>'+
     '<label>Importo previsto (€) *<input id="a-importo" inputmode="decimal"></label>'+
@@ -76,14 +83,17 @@ function modulo(){
 }
 async function manda(d){
   var m=$("msg");m.className="";m.textContent="Invio…";
-  try{await api("POST","/api/rc/"+tipo,d);await carica();$("msg").className="ok";$("msg").textContent="Inviata. Riceverai una mail quando verrà gestita."}
+  try{await api("POST","/api/rc/"+tipo,d);await carica();$("msg").className="ok";$("msg").textContent="Inviata. Riceverai una mail quando l\'Amministrazione l\'avrà gestita."}
   catch(e){m.className="err";m.textContent=e.message}
 }
 function elenco(){
   var amm=io.ruolo==="amm";
   var t=tipo==="fatturare"?["Data","Commessa","Importo","Richiesto da","Stato"]:["Data","Cliente / lavoro","Importo","Richiesto da","Stato"];
-  var h='<h2>'+(amm?"Richieste ricevute":"Le tue richieste")+'</h2>';
-  if(!righe.length){$("elenco").innerHTML=h+'<p class="nota">Nessuna richiesta.</p>';return}
+  var h='<h2>'+(amm?(tipo==="apertura"?"Richieste di nuova commessa":"Comunicazioni a fatturare"):"Le tue richieste inviate")+'</h2>';
+  if(!righe.length){$("elenco").innerHTML=h+'<p class="nota">'+(amm?"Nessuna richiesta ricevuta.":"Non hai ancora inviato richieste.")+'</p>';return}
+  var aperte=function(r){return r.stato==="inviata"||r.stato==="in_lavorazione"?0:1};
+  if(amm)righe=righe.slice().sort(function(a,b){return aperte(a)-aperte(b)||b.id-a.id});
+  if(amm)h+='<p class="nota">Prima quelle da gestire; «Segna aperta/fatturata» avvisa il capo con una mail.</p>';
   h+='<table><thead><tr>'+t.map(function(x){return"<th>"+x+"</th>"}).join("")+'</tr></thead><tbody>';
   righe.forEach(function(r){var d=r.dati;
     var c=tipo==="fatturare"?"<b>"+esc(d.commessa)+"</b>"+(d.note?'<br><span class="nota">'+esc(d.note)+"</span>":""):
@@ -92,9 +102,9 @@ function elenco(){
     h+='<tr><td>'+dt(r.creata_il)+'</td><td>'+c+'</td><td>'+eur(d.importo)+'</td><td>'+esc(r.creata_da)+'</td><td>'+x;
     if(amm&&(r.stato==="inviata"||r.stato==="in_lavorazione")){
       var ph=tipo==="apertura"?"codice commessa (es. S2060)":"n. fattura (facoltativo)";
-      h+='<div class="az">'+(r.stato==="inviata"?'<button class="btn" data-i="'+r.id+'" data-s="in_lavorazione">Prendi in carico</button>':"")+
-        '<input id="e'+r.id+'" placeholder="'+ph+'" size="22"><button class="btn" data-i="'+r.id+'" data-s="evasa">'+(tipo==="apertura"?"Segna aperta":"Segna fatturata")+'</button>'+
-        '<input id="n'+r.id+'" placeholder="motivo (se rifiuti)" size="22"><button class="btn" data-i="'+r.id+'" data-s="rifiutata">Rifiuta</button></div>'}
+      h+='<div class="az">'+(r.stato==="inviata"?'<div><button class="btn" data-i="'+r.id+'" data-s="in_lavorazione">Prendi in carico</button></div>':"")+
+        '<div><input id="e'+r.id+'" placeholder="'+ph+'" size="26"><button class="btn" data-i="'+r.id+'" data-s="evasa">'+(tipo==="apertura"?"Segna aperta":"Segna fatturata")+'</button></div>'+
+        '<div><input id="n'+r.id+'" placeholder="motivo del rifiuto" size="26"><button class="btn" style="background:#b42318;border-color:#b42318" data-i="'+r.id+'" data-s="rifiutata">Rifiuta</button></div></div>'}
     h+='</td></tr>'});
   $("elenco").innerHTML=h+'</tbody></table><p id="emsg" class="err"></p>';
   $("elenco").querySelectorAll("[data-i]").forEach(function(b){b.onclick=async function(){
@@ -108,6 +118,8 @@ async function carica(){
     $("chi").textContent=io.nome?io.nome+(io.ruolo==="capo"?" · capo commessa":" · Amministrazione"):"";
     if(tipo==="fatturare")commesse=await api("GET","/api/rc/commesse");
     var j=await api("GET","/api/rc/"+tipo);io.ruolo=j.ruolo;righe=j.richieste;
+    try{conteggi=await api("GET","/api/rc/conteggi")}catch(e){conteggi={}}
+    nav();
     if(!$("invia")||$("modulo").dataset.t!==tipo){modulo();$("modulo").dataset.t=tipo}
     elenco()
   }catch(e){$("elenco").innerHTML='<p class="err">'+esc(e.message)+'</p>'}
