@@ -7,11 +7,8 @@
 <link rel="stylesheet" href="/design/siciet.css">
 <style>
 [hidden]{display:none!important}
-main{max-width:70rem;margin:0 auto}
-nav.schede{max-width:70rem;padding:0 1rem}
-.schede{display:flex;gap:.5rem;margin-bottom:.8rem;flex-wrap:wrap}
-.schede button{border:1px solid #1f4e8c;background:#fff;color:#1f4e8c;border-radius:8px;padding:.4rem .9rem;font-size:1rem;cursor:pointer}
-.schede button[aria-selected=true]{background:#1f4e8c;color:#fff}
+.inc header{display:none}
+nav.schede{background:var(--card);border-bottom:1px solid var(--line);margin-bottom:.2rem}
 .griglia{display:grid;grid-template-columns:repeat(auto-fit,minmax(15rem,1fr));gap:.6rem}
 label{display:flex;flex-direction:column;gap:.2rem;font-size:.9rem;color:var(--muted)}
 input,select,textarea{font-size:1rem;min-height:2.4rem;font-family:inherit}
@@ -26,6 +23,7 @@ table{width:100%;border-collapse:collapse;margin-top:.6rem}td,th{padding:.4rem;b
 </style>
 </head>
 <body>
+<script>if(top!==self)document.documentElement.classList.add('inc')</script>
 <header><div class="top"><h1><span class="lockup"><img alt="" src="/design/logo/mark.png"><span class="rule" aria-hidden="true"></span><strong>Commesse · Richieste</strong></span></h1>
 <span id="chi" class="nota"></span></div></header>
 <nav class="schede" id="nav" role="tablist" aria-label="Sezioni"></nav>
