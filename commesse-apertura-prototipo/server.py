@@ -20,7 +20,7 @@ import subprocess                               # noqa: E402
 from urllib.parse import parse_qs, quote, unquote, urlsplit   # noqa: E402
 
 AMMESSI = {"127.0.0.1", "10.10.60.14", "10.10.60.2"}   # Mac mini e PC di Simone: niente password
-SQL = """select j.Job, j.Description, c.CompanyName, j.GroupCode, j.TBCreated
+SQL = """select j.Job, j.Description, c.CompanyName, j.GroupCode, j.TBCreated, j.Customer
 from SICIET_M4.dbo.MA_Jobs j
 left join SICIET_M4.dbo.MA_CustSupp c on c.CustSupp = j.Customer and c.CustSuppType = 3211264
 where j.Job like 'S[0-9][0-9][0-9][0-9]%' and (j.TBCreated >= dateadd(day, -60, getdate())
@@ -86,12 +86,12 @@ def commesse():
             k = c.cursor()
             k.execute(SQL)
             righe = []
-            for job, descr, cliente, gruppo, creata in k.fetchall():
+            for job, descr, cliente, gruppo, creata, cod_cliente in k.fetchall():
                 job = job.strip()
                 m = re.fullmatch(r"S(\d{4})([A-Z]{0,4}\d{0,3})", job)
                 if m:
                     righe.append(dict(codice=job, numero=m[1], variante=m[2], descrizione=" ".join((descr or "").split()),
-                                      cliente=(cliente or "").strip(), gruppo=(gruppo or "").strip(),
+                                      cliente=(cliente or "").strip(), cod_cliente=(cod_cliente or "").strip(), gruppo=(gruppo or "").strip(),
                                       creata=creata.strftime("%Y-%m-%d"), recente=(datetime.now() - creata).days < 60))
             persone, capi = leggi_nomi(k, righe)
         finally:
@@ -212,7 +212,12 @@ class Gestore(BaseHTTPRequestHandler):
         if m:
             if io["ruolo"] == "capo" and not self._autorizza_capo(io, m[1]):
                 return self._invia(403, {"error": "Non è una tua commessa."})
-            return self._invia(200, archivio.leggi(m[1]) or dict(codice=m[1], dati=dict(archivio.PREDEFINITA), stato="bozza", rev=0, team_rev=0, esito=""))
+            sc = archivio.leggi(m[1]) or dict(codice=m[1], dati=dict(archivio.PREDEFINITA), stato="bozza", rev=0, team_rev=0, esito="")
+            try:                                    # ragione sociale completa e codice cliente: sempre da Mago, mai dal nome corto della cartella
+                mg = next((x for x in commesse() if x["codice"] == m[1]), None)
+            except Exception:                       # noqa: BLE001
+                mg = None
+            return self._invia(200, dict(sc, mago=dict(ragione=mg["cliente"], codice_cliente=mg["cod_cliente"]) if mg else None))
         if p == "/api/registro" and io["ruolo"] == "amm":
             q = re.search(r"[?&]c=(S\d{4}[A-Z]{0,4}\d{0,3})", self.path)
             return self._invia(200, archivio.registro(q[1] if q else None))

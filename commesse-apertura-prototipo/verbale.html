@@ -10,7 +10,7 @@ body{margin:0 auto;max-width:186mm;height:276mm;display:flex;flex-direction:colu
 .testa>div+div{border-left:.7pt solid #c3cfdc}
 .testa img{height:16mm}.testa h1{margin:0;font-size:15pt;color:#1f4e8c;text-align:center}
 .testa .rev{padding:0;align-items:stretch}.rev p{margin:0;padding:2.2mm 3mm;flex:1}.rev p+p{border-top:.7pt solid #c3cfdc}
-.campo{padding:2.5mm 3.5mm;min-height:17mm}.campo div{font-size:12.5pt;margin-top:.8mm}
+.campo{padding:2.5mm 3.5mm;min-height:17mm}.cli{display:flex;gap:4mm;align-items:stretch}.cli>div:last-child{flex:1}.codcli{border:.7pt solid #c3cfdc;border-radius:1.5mm;padding:1mm 3mm;text-align:center;min-width:24mm;background:#f4f7fb}.codcli .et{font-size:6.5pt}.codcli b{display:block;font-size:12.5pt;margin-top:.5mm}.campo div{font-size:12.5pt;margin-top:.8mm}
 table{width:100%;border-collapse:collapse;table-layout:fixed}
 th,td{padding:0 2.5mm;text-align:left;border-bottom:.6pt solid #d6dee8;height:6.6mm;font-size:10pt}
 th+th,td+td{border-left:.6pt solid #d6dee8}
@@ -38,7 +38,7 @@ document.body.innerHTML=`${q.has("anteprima")?"":'<div class="barra"><button onc
 <div class="mod">REV00 Mod 08.1 del 01.04.25</div>
 <div class="q testa"><div><img src="/design/logo/mark.png" alt="SICIET"></div><div><h1>VERBALE APERTURA COMMESSA</h1></div>
 <div class="rev"><p><b>REV ${s.rev||0}</b></p><p><span class="et">Data</span>${esc(s.data||new Date().toLocaleDateString("it-IT",{day:"2-digit",month:"2-digit",year:"numeric"}))}</p></div></div>
-<div class="q campo"><span class="et">Cliente</span><div>${esc(s.cliente)}</div></div>
+<div class="q campo cli"><div class="codcli"><span class="et">Cod. cliente</span><b>${esc(r.mago?.codice_cliente||"—")}</b></div><div><span class="et">Cliente</span><div>${esc(r.mago?.ragione||s.cliente)}</div></div></div>
 <div class="q campo"><span class="et">Descrizione lavoro</span><div>${esc(s.lavoro)}</div></div>
 <div class="q"><table><tr><th style="width:28%">Tipo documento</th><th style="width:18%">Data documento</th><th style="width:22%">Numero documento</th><th>Note</th></tr>${righe}</table></div>
 <div class="q due"><div><span class="et">Il Resp. Offerta</span>${esc(s.offerta)}</div><div><span class="et">Il Resp. Commerciale</span>${esc(s.commerciale)}</div></div>
