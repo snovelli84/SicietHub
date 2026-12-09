@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SICIET Commesse · Richieste</title>
+<link rel="icon" type="image/png" href="/design/logo/favicon-32.png">
+<link rel="stylesheet" href="/design/siciet.css">
+<style>
+[hidden]{display:none!important}
+main{max-width:70rem;margin:0 auto}
+.schede{display:flex;gap:.5rem;margin-bottom:.8rem;flex-wrap:wrap}
+.schede button{border:1px solid #1f4e8c;background:#fff;color:#1f4e8c;border-radius:8px;padding:.4rem .9rem;font-size:1rem;cursor:pointer}
+.schede button[aria-selected=true]{background:#1f4e8c;color:#fff}
+.griglia{display:grid;grid-template-columns:repeat(auto-fit,minmax(15rem,1fr));gap:.6rem}
+label{display:flex;flex-direction:column;gap:.2rem;font-size:.9rem;color:var(--muted)}
+input,select,textarea{font-size:1rem;min-height:2.4rem;font-family:inherit}
+textarea{min-height:4.5rem}
+.largo{grid-column:1/-1}
+table{width:100%;border-collapse:collapse;margin-top:.6rem}td,th{padding:.4rem;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+.s{display:inline-block;padding:.05rem .6rem;border-radius:99px;font-size:.85rem;font-weight:650;white-space:nowrap}
+.s.inviata{background:#fff0d6;color:#9a5b00}.s.in_lavorazione{background:#dbe8f6;color:#1f4e8c}.s.evasa{background:#e3f4e6;color:#1e7a3a}.s.rifiutata{background:#fde8e8;color:#b42318}
+.info{background:#eef4fb;border:1px solid #c9dcf0;border-radius:8px;padding:.5rem .8rem;margin:.6rem 0}
+.att{color:#9a5b00;font-weight:600}.err{color:#b42318;font-weight:600}.ok{color:#1e7a3a;font-weight:600}
+.az{display:flex;gap:.4rem;flex-wrap:wrap;margin-top:.3rem}.az input{min-height:2rem;padding:.1rem .4rem}.az button{min-height:2rem}
+</style>
+</head>
+<body>
+<header><div class="top"><h1><span class="lockup"><img alt="" src="/design/logo/mark.png"><span class="rule" aria-hidden="true"></span><strong>Commesse · Richieste</strong></span></h1>
+<span id="chi" class="nota"></span> <a class="btn" href="/" style="margin-left:auto">← Team e apertura</a></div></header>
+<main>
+<div class="schede" role="tablist">
+<button id="t-fatturare" role="tab" aria-selected="true">Comunicazione a fatturare</button>
+<button id="t-apertura" role="tab" aria-selected="false">Richiesta apertura commessa</button>
+</div>
+<section class="card" id="modulo"></section>
+<section class="card" id="elenco" style="margin-top:.8rem"></section>
+</main>
+<script>
+var tipo="fatturare",io={},commesse=[],righe=[];
+var $=function(i){return document.getElementById(i)};
+function esc(s){return String(s==null?"":s).replace(/[&<>"]/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]})}
+function eur(v){return v==null?"n.d.":Number(v).toLocaleString("it-IT",{minimumFractionDigits:2,maximumFractionDigits:2})+" €"}
+var ST={inviata:"Inviata",in_lavorazione:"In lavorazione",evasa:"",rifiutata:"Rifiutata"};
+function stato(r){var e=r.stato==="evasa"?(r.tipo==="apertura"?"Aperta":"Fatturata"):ST[r.stato];return '<span class="s '+r.stato+'">'+e+'</span>'}
+function dt(s){return s?s.slice(8,10)+"/"+s.slice(5,7)+"/"+s.slice(0,4):""}
+async function api(m,u,b){var r=await fetch(u,{method:m,headers:{"Content-Type":"application/json"},body:b?JSON.stringify(b):undefined});var j=await r.json().catch(function(){return{}});if(!r.ok)throw new Error(j.error||("Errore "+r.status));return j}
+function scheda(t){tipo=t;["fatturare","apertura"].forEach(function(x){$("t-"+x).setAttribute("aria-selected",x===t)});carica()}
+$("t-fatturare").onclick=function(){scheda("fatturare")};$("t-apertura").onclick=function(){scheda("apertura")};
+
+function modulo(){
+  if(tipo==="fatturare"){
+    var o=commesse.map(function(c){return '<option value="'+esc(c.codice)+'">'+esc(c.codice+" · "+(c.cliente||"")+" · "+(c.descrizione||"").slice(0,50))+'</option>'}).join("");
+    $("modulo").innerHTML='<h2>Comunicazione a fatturare</h2><p class="nota">Scegli la commessa e l\'importo da fatturare: l\'Amministrazione riceve subito la richiesta.</p>'+
+    '<div class="griglia"><label class="largo">Commessa<select id="f-commessa"><option value="">— scegli —</option>'+o+'</select></label>'+
+    '<label>Importo da fatturare (€, IVA esclusa)<input id="f-importo" inputmode="decimal" placeholder="es. 12500,00"></label>'+
+    '<label class="largo">Note (facoltative)<textarea id="f-note" maxlength="600"></textarea></label></div>'+
+    '<div id="f-info" class="info" hidden></div><p><button class="btn" id="invia">Invia all\'Amministrazione</button> <span id="msg"></span></p>';
+    var agg=function(){var c=commesse.find(function(x){return x.codice===$("f-commessa").value}),i=$("f-info");
+      if(!c){i.hidden=true;return}i.hidden=false;
+      var imp=parseFloat(($("f-importo").value||"").replace(/\./g,"").replace(",","."));
+      i.innerHTML="<b>"+esc(c.codice)+"</b> · ordine "+eur(c.ordine)+" · fatturato "+eur(c.fatturato)+" · <b>residuo da fatturare "+eur(c.residuo)+"</b>"+
+      (imp&&c.residuo!=null&&imp>c.residuo+0.005?'<br><span class="att">⚠ L\'importo supera il residuo da fatturare: controlla.</span>':"")};
+    $("f-commessa").onchange=agg;$("f-importo").oninput=agg;
+    $("invia").onclick=function(){manda({commessa:$("f-commessa").value,importo:$("f-importo").value,note:$("f-note").value})};
+  }else{
+    $("modulo").innerHTML='<h2>Richiesta apertura commessa</h2><p class="nota">Compila i dati principali: l\'Amministrazione apre la commessa in Mago e ti avvisa. Il team lo gestirai tu dalla scheda «Apertura commessa».</p>'+
+    '<div class="griglia"><label>Cliente *<input id="a-cliente" maxlength="120"></label>'+
+    '<label>N. offerta / ordine<input id="a-riferimento" maxlength="120"></label>'+
+    '<label>Importo previsto (€) *<input id="a-importo" inputmode="decimal"></label>'+
+    '<label class="largo">Descrizione del lavoro *<textarea id="a-lavoro" maxlength="600"></textarea></label>'+
+    '<label class="largo">Team proposto<textarea id="a-team" maxlength="600" placeholder="Chi lavorerà sulla commessa"></textarea></label>'+
+    '<label class="largo">Note<textarea id="a-note" maxlength="600"></textarea></label></div>'+
+    '<p><button class="btn" id="invia">Invia all\'Amministrazione</button> <span id="msg"></span></p>';
+    $("invia").onclick=function(){manda({cliente:$("a-cliente").value,riferimento:$("a-riferimento").value,importo:$("a-importo").value,lavoro:$("a-lavoro").value,team:$("a-team").value,note:$("a-note").value})};
+  }
+}
+async function manda(d){
+  var m=$("msg");m.className="";m.textContent="Invio…";
+  try{await api("POST","/api/rc/"+tipo,d);await carica();$("msg").className="ok";$("msg").textContent="Inviata. Riceverai una mail quando verrà gestita."}
+  catch(e){m.className="err";m.textContent=e.message}
+}
+function elenco(){
+  var amm=io.ruolo==="amm";
+  var t=tipo==="fatturare"?["Data","Commessa","Importo","Richiesto da","Stato"]:["Data","Cliente / lavoro","Importo","Richiesto da","Stato"];
+  var h='<h2>'+(amm?"Richieste ricevute":"Le tue richieste")+'</h2>';
+  if(!righe.length){$("elenco").innerHTML=h+'<p class="nota">Nessuna richiesta.</p>';return}
+  h+='<table><thead><tr>'+t.map(function(x){return"<th>"+x+"</th>"}).join("")+'</tr></thead><tbody>';
+  righe.forEach(function(r){var d=r.dati;
+    var c=tipo==="fatturare"?"<b>"+esc(d.commessa)+"</b>"+(d.note?'<br><span class="nota">'+esc(d.note)+"</span>":""):
+      "<b>"+esc(d.cliente)+"</b><br>"+esc(d.lavoro)+(d.riferimento?'<br><span class="nota">Rif. '+esc(d.riferimento)+"</span>":"")+(d.team?'<br><span class="nota">Team: '+esc(d.team)+"</span>":"")+(d.note?'<br><span class="nota">'+esc(d.note)+"</span>":"");
+    var x=stato(r)+(r.esito?'<br><span class="nota">'+esc(r.esito)+"</span>":"")+(r.nota?'<br><span class="nota">'+esc(r.nota)+"</span>":"");
+    h+='<tr><td>'+dt(r.creata_il)+'</td><td>'+c+'</td><td>'+eur(d.importo)+'</td><td>'+esc(r.creata_da)+'</td><td>'+x;
+    if(amm&&(r.stato==="inviata"||r.stato==="in_lavorazione")){
+      var ph=tipo==="apertura"?"codice commessa (es. S2060)":"n. fattura (facoltativo)";
+      h+='<div class="az">'+(r.stato==="inviata"?'<button class="btn" data-i="'+r.id+'" data-s="in_lavorazione">Prendi in carico</button>':"")+
+        '<input id="e'+r.id+'" placeholder="'+ph+'" size="22"><button class="btn" data-i="'+r.id+'" data-s="evasa">'+(tipo==="apertura"?"Segna aperta":"Segna fatturata")+'</button>'+
+        '<input id="n'+r.id+'" placeholder="motivo (se rifiuti)" size="22"><button class="btn" data-i="'+r.id+'" data-s="rifiutata">Rifiuta</button></div>'}
+    h+='</td></tr>'});
+  $("elenco").innerHTML=h+'</tbody></table><p id="emsg" class="err"></p>';
+  $("elenco").querySelectorAll("[data-i]").forEach(function(b){b.onclick=async function(){
+    var i=b.dataset.i,e=document.getElementById("e"+i),n=document.getElementById("n"+i);
+    try{await api("POST","/api/rc/"+i+"/stato",{stato:b.dataset.s,esito:e?e.value:"",nota:n&&b.dataset.s==="rifiutata"?n.value:""});carica()}
+    catch(x){$("emsg").textContent=x.message}}})
+}
+async function carica(){
+  try{
+    if(!io.nome&&!io.ruolo)io=await api("GET","/api/io");
+    $("chi").textContent=io.nome?io.nome+(io.ruolo==="capo"?" · capo commessa":" · Amministrazione"):"";
+    if(tipo==="fatturare")commesse=await api("GET","/api/rc/commesse");
+    var j=await api("GET","/api/rc/"+tipo);io.ruolo=j.ruolo;righe=j.richieste;
+    if(!$("invia")||$("modulo").dataset.t!==tipo){modulo();$("modulo").dataset.t=tipo}
+    elenco()
+  }catch(e){$("elenco").innerHTML='<p class="err">'+esc(e.message)+'</p>'}
+}
+carica();
+</script>
+</body>
+</html>

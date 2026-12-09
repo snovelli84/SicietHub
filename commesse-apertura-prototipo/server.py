@@ -14,6 +14,7 @@ from pagamenti import mago                      # noqa: E402  (collegamento in s
 import dominio                                  # noqa: E402
 import archivio                                 # noqa: E402
 import avvisi                                   # noqa: E402
+import richieste                                # noqa: E402
 import hmac                                     # noqa: E402
 import os                                       # noqa: E402
 import subprocess                               # noqa: E402
@@ -183,6 +184,10 @@ class Gestore(BaseHTTPRequestHandler):
         io = self.io()
         if p == "/":
             return self._invia(200, (QUI / "index.html").read_bytes(), "text/html; charset=utf-8")
+        if p == "/richieste":
+            return self._invia(200, (QUI / "richieste.html").read_bytes(), "text/html; charset=utf-8")
+        if p.startswith("/api/rc/"):
+            return self._rc_get(io, p)
         if p == "/verbale":
             return self._invia(200, (QUI / "verbale.html").read_bytes(), "text/html; charset=utf-8")
         if p == "/verbale.pdf":
@@ -294,6 +299,8 @@ class Gestore(BaseHTTPRequestHandler):
         p = self.path.split("?")[0]
         if p.startswith("/api/allegati/") or p.startswith("/api/allegato/"):
             return self._allegati(io, p)
+        if p.startswith("/api/rc/"):
+            return self._rc_scrivi(io, p)
         m = re.fullmatch(r"/api/(scheda|apri|gia)/(S\d{4}[A-Z]{0,4}\d{0,3})", p)
         if not m:
             return self._invia(404, {"error": "Richiesta sconosciuta."})
@@ -328,6 +335,77 @@ class Gestore(BaseHTTPRequestHandler):
             return self._invia(200, ris)
         except ValueError as e:
             return self._invia(400, {"error": str(e)})
+
+    # ---------- richieste dei capi (apertura nuova commessa, comunicazione a fatturare) ----------
+    def _mie_commesse(self, io):
+        """Commesse aperte dalla dashboard con ordine/fatturato/residuo: le sue (capo) o tutte (Amministrazione)."""
+        try:
+            d = json.loads((QUI.parent / "dashboard-commesse/data/commesse.json").read_text(encoding="utf-8"))["commesse"]
+        except (OSError, ValueError, KeyError):
+            return []
+        out = []
+        for c in d:
+            if c.get("stato") == "Chiusa":
+                continue
+            if io["ruolo"] != "amm" and not any(stessa_persona(io["nome"], x) for x in (c.get("capi") or [c.get("capo")])):
+                continue
+            out.append({k: c.get(k) for k in ("codice", "descrizione", "cliente", "capo", "ordine", "fatturato", "residuo")})
+        return sorted(out, key=lambda x: x["codice"], reverse=True)
+
+    def _rc_get(self, io, p):
+        if io["ruolo"] == "ospite":
+            return self._invia(403, {"error": "Apri la pagina da hub.siciet.it."})
+        if p == "/api/rc/commesse":
+            return self._invia(200, self._mie_commesse(io))
+        m = re.fullmatch(r"/api/rc/(apertura|fatturare)", p)
+        if not m:
+            return self._invia(404, {"error": "Richiesta sconosciuta."})
+        mie = None if io["ruolo"] == "amm" else io["nome"]
+        return self._invia(200, {"ruolo": io["ruolo"], "nome": io["nome"], "richieste": richieste.elenco(m[1], mie, stessa_persona)})
+
+    def _rc_mail(self, mail):
+        """(destinatari, oggetto, testo) -> riepilogo; mai bloccante."""
+        try:
+            dest, oggetto, testo = mail
+            dest = dest if isinstance(dest, list) else [dest]
+            return avvisi.spedisci((dest, oggetto, testo, "<p>" + testo.replace("&", "&amp;").replace("<", "&lt;").replace("\n", "<br>") + "</p>", []), dominio.mail_persona)
+        except Exception as e:                          # noqa: BLE001
+            return f"errore: {type(e).__name__}: {str(e)[:150]}"
+
+    def _rc_scrivi(self, io, p):
+        chi = io["nome"] or io["login"]
+        amm = io["ruolo"] == "amm"
+        try:
+            m = re.fullmatch(r"/api/rc/(apertura|fatturare)", p)
+            if m:
+                dati = self._corpo()
+                if m[1] == "fatturare":
+                    mie = {c["codice"]: c for c in self._mie_commesse(io)}
+                    c = mie.get(str(dati.get("commessa") or ""))
+                    if not c:
+                        return self._invia(400, {"error": "Scegli una delle tue commesse aperte."})
+                    capo = c["capo"] or io["nome"]
+                else:
+                    capo = io["nome"]
+                rid, err = richieste.crea(m[1], dati, chi, capo)
+                if err:
+                    return self._invia(400, {"error": err})
+                r = richieste.leggi(rid)
+                self._registra_mail(None, f"mail richiesta {m[1]} #{rid}", self._rc_mail(richieste.mail_nuova(r)))
+                return self._invia(200, r)
+            m = re.fullmatch(r"/api/rc/(\d{1,9})/stato", p)
+            if m:
+                if not amm:
+                    return self._invia(403, {"error": "Le richieste le gestisce l'Amministrazione."})
+                d = self._corpo()
+                r, err = richieste.cambia_stato(int(m[1]), d.get("stato"), d.get("esito"), d.get("nota"), chi)
+                if err:
+                    return self._invia(400, {"error": err})
+                self._registra_mail(None, f"mail esito richiesta #{r['id']}", self._rc_mail(richieste.mail_esito(r)))
+                return self._invia(200, r)
+        except ValueError as e:
+            return self._invia(400, {"error": str(e)})
+        return self._invia(404, {"error": "Richiesta sconosciuta."})
 
     def _allegati(self, io, p):
         """Carica e toglie documenti: solo l'Amministrazione. Il corpo della richiesta è il file stesso."""

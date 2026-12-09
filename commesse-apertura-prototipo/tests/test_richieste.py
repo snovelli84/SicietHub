@@ -1,0 +1,37 @@
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+import richieste  # noqa: E402
+
+
+class Richieste(unittest.TestCase):
+    def setUp(self):
+        self.db = str(Path(tempfile.mkdtemp()) / "t.db")
+
+    def test_fatturare_solo_importo_e_commessa(self):
+        self.assertIsNotNone(richieste.crea("fatturare", {"commessa": "S1", "importo": "1.250,50"}, "A", "A", self.db)[0])
+        self.assertEqual(richieste.crea("fatturare", {"commessa": "S1", "importo": "0"}, "A", "A", self.db)[0], None)
+        self.assertEqual(richieste.crea("fatturare", {"importo": "5"}, "A", "A", self.db)[0], None)
+        self.assertEqual(richieste.elenco("fatturare", db=self.db)[0]["dati"]["importo"], 1250.5)
+
+    def test_stati_e_motivo_rifiuto(self):
+        rid, _ = richieste.crea("apertura", {"cliente": "X", "lavoro": "Y", "importo": "10"}, "A", "A", self.db)
+        self.assertIn("codice", richieste.cambia_stato(rid, "evasa", "", "", "Amm", self.db)[1])
+        self.assertIn("motivo", richieste.cambia_stato(rid, "rifiutata", "", "", "Amm", self.db)[1])
+        r, err = richieste.cambia_stato(rid, "evasa", "S2060", "", "Amm", self.db)
+        self.assertEqual((r["stato"], r["esito"], err), ("evasa", "S2060", None))
+        self.assertIn("aperta", richieste.mail_esito(r)[2])
+
+    def test_capo_vede_solo_le_sue(self):
+        richieste.crea("fatturare", {"commessa": "S1", "importo": "5"}, "Roberto", "BENNI ROBERTO", self.db)
+        richieste.crea("fatturare", {"commessa": "S2", "importo": "5"}, "Altro", "ALTRO", self.db)
+        st = lambda a, b: a.split()[0].lower() in b.lower()
+        self.assertEqual(len(richieste.elenco("fatturare", "Roberto", st, self.db)), 1)
+        self.assertEqual(len(richieste.elenco("fatturare", db=self.db)), 2)
+
+
+if __name__ == "__main__":
+    unittest.main()

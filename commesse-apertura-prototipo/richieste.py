@@ -1,0 +1,128 @@
+"""Richieste dei capi commessa all'Amministrazione, al posto delle mail:
+- apertura di una nuova commessa (cliente, lavoro, offerta/ordine, importo, team proposto);
+- comunicazione a fatturare (commessa + importo + nota; nessuna gestione dei SAL).
+Stati: inviata -> in_lavorazione -> evasa (aperta/fatturata, con codice o numero fattura) | rifiutata (con motivo).
+Le tabelle stanno nello stesso archivio SQLite delle schede (archivio._db)."""
+import json
+import sys
+from pathlib import Path
+
+import archivio
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "design"))
+import posta  # noqa: E402
+
+TIPI = {"apertura": "Richiesta apertura commessa", "fatturare": "Comunicazione a fatturare"}
+STATI = ("inviata", "in_lavorazione", "evasa", "rifiutata")
+ESITO = {"apertura": "aperta", "fatturare": "fatturata"}
+DEST_AMM = ["simone.novelli@siciet.it"]                 # sovrascrivibile in posta.local.json: richieste_destinatari
+URL = "https://hub.siciet.it:8448/richieste"
+CAMPI = {"apertura": ("cliente", "lavoro", "riferimento", "importo", "capo", "team", "note"),
+         "fatturare": ("commessa", "importo", "note")}
+
+
+def _tabella(c):
+    c.executescript("""CREATE TABLE IF NOT EXISTS richieste(id INTEGER PRIMARY KEY AUTOINCREMENT, tipo TEXT NOT NULL, stato TEXT NOT NULL DEFAULT 'inviata',
+        dati TEXT NOT NULL, creata_il TEXT NOT NULL, creata_da TEXT NOT NULL, capo TEXT NOT NULL DEFAULT '',
+        gestita_il TEXT, gestita_da TEXT, esito TEXT NOT NULL DEFAULT '', nota TEXT NOT NULL DEFAULT '');""")
+
+
+def _conn(db=None):
+    c = archivio._db(db)
+    _tabella(c)
+    return c
+
+
+def _num(v):
+    try:
+        x = float(str(v).replace(".", "").replace(",", ".")) if isinstance(v, str) else float(v)
+    except (TypeError, ValueError):
+        return None
+    return round(x, 2) if x > 0 else None
+
+
+def _riga(r):
+    d = dict(r)
+    d["dati"] = json.loads(d["dati"])
+    return d
+
+
+def crea(tipo, dati, chi, capo, db=None):
+    """-> (id, errore)."""
+    if tipo not in TIPI:
+        return None, "Tipo di richiesta sconosciuto."
+    p = {k: " ".join(str(dati.get(k) or "").split())[:600 if k in ("note", "team", "lavoro") else 120] for k in CAMPI[tipo]}
+    p["importo"] = _num(dati.get("importo"))
+    if p["importo"] is None:
+        return None, "Indica l'importo (maggiore di zero)."
+    obbl = ("cliente", "lavoro") if tipo == "apertura" else ("commessa",)
+    if any(not p[k] for k in obbl):
+        return None, "Compila i campi obbligatori."
+    if tipo == "apertura":
+        p["capo"] = p["capo"] or capo
+        capo = p["capo"]
+    with _conn(db) as c:
+        cur = c.execute("INSERT INTO richieste(tipo,dati,creata_il,creata_da,capo) VALUES(?,?,?,?,?)",
+                        (tipo, json.dumps(p, ensure_ascii=False), archivio._ora(), chi, capo))
+        archivio._evento(c, chi, None, f"richiesta_{tipo}", f"#{cur.lastrowid}")
+        return cur.lastrowid, None
+
+
+def elenco(tipo, nome=None, stessa=None, db=None):
+    """Tutte (amministrazione) o solo quelle di `nome` (stessa(a,b) dice se due nomi sono la stessa persona)."""
+    with _conn(db) as c:
+        righe = [_riga(r) for r in c.execute("SELECT * FROM richieste WHERE tipo=? ORDER BY id DESC LIMIT 500", (tipo,))]
+    return righe if nome is None else [r for r in righe if stessa(nome, r["capo"]) or stessa(nome, r["creata_da"])]
+
+
+def leggi(rid, db=None):
+    with _conn(db) as c:
+        r = c.execute("SELECT * FROM richieste WHERE id=?", (rid,)).fetchone()
+    return _riga(r) if r else None
+
+
+def cambia_stato(rid, stato, esito, nota, chi, db=None):
+    """Solo l'Amministrazione. «evasa» vuole l'esito (codice commessa / numero fattura), «rifiutata» il motivo."""
+    if stato not in STATI[1:]:
+        return None, "Stato non valido."
+    esito, nota = " ".join((esito or "").split())[:80], " ".join((nota or "").split())[:400]
+    if stato == "rifiutata" and not nota:
+        return None, "Scrivi il motivo del rifiuto."
+    r = leggi(rid, db)
+    if not r:
+        return None, "Richiesta non trovata."
+    if r["tipo"] == "apertura" and stato == "evasa" and not esito:
+        return None, "Indica il codice della commessa aperta."
+    with _conn(db) as c:
+        c.execute("UPDATE richieste SET stato=?, esito=?, nota=?, gestita_il=?, gestita_da=? WHERE id=?",
+                  (stato, esito, nota, archivio._ora(), chi, rid))
+        archivio._evento(c, chi, None, f"richiesta_{r['tipo']}_{stato}", f"#{rid} {esito}")
+    return leggi(rid, db), None
+
+
+def descrizione(r):
+    d = r["dati"]
+    eur = f"{d['importo']:,.2f} €".replace(",", "X").replace(".", ",").replace("X", ".")
+    if r["tipo"] == "apertura":
+        return f"{d['cliente']} - {d['lavoro']} ({eur})"
+    return f"commessa {d['commessa']}, {eur}"
+
+
+def mail_nuova(r):
+    """-> (destinatari, oggetto, testo): all'Amministrazione."""
+    dest = posta.carica().get("richieste_destinatari") or DEST_AMM
+    righe = [f"{k}: {v}" for k, v in r["dati"].items() if v not in ("", None) and k != "importo"]
+    testo = "\n".join([f"{r['creata_da']} ha inviato: {TIPI[r['tipo']]}.", "", descrizione(r), "", *righe, "",
+                       "Gestiscila qui:", URL, "(accedi con il tuo utente di dominio)"])
+    return dest, f"{TIPI[r['tipo']]}: {descrizione(r)}", testo
+
+
+def mail_esito(r):
+    """-> (nome capo, oggetto, testo): al richiedente, quando cambia stato."""
+    quando = {"in_lavorazione": "è stata presa in carico", "evasa": f"è stata {ESITO[r['tipo']]}" +
+              (f" ({r['esito']})" if r["esito"] else ""), "rifiutata": "non è stata accettata"}[r["stato"]]
+    testo = [f"La tua richiesta ({TIPI[r['tipo']].lower()}: {descrizione(r)}) {quando}."]
+    if r["nota"]:
+        testo.append(f"Nota: {r['nota']}")
+    testo += ["", "Le tue richieste:", URL]
+    return r["capo"] or r["creata_da"], f"{TIPI[r['tipo']]}: {quando}", "\n".join(testo)
