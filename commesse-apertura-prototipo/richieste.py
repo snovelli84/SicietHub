@@ -4,6 +4,7 @@
 Stati: inviata -> in_lavorazione -> evasa (aperta/fatturata, con codice o numero fattura) | rifiutata (con motivo).
 Le tabelle stanno nello stesso archivio SQLite delle schede (archivio._db)."""
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -93,6 +94,10 @@ def cambia_stato(rid, stato, esito, nota, chi, db=None):
         return None, "Richiesta non trovata."
     if r["tipo"] == "apertura" and stato == "evasa" and not esito:
         return None, "Indica il codice della commessa aperta."
+    if r["tipo"] == "apertura" and esito and not re.fullmatch(r"S\d{4}", esito.upper()):
+        return None, "Il codice commessa è del tipo S2060."
+    if r["tipo"] == "apertura":
+        esito = esito.upper()
     with _conn(db) as c:
         c.execute("UPDATE richieste SET stato=?, esito=?, nota=?, gestita_il=?, gestita_da=? WHERE id=?",
                   (stato, esito, nota, archivio._ora(), chi, rid))
@@ -119,7 +124,7 @@ def mail_nuova(r):
 
 def mail_esito(r):
     """-> (nome capo, oggetto, testo): al richiedente, quando cambia stato."""
-    quando = {"in_lavorazione": "è stata presa in carico", "evasa": f"è stata {ESITO[r['tipo']]}" +
+    quando = {"in_lavorazione": "è stata presa in carico" + (f": commessa {r['esito']} aperta in Mago, ora completo l'apertura in SICIET Commesse" if r["esito"] else ""), "evasa": f"è stata {ESITO[r['tipo']]}" +
               (f" ({r['esito']})" if r["esito"] else ""), "rifiutata": "non è stata accettata"}[r["stato"]]
     testo = [f"La tua richiesta ({TIPI[r['tipo']].lower()}: {descrizione(r)}) {quando}."]
     if r["nota"]:
@@ -133,3 +138,16 @@ def conteggi(db=None):
     with _conn(db) as c:
         return {t: c.execute("SELECT COUNT(*) FROM richieste WHERE tipo=? AND stato IN ('inviata','in_lavorazione')", (t,)).fetchone()[0]
                 for t in TIPI}
+
+
+def chiudi_per_codice(codice, db=None):
+    """Quando la commessa risulta creata in SICIET Commesse, le richieste di apertura collegate a quel codice
+    (presa in carico con il codice di Mago) si chiudono da sole. Il capo ha già la mail «Nuova commessa»: qui non ne parte un'altra.
+    -> lista di id chiusi."""
+    chiuse = []
+    with _conn(db) as c:
+        for r in c.execute("SELECT id FROM richieste WHERE tipo='apertura' AND stato IN ('inviata','in_lavorazione') AND esito=?", (codice.upper(),)).fetchall():
+            c.execute("UPDATE richieste SET stato='evasa', gestita_il=?, gestita_da='sistema' WHERE id=?", (archivio._ora(), r["id"]))
+            archivio._evento(c, "sistema", codice, "richiesta_apertura_evasa", f"#{r['id']} chiusa: commessa creata")
+            chiuse.append(r["id"])
+    return chiuse

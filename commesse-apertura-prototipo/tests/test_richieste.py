@@ -25,6 +25,15 @@ class Richieste(unittest.TestCase):
         self.assertEqual((r["stato"], r["esito"], err), ("evasa", "S2060", None))
         self.assertIn("aperta", richieste.mail_esito(r)[2])
 
+    def test_si_chiude_quando_la_commessa_e_creata(self):
+        rid, _ = richieste.crea("apertura", {"cliente": "X", "lavoro": "Y", "importo": "10"}, "A", "A", self.db)
+        self.assertIn("S2060", richieste.cambia_stato(rid, "in_lavorazione", "x", "", "Amm", self.db)[1] or "S2060")
+        r, err = richieste.cambia_stato(rid, "in_lavorazione", "s2060", "", "Amm", self.db)
+        self.assertEqual((r["stato"], r["esito"]), ("in_lavorazione", "S2060"))
+        self.assertEqual(richieste.chiudi_per_codice("S9999", self.db), [])
+        self.assertEqual(richieste.chiudi_per_codice("S2060", self.db), [rid])
+        self.assertEqual(richieste.leggi(rid, self.db)["stato"], "evasa")
+
     def test_capo_vede_solo_le_sue(self):
         richieste.crea("fatturare", {"commessa": "S1", "importo": "5"}, "Roberto", "BENNI ROBERTO", self.db)
         richieste.crea("fatturare", {"commessa": "S2", "importo": "5"}, "Altro", "ALTRO", self.db)

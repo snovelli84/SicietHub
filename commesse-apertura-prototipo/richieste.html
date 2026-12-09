@@ -91,7 +91,7 @@ function elenco(){
   if(!righe.length){$("elenco").innerHTML=h+'<p class="nota">'+(amm?"Nessuna richiesta ricevuta.":"Non hai ancora inviato richieste.")+'</p>';return}
   var aperte=function(r){return r.stato==="inviata"||r.stato==="in_lavorazione"?0:1};
   if(amm)righe=righe.slice().sort(function(a,b){return aperte(a)-aperte(b)||b.id-a.id});
-  if(amm)h+='<p class="nota">Prima quelle da gestire; «Segna aperta/fatturata» avvisa il capo con una mail.</p>';
+  if(amm)h+='<p class="nota">Prima quelle da gestire. Il capo riceve una mail a ogni cambio di stato; la richiesta di nuova commessa si chiude quando la commessa è creata.</p>';
   h+='<table><thead><tr>'+t.map(function(x){return"<th>"+x+"</th>"}).join("")+'</tr></thead><tbody>';
   righe.forEach(function(r){var d=r.dati;
     var c=tipo==="fatturare"?"<b>"+esc(d.commessa)+"</b>"+(d.note?'<br><span class="nota">'+esc(d.note)+"</span>":""):
@@ -99,10 +99,15 @@ function elenco(){
     var x=stato(r)+(r.esito?'<br><span class="nota">'+esc(r.esito)+"</span>":"")+(r.nota?'<br><span class="nota">'+esc(r.nota)+"</span>":"");
     h+='<tr><td>'+dt(r.creata_il)+'</td><td>'+c+'</td><td>'+eur(d.importo)+'</td><td>'+esc(r.creata_da)+'</td><td>'+x;
     if(amm&&(r.stato==="inviata"||r.stato==="in_lavorazione")){
-      var ph=tipo==="apertura"?"codice commessa (es. S2060)":"n. fattura (facoltativo)";
-      h+='<div class="az">'+(r.stato==="inviata"?'<div><button class="btn" data-i="'+r.id+'" data-s="in_lavorazione">Prendi in carico</button></div>':"")+
-        '<div><input id="e'+r.id+'" placeholder="'+ph+'" size="26"><button class="btn" data-i="'+r.id+'" data-s="evasa">'+(tipo==="apertura"?"Segna aperta":"Segna fatturata")+'</button></div>'+
-        '<div><input id="n'+r.id+'" placeholder="motivo del rifiuto" size="26"><button class="btn" style="background:#b42318;border-color:#b42318" data-i="'+r.id+'" data-s="rifiutata">Rifiuta</button></div></div>'}
+      if(tipo==="apertura"){
+        h+='<div class="az">'+(r.stato==="inviata"?'<div><button class="btn" data-i="'+r.id+'" data-s="in_lavorazione">Prendi in carico</button></div>':"")+
+          '<div><input id="e'+r.id+'" placeholder="codice aperto in Mago (S2060)" size="26" value="'+esc(r.esito)+'"><button class="btn" data-i="'+r.id+'" data-s="in_lavorazione">Aperta in Mago</button></div>'+
+          '<p class="nota" style="margin:0">Si chiude da sola quando completi l\'apertura in «Commesse da aprire».</p>'+
+          '<div><input id="n'+r.id+'" placeholder="motivo del rifiuto" size="26"><button class="btn" style="background:#b42318;border-color:#b42318" data-i="'+r.id+'" data-s="rifiutata">Rifiuta</button></div></div>'
+      }else{
+        h+='<div class="az">'+(r.stato==="inviata"?'<div><button class="btn" data-i="'+r.id+'" data-s="in_lavorazione">Prendi in carico</button></div>':"")+
+          '<div><input id="e'+r.id+'" placeholder="n. fattura (facoltativo)" size="26"><button class="btn" data-i="'+r.id+'" data-s="evasa">Segna fatturata</button></div>'+
+          '<div><input id="n'+r.id+'" placeholder="motivo del rifiuto" size="26"><button class="btn" style="background:#b42318;border-color:#b42318" data-i="'+r.id+'" data-s="rifiutata">Rifiuta</button></div></div>'}}
     h+='</td></tr>'});
   $("elenco").innerHTML=h+'</tbody></table><p id="emsg" class="err"></p>';
   $("elenco").querySelectorAll("[data-i]").forEach(function(b){b.onclick=async function(){

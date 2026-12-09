@@ -400,10 +400,12 @@ class Gestore(BaseHTTPRequestHandler):
                 if not amm:
                     return self._invia(403, {"error": "Le richieste le gestisce l'Amministrazione."})
                 d = self._corpo()
+                prima = richieste.leggi(int(m[1]))
                 r, err = richieste.cambia_stato(int(m[1]), d.get("stato"), d.get("esito"), d.get("nota"), chi)
                 if err:
                     return self._invia(400, {"error": err})
-                self._registra_mail(None, f"mail esito richiesta #{r['id']}", self._rc_mail(richieste.mail_esito(r)))
+                if not prima or (prima["stato"], prima["esito"]) != (r["stato"], r["esito"]):   # niente mail doppie se si preme due volte
+                    self._registra_mail(None, f"mail esito richiesta #{r['id']}", self._rc_mail(richieste.mail_esito(r)))
                 return self._invia(200, r)
         except ValueError as e:
             return self._invia(400, {"error": str(e)})
@@ -534,6 +536,10 @@ class Gestore(BaseHTTPRequestHandler):
             archivio.esito(cod, d.get("stato", ""), str(d.get("testo", "")))
             if d.get("stato") == "creata" and prima != "creata":
                 self._avvisa(cod, str(d.get("testo", "")))
+                try:
+                    richieste.chiudi_per_codice(cod)
+                except Exception as e:                  # noqa: BLE001
+                    print("ERRORE chiusura richieste", type(e).__name__, e)
                 team = (archivio.leggi(cod) or {}).get("dati", {}).get("team") or []
                 if team:
                     self._avvisa_team(cod, team, str(d.get("testo", "")))
