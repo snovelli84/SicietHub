@@ -1,6 +1,6 @@
 {
   "_nota": "Nessun segreto qui. Il relay SMTP e' un connettore di Exchange Online che accetta solo l'IP del Mac mini (nessuna password).",
-  "invio_attivo": false,
+  "invio_attivo": true,
   "relay": {
     "host": "siciet-it.mail.protection.outlook.com",
     "porta": 25,
