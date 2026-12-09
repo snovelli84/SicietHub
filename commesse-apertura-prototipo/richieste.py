@@ -151,3 +151,25 @@ def chiudi_per_codice(codice, db=None):
             archivio._evento(c, "sistema", codice, "richiesta_apertura_evasa", f"#{r['id']} chiusa: commessa creata")
             chiuse.append(r["id"])
     return chiuse
+
+
+def controlla_fatture(fatture_dopo, db=None):
+    """Chiude da sole le comunicazioni a fatturare quando in Mago compare la fattura emessa dall'Amministrazione.
+    fatture_dopo(commessa, da_iso) -> [(numero, data_iso, importo)] delle fatture/acconti sulla commessa (e varianti) registrati dopo `da_iso`,
+    dalla più vecchia. Una fattura chiude una sola richiesta (la più vecchia della commessa). Se l'importo è diverso lo si scrive
+    nell'esito, ma la richiesta si chiude lo stesso: la fattura c'è. -> lista di (id richiesta, esito)."""
+    fatte, usate = [], set()
+    with _conn(db) as c:
+        aperte = [_riga(x) for x in c.execute("SELECT * FROM richieste WHERE tipo='fatturare' AND stato IN ('inviata','in_lavorazione') ORDER BY id")]
+    for r in aperte:
+        for num, data, imp in fatture_dopo(r["dati"]["commessa"], r["creata_il"]):
+            if (r["dati"]["commessa"], num) in usate:
+                continue
+            usate.add((r["dati"]["commessa"], num))
+            diverso = abs(imp - r["dati"]["importo"]) > max(1.0, r["dati"]["importo"] * 0.01)
+            esito = f"fattura {num} del {data[8:10]}/{data[5:7]}/{data[:4]}" + (f", {imp:,.2f} €".replace(",", "X").replace(".", ",").replace("X", ".") if diverso else "")
+            r2, err = cambia_stato(r["id"], "evasa", esito, "", "sistema", db)
+            if r2:
+                fatte.append((r["id"], r2))
+            break
+    return fatte

@@ -18,6 +18,7 @@ import richieste                                # noqa: E402
 import hmac                                     # noqa: E402
 import os                                       # noqa: E402
 import subprocess                               # noqa: E402
+import threading                                # noqa: E402
 from urllib.parse import parse_qs, quote, unquote, urlsplit   # noqa: E402
 
 AMMESSI = {"127.0.0.1", "10.10.60.14", "10.10.60.2"}   # Mac mini e PC di Simone: niente password
@@ -150,6 +151,43 @@ def verbale_pdf(codice):
 
 def stessa_persona(a, b):
     return bool(a) and bool(b) and dominio.chiave(a) == dominio.chiave(b)
+
+
+SQL_FATTURE_COMMESSA = """select h.DocNo, h.DocumentDate, sum(d.TaxableAmount)
+from SICIET_M4.dbo.MA_SaleDocDetail d join SICIET_M4.dbo.MA_SaleDoc h on h.SaleDocId = d.SaleDocId
+where d.Job like ? and h.DocumentType in (3407874, 3407883, 3407889) and h.TBCreated >= ?
+group by h.DocNo, h.DocumentDate, h.TBCreated order by h.TBCreated"""
+
+
+def controlla_richieste_fatturare():
+    """Guarda in Mago se le fatture richieste sono state emesse; le richieste corrispondenti si chiudono e il capo riceve la mail."""
+    c = mago.connetti()
+    try:
+        k = c.cursor()
+
+        def fatture_dopo(commessa, da):
+            k.execute(SQL_FATTURE_COMMESSA, commessa + "%", da.replace("T", " "))
+            return [(str(n).strip(), d.strftime("%Y-%m-%d"), float(t or 0)) for n, d, t in k.fetchall()]
+        chiuse = richieste.controlla_fatture(fatture_dopo)
+    finally:
+        c.close()
+    for rid, r in chiuse:
+        with archivio._db(None) as a:
+            archivio._evento(a, "sistema", None, "richiesta_fatturare_evasa", f"#{rid} {r['esito']}")
+        dest, ogg, testo = richieste.mail_esito(r)
+        riep = avvisi.spedisci(([dest], ogg, testo, "<p>" + testo.replace("&", "&amp;").replace("<", "&lt;").replace("\n", "<br>") + "</p>", []), dominio.mail_persona)
+        with archivio._db(None) as a:
+            archivio._evento(a, "sistema", None, f"mail esito richiesta #{rid}", riep[:500])
+    return len(chiuse)
+
+
+def ciclo_richieste(ogni=600):
+    while True:
+        try:
+            controlla_richieste_fatturare()
+        except Exception as e:                          # noqa: BLE001  (Mago non raggiungibile: si riprova al giro dopo)
+            print("richieste a fatturare: controllo non riuscito", type(e).__name__, str(e)[:120])
+        time.sleep(ogni)
 
 
 class Gestore(BaseHTTPRequestHandler):
@@ -552,4 +590,5 @@ class Gestore(BaseHTTPRequestHandler):
 
 if __name__ == "__main__":
     print("Apertura commesse su http://127.0.0.1:8087/")
+    threading.Thread(target=ciclo_richieste, daemon=True).start()
     ThreadingHTTPServer(("127.0.0.1", int(os.environ.get("PORTA_APERTURA", "8087"))), Gestore).serve_forever()

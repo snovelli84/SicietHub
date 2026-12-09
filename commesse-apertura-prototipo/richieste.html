@@ -106,7 +106,8 @@ function elenco(){
           '<div><input id="n'+r.id+'" placeholder="motivo del rifiuto" size="26"><button class="btn" style="background:#b42318;border-color:#b42318" data-i="'+r.id+'" data-s="rifiutata">Rifiuta</button></div></div>'
       }else{
         h+='<div class="az">'+(r.stato==="inviata"?'<div><button class="btn" data-i="'+r.id+'" data-s="in_lavorazione">Prendi in carico</button></div>':"")+
-          '<div><input id="e'+r.id+'" placeholder="n. fattura (facoltativo)" size="26"><button class="btn" data-i="'+r.id+'" data-s="evasa">Segna fatturata</button></div>'+
+          '<p class="nota" style="margin:0">Si chiude da sola quando emetti la fattura in Mago (controllo ogni 10 minuti).</p>'+
+          '<div><input id="e'+r.id+'" placeholder="n. fattura (se non la trova)" size="26"><button class="btn vuoto" data-i="'+r.id+'" data-s="evasa">Segna fatturata a mano</button></div>'+
           '<div><input id="n'+r.id+'" placeholder="motivo del rifiuto" size="26"><button class="btn" style="background:#b42318;border-color:#b42318" data-i="'+r.id+'" data-s="rifiutata">Rifiuta</button></div></div>'}}
     h+='</td></tr>'});
   $("elenco").innerHTML=h+'</tbody></table><p id="emsg" class="err"></p>';

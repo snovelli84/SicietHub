@@ -34,6 +34,17 @@ class Richieste(unittest.TestCase):
         self.assertEqual(richieste.chiudi_per_codice("S2060", self.db), [rid])
         self.assertEqual(richieste.leggi(rid, self.db)["stato"], "evasa")
 
+    def test_fatturare_si_chiude_con_la_fattura_di_mago(self):
+        r1, _ = richieste.crea("fatturare", {"commessa": "S1", "importo": "1000"}, "A", "A", self.db)
+        r2, _ = richieste.crea("fatturare", {"commessa": "S1", "importo": "500"}, "A", "A", self.db)
+        r3, _ = richieste.crea("fatturare", {"commessa": "S2", "importo": "70"}, "A", "A", self.db)
+        mago = {"S1": [("000527", "2026-12-10", 1000.0)], "S2": []}
+        fatte = richieste.controlla_fatture(lambda c, da: mago[c], self.db)
+        self.assertEqual([x[0] for x in fatte], [r1])                 # una fattura chiude una sola richiesta
+        self.assertEqual(richieste.leggi(r1, self.db)["esito"], "fattura 000527 del 10/12/2026")
+        self.assertEqual(richieste.leggi(r2, self.db)["stato"], "inviata")
+        self.assertEqual(richieste.leggi(r3, self.db)["stato"], "inviata")
+
     def test_capo_vede_solo_le_sue(self):
         richieste.crea("fatturare", {"commessa": "S1", "importo": "5"}, "Roberto", "BENNI ROBERTO", self.db)
         richieste.crea("fatturare", {"commessa": "S2", "importo": "5"}, "Altro", "ALTRO", self.db)
