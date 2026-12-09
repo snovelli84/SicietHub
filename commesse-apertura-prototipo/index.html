@@ -47,9 +47,9 @@ const $=id=>document.getElementById(id);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const it=s=>s?s.split("-").reverse().join("/"):"";
 let PERSONE=[],CAPI=[];
-const CLOUD=["02_Ing","04_Qual","05_Sicur","08_Foto","09_Doc_Fin"];
+const CLOUD=["03_Ing","05_Qual","06_Sicur","08_Foto","09_Doc_Fin"];
 // matrice del documento di funzionamento (§5): chi, oltre a Direzione e Capo
-const CARTELLE=[["01_Amm","Amm. RW"],["02_Ing","Team"],["03_Forn","Amm., Acquisti, economico"],["04_Qual","Qualità, Team"],["05_Sicur","Sicurezza, Team"],["06_Cert_Coll","Qualità, Certificazioni, Team"],["07_Cont_Lav","Amm., economico"],["08_Foto","Team"],["09_Doc_Fin","Amm. R, Team"]];
+const CARTELLE=[["01_Amm","Amm. RW"],["02_Gest_Comm","Amm., economico"],["03_Ing","Team"],["04_Forn","Amm., Acquisti, economico"],["05_Qual","Qualità, Team"],["06_Sicur","Sicurezza, Team"],["07_Cert_Coll","Qualità, Certificazioni, Team"],["08_Foto","Team"],["09_Doc_Fin","Amm. R, Team"]];
 let M=[],c=null,s=null;
 let IO={ruolo:"ospite"},STATI={},SERVER=null;
 const mandare=(u,metodo,corpo)=>fetch(u,{method:metodo,headers:{"Content-Type":"application/json"},body:corpo?JSON.stringify(corpo):undefined}).then(async r=>{const j=await r.json();if(!r.ok)throw new Error(j.error||"Errore");return j});
@@ -124,7 +124,7 @@ function scheda(){
    <p class="nota">Chi viene aggiunto vede la cartella dopo essersi disconnesso da Windows e riconnesso.</p></fieldset>
   <div class="card">${amm&&SERVER?.stato!=="in_coda"&&SERVER?.stato!=="creata"?`<p class="riga"><button class="btn vuoto" id="gia">${SERVER?.stato==="gia_aperta"?"Rimetti tra le commesse da aprire":"Segna come già aperta (vecchio sistema)"}</button></p>`:""}<button class="btn" id="conferma" ${amm?"":"disabled"}>${SERVER?.stato==="creata"?"Nuova revisione del verbale":SERVER?.stato==="in_coda"?"Aggiorna la richiesta di apertura":"Apri commessa"}</button> <span class="nota">${SERVER?.stato==="in_coda"?"In coda per la creazione":SERVER?.stato==="creata"?"Creata sul file server":SERVER?.stato==="errore"?"Errore: "+esc(SERVER.esito):""}</span> <span id="manca" class="nota"></span><div id="esito"></div></div>
   </div><div>
-  <div class="card"><h2>Cosa verrà creato</h2><div class="albero" id="albero"></div><p class="nota" id="lunghezza"></p><p class="nota">Direzione e capo commessa hanno modifica su tutte le cartelle.</p></div>
+  <div class="card"><h2 id="albero-t">Cosa verrà creato</h2><div class="albero" id="albero"></div><p class="nota" id="lunghezza"></p><p class="nota">Direzione e capo commessa hanno modifica su tutte le cartelle.</p></div>
   ${c.variante?'<div class="card"><p class="nota">Per le varianti non si genera il verbale: compaiono in quello della commessa madre.</p></div>':`<div class="card"><h2>Verbale</h2><div class="foglio"><iframe id="ant" title="anteprima del verbale" src="/verbale?anteprima&c=${c.codice}"></iframe></div><p><a class="btn" href="/verbale?c=${c.codice}" target="_blank">Apri il verbale ›</a></p><p class="nota">Nella finestra che si apre: «Salva in PDF / Stampa».</p></div>`}
   </div></div>`;
   anteprima();docs();
@@ -164,7 +164,8 @@ addEventListener("resize",scala);
 function anteprima(){
   scala();
   if($("conta"))$("conta").textContent=`${s.breve.length} di 40 caratteri · proposta automatica, controllala`;
-  $("albero").textContent=c.variante?`${c.numero} … (commessa madre)\n└ ${cartella()}`:`K:\\SICIET Commesse\\\n└ ${cartella()}\n`+CARTELLE.map(([n,chi])=>`   ├ ${n.padEnd(13)} ${chi}`).join("\n")+(s.cloud.length?`\n   └ Da_Cantiere   caricamento da fuori\n\nCopia su SharePoint: ${s.cloud.join(", ")}`:"");
+  if($("albero-t"))$("albero-t").textContent=STATI[c.codice]?.stato==="creata"?"Cartelle create sul file server":"Cosa verrà creato";
+  $("albero").textContent=c.variante?`${c.numero} … (commessa madre)\n└ ${cartella()}`:`K:\\SICIET Commesse\\\n└ ${cartella()}\n`+CARTELLE.map(([n,chi],i)=>`   ${i===CARTELLE.length-1&&!s.cloud.length?"└":"├"} ${n.padEnd(13)} ${chi}`).join("\n")+(s.cloud.length?`\n   └ Da_Cantiere   caricamento da fuori\n\nCopia su SharePoint: ${s.cloud.join(", ")}`:"");
   $("lunghezza").textContent=`Percorso della cartella: ${("K:\\SICIET Commesse\\"+(c.variante?c.numero+" …\\":"")+cartella()).length} caratteri${c.variante?" più il nome della commessa madre":""}.`;
 }
 const rigaDoc=i=>{const d=s.doc[i]||{},cella=(k,tipo="text",extra="")=>`<td><input type="${tipo}" data-doc="${i}" data-k="${k}" value="${esc(d[k])}" aria-label="${k} documento ${i+1}" ${extra} style="width:100%"></td>`;return `<tr>${cella("tipo","text",'list="tipi"')}${cella("data","date")}${cella("num")}${cella("note")}</tr>`};
