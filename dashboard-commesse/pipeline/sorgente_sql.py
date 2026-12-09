@@ -61,8 +61,11 @@ Q = {
     "fresco_doc_vendita": "SELECT MAX(TBModified) FROM MA_SaleDoc",
     "fresco_doc_acquisto": "SELECT MAX(TBModified) FROM MA_PurchaseDoc",
     "fresco_movimenti_magazzino": "SELECT MAX(TBModified) FROM MA_InventoryEntries",
-    "fatturato_su_ordini": ("SELECT Job, SUM(TaxableAmount) FROM MA_SaleDocDetail "
-                            "WHERE SaleOrdId IS NOT NULL AND SaleOrdId <> 0 GROUP BY Job"),
+    # le note di credito (partita con CreditNote = 1) tolgono dal fatturato: prima venivano sommate in positivo
+    "fatturato_su_ordini": ("SELECT d.Job, SUM(CASE WHEN p.CreditNote = '1' THEN -d.TaxableAmount ELSE d.TaxableAmount END) "
+                            "FROM MA_SaleDocDetail d LEFT JOIN MA_SaleDoc h ON h.SaleDocId = d.SaleDocId "
+                            "LEFT JOIN MA_PyblsRcvbls p ON p.PymtSchedId = h.PymtSchedId AND p.PymtSchedId <> 0 "
+                            "WHERE d.SaleOrdId IS NOT NULL AND d.SaleOrdId <> 0 GROUP BY d.Job"),
     # Fatture di acconto (tipo documento di vendita dedicato): la commessa è sulla riga, non sempre in testata
     "acconti_emessi": ("SELECT d.Job, h.DocumentDate, h.DocNo, SUM(d.TaxableAmount) FROM MA_SaleDocDetail d "
                        "JOIN MA_SaleDoc h ON h.SaleDocId = d.SaleDocId WHERE h.DocumentType = ? "
