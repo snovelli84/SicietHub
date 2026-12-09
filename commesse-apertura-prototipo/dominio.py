@@ -104,3 +104,19 @@ def sam_persone():
             if v.get("sAMAccountName")}
     _sam.update(quando=time.time(), dati=dati)
     return dati
+
+
+_mail = {"quando": 0.0, "dati": {}}
+
+
+def mail_persona(nome):
+    """Indirizzo mail (o, se manca, nome di accesso @siciet.it) dell'utenza attiva con quel nome, solo se unico (cache 10 minuti); altrimenti None."""
+    if time.time() - _mail["quando"] > 600 or not _mail["dati"]:
+        dati = {}
+        for v in cerca(f"(&{ATTIVI})", "givenName", "sn", "mail", "userPrincipalName"):
+            a = (v.get("mail") or v.get("userPrincipalName") or [""])[0].lower()   # senza «mail» in AD vale il nome di accesso
+            if a:
+                dati.setdefault(chiave(nome_di(v)), set()).add(a)
+        _mail.update(quando=time.time(), dati=dati)
+    trovati = _mail["dati"].get(chiave(nome), set())
+    return next(iter(trovati)) if len(trovati) == 1 else None

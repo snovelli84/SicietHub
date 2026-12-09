@@ -38,7 +38,7 @@ def indirizzi_validi(destinatari, conf):
     return out
 
 
-def costruisci(servizio, destinatari, oggetto, corpo, conf, rispondi_a=None):
+def costruisci(servizio, destinatari, oggetto, corpo, conf, rispondi_a=None, html=None, allegati=()):
     m = conf["mittenti"][servizio]
     msg = EmailMessage()
     msg["From"] = formataddr((m["nome"], m["da"]))
@@ -57,14 +57,19 @@ def costruisci(servizio, destinatari, oggetto, corpo, conf, rispondi_a=None):
     msg["Message-ID"] = make_msgid(domain=m["da"].split("@")[1])
     msg["X-SICIET-Servizio"] = servizio
     msg.set_content(corpo)
+    if html:
+        msg.add_alternative(html, subtype="html")
+    for nome, dati, tipo in allegati:           # (nome file, byte, «application/pdf»)
+        principale, _, sotto = tipo.partition("/")
+        msg.add_attachment(dati, maintype=principale, subtype=sotto or "octet-stream", filename=nome)
     return msg
 
 
-def invia(servizio, destinatari, oggetto, corpo, conf=None, rispondi_a=None, trasporto=smtplib.SMTP):
+def invia(servizio, destinatari, oggetto, corpo, conf=None, rispondi_a=None, trasporto=smtplib.SMTP, html=None, allegati=()):
     """Ritorna (inviata: bool, esito: str). Non solleva per problemi di rete: l'esito va nel registro."""
     conf = conf or carica()
     try:
-        msg = costruisci(servizio, destinatari, oggetto, corpo, conf, rispondi_a)
+        msg = costruisci(servizio, destinatari, oggetto, corpo, conf, rispondi_a, html, allegati)
     except (ValueError, KeyError) as e:
         return False, f"rifiutata: {e}"
     if not conf.get("invio_attivo"):

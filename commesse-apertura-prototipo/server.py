@@ -13,6 +13,7 @@ sys.path.append(str(QUI.parent / "pagamenti-fornitori"))
 from pagamenti import mago                      # noqa: E402  (collegamento in sola lettura)
 import dominio                                  # noqa: E402
 import archivio                                 # noqa: E402
+import avvisi                                   # noqa: E402
 import hmac                                     # noqa: E402
 import os                                       # noqa: E402
 import subprocess                               # noqa: E402
@@ -326,6 +327,22 @@ class Gestore(BaseHTTPRequestHandler):
             return self._invia(503, {"error": "Il verbale in PDF non è disponibile (manca Chromium)."})
         return self._invia(200, dati, "application/pdf")
 
+    def _avvisa(self, cod, testo):
+        """Mail di apertura (capo + commesse@), una sola volta, alla prima creazione. Mai bloccante."""
+        try:
+            sc = archivio.leggi(cod)
+            m = avvisi.VARIANTE.fullmatch(cod)
+            madre = (archivio.leggi(m[1]) or {}).get("dati") if m else None
+            try:
+                pdf = verbale_pdf(cod)
+            except Exception:                           # noqa: BLE001
+                pdf = None
+            riepilogo = avvisi.invia_tutte(cod, sc["dati"], testo, dominio.mail_persona, madre=madre, verbale=pdf)
+        except Exception as e:                          # noqa: BLE001
+            riepilogo = f"errore: {type(e).__name__}: {str(e)[:150]}"
+        with archivio._db(None) as c:
+            archivio._evento(c, "sistema", cod, "mail di apertura", riepilogo[:500])
+
     def _script(self, metodo, p):
         """Lo script del server: con la chiave, legge le richieste e risponde con l'esito. Chiuso se la chiave non è impostata."""
         k = chiave_script()
@@ -358,7 +375,10 @@ class Gestore(BaseHTTPRequestHandler):
                 return self._invia(200, rich)
             cod = p.rsplit("/", 1)[1]
             d = self._corpo()
+            prima = (archivio.leggi(cod) or {}).get("stato")
             archivio.esito(cod, d.get("stato", ""), str(d.get("testo", "")))
+            if d.get("stato") == "creata" and prima != "creata":
+                self._avvisa(cod, str(d.get("testo", "")))
             return self._invia(200, {"ok": True})
         except ValueError as e:
             return self._invia(400, {"error": str(e)})
