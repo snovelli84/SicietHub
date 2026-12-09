@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>ADF – rapporti dal campo</title>
+<meta name="theme-color" content="#1f4e8c">
+<meta name="robots" content="noindex, nofollow">
+<link rel="icon" href="icons/favicon-32.png" type="image/png" sizes="32x32">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="ADF campo">
+<style>
+:root{--brand:#1f4e8c;--bg:#f4f6f9;--card:#fff;--ink:#1b2430;--muted:#5a6676;--line:#dde3ea;--ok:#17794a;--ok-bg:#e3f4ea;--att:#9a5b00;--att-bg:#fdf0d5;--crit:#b3261e;--neutro:#eceff3}
+@media (prefers-color-scheme:dark){:root{--brand:#7fb0ee;--bg:#10151c;--card:#1a212b;--ink:#e8edf3;--muted:#9aa7b8;--line:#2c3644;--ok:#5fd394;--ok-bg:#16301f;--att:#f0b44c;--att-bg:#33270f;--crit:#ff8a80;--neutro:#242d39}}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:1.05rem/1.45 system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif}
+header{background:var(--card);border-bottom:1px solid var(--line);padding:.7rem 1rem;display:flex;justify-content:space-between;align-items:center;gap:.5rem;position:sticky;top:0;z-index:5}
+header h1{margin:0;font-size:1.1rem;color:var(--brand)}header small{color:var(--muted)}
+main{max-width:46rem;margin:0 auto;padding:.8rem}
+button,input,select,textarea{font:inherit}
+.btn{background:var(--brand);color:#fff;border:0;border-radius:12px;padding:.8rem 1.1rem;font-weight:600;cursor:pointer;min-height:3rem}
+body.scuro .btn,.btn.v{background:none;color:var(--brand);border:1px solid var(--brand)}
+.btn.g{width:100%;min-height:3.4rem}.btn:disabled{opacity:.5}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:.8rem 1rem;margin:.5rem 0}
+.c{display:block;width:100%;text-align:left;cursor:pointer;font:inherit;color:inherit}
+.c b.n{font-size:1.1rem}.sub{color:var(--muted);font-size:.92rem}
+.campo{display:flex;flex-direction:column;gap:.25rem;margin:.8rem 0}.campo>span{font-size:.9rem;color:var(--muted)}
+.campo input,.campo textarea{padding:.7rem;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);width:100%}
+.due{display:grid;grid-template-columns:1fr 1fr;gap:.6rem}
+.stati{display:grid;grid-template-columns:repeat(3,1fr);gap:.5rem}
+.stati label{border:2px solid var(--line);border-radius:12px;padding:.8rem .3rem;text-align:center;cursor:pointer;font-weight:600;background:var(--card)}
+.stati input{position:absolute;opacity:0}.stati label:has(input:checked){border-color:var(--brand);background:var(--neutro);color:var(--brand)}
+.foto{display:flex;flex-wrap:wrap;gap:.5rem;margin:.5rem 0}
+.foto div{position:relative;width:5.2rem;height:5.2rem;border-radius:10px;overflow:hidden;border:1px solid var(--line)}
+.foto img{width:100%;height:100%;object-fit:cover}
+.foto button{position:absolute;top:2px;right:2px;border:0;background:rgba(0,0,0,.6);color:#fff;border-radius:50%;width:1.7rem;height:1.7rem}
+.err{color:var(--crit);min-height:1.3rem}
+.coda{background:var(--att-bg);color:var(--att);padding:.6rem .9rem;border-radius:10px;margin:.5rem 0;display:flex;justify-content:space-between;align-items:center;gap:.5rem}
+.fatto{background:var(--ok-bg);color:var(--ok);padding:1rem;border-radius:12px;font-weight:600;margin:.8rem 0}
+.tag{display:inline-block;padding:.05rem .5rem;border-radius:999px;background:var(--neutro);font-size:.8rem}
+.tag.u{background:var(--att-bg);color:var(--att)}
+h2{margin:.4rem 0}
+</style>
+</head>
+<body>
+<header><div><h1>ADF – rapporti dal campo</h1><small id="chi"></small></div><button class="btn v" id="esci" hidden style="min-height:2.4rem;padding:.4rem .8rem">Esci</button></header>
+<main>
+<div class="coda" id="coda" hidden><span id="coda-t"></span><button class="btn v" id="coda-b" style="min-height:2.4rem;padding:.4rem .8rem">Invia ora</button></div>
+
+<section id="v-login" hidden>
+  <h2>Accesso</h2>
+  <form id="f-login" class="card">
+    <label class="campo"><span>Nome utente</span><input name="login" autocomplete="username" autocapitalize="none" required></label>
+    <label class="campo"><span>Password</span><input name="password" type="password" autocomplete="current-password" required></label>
+    <div class="err" id="e-login"></div>
+    <button class="btn g">Entra</button>
+  </form>
+</section>
+
+<section id="v-com" hidden><h2>Quale commessa?</h2><div id="com-btn"></div></section>
+
+<section id="v-elenco" hidden>
+  <div style="display:flex;justify-content:space-between;align-items:center;gap:.5rem"><h2 id="tit"></h2><button class="btn v" id="cambia" hidden style="min-height:2.4rem;padding:.4rem .8rem">Cambia</button></div>
+  <input type="search" id="cerca" placeholder="Cerca ODL, comune, impianto…" class="campo" style="width:100%;padding:.7rem;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);margin:.3rem 0">
+  <div class="sub" id="agg"></div>
+  <div id="odl-btn"></div>
+</section>
+
+<section id="v-form" hidden>
+  <button class="btn v" id="indietro" style="min-height:2.6rem">‹ Interventi</button>
+  <div class="card" id="testa" style="margin-top:.6rem"></div>
+  <form id="f" autocomplete="off">
+    <div class="campo"><span>Com'è andato l'intervento?</span>
+      <div class="stati"><label><input type="radio" name="stato" value="In corso">In corso</label><label><input type="radio" name="stato" value="Sospeso">Sospeso</label><label><input type="radio" name="stato" value="Completato" checked>Finito</label></div></div>
+    <div class="due"><label class="campo"><span>Giorno</span><input type="date" name="data" required></label>
+      <label class="campo"><span>Ore di lavoro (totali)</span><input type="number" name="ore" inputmode="decimal" step="0.5" min="0" max="500" placeholder="es. 8"></label></div>
+    <div class="due"><label class="campo"><span>Caposquadra</span><input name="caposquadra"></label><label class="campo"><span>Secondo tecnico</span><input name="secondo_tecnico"></label></div>
+    <label class="campo"><span>Attività svolte *</span><textarea name="attivita" rows="5" required placeholder="Cosa avete fatto, in ordine"></textarea></label>
+    <label class="campo"><span>Materiali usati</span><textarea name="materiali" rows="3" placeholder="Es. 2 connettori M8, 20 m guaina…"></textarea></label>
+    <label class="campo"><span>Problemi, cose da sapere</span><textarea name="note" rows="3" placeholder="Es. manca un accesso, serve tornare…"></textarea></label>
+    <div class="campo"><span>Foto</span><div class="foto" id="anteprime"></div>
+      <label class="btn v g" style="display:flex;align-items:center;justify-content:center">📷 Aggiungi foto<input type="file" id="file" accept="image/*,.pdf" multiple hidden></label></div>
+    <div class="err" id="err"></div>
+    <button class="btn g" id="invia">Invia all'ufficio</button>
+  </form>
+</section>
+
+<section id="v-fatto" hidden><div class="fatto" id="fatto-txt"></div><button class="btn g" id="altro">Altro intervento</button></section>
+</main>
+<script src="adf.js"></script>
+</body>
+</html>

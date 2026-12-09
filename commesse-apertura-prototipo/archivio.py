@@ -1,14 +1,15 @@
 """Archivio delle schede di apertura commessa: SQLite sul Mac mini, con registro delle modifiche e copie di sicurezza.
 Qui non si crea nulla sul file server: le richieste «in coda» le legge, più avanti, lo script del server."""
 import json
+import os
 import re
 import shutil
 import sqlite3
 import time
+import uuid
 from pathlib import Path
 
 QUI = Path(__file__).resolve().parent
-import os
 DATI = Path(os.environ.get("SICIET_APERTURA_DATI") or QUI / "dati-locali")
 CODICE = re.compile(r"S\d{4}[A-Z]{0,4}\d{0,3}")
 STATI = ("bozza", "in_coda", "creata", "errore", "gia_aperta")      # gia_aperta: gestita col vecchio sistema, non da aprire
@@ -27,7 +28,10 @@ def _db(percorso=None):
             rev INTEGER NOT NULL DEFAULT 0, team_rev INTEGER NOT NULL DEFAULT 0, esito TEXT NOT NULL DEFAULT '',
             aperta_il TEXT, aperta_da TEXT, aggiornata_il TEXT, aggiornata_da TEXT);
         CREATE TABLE IF NOT EXISTS eventi(id INTEGER PRIMARY KEY AUTOINCREMENT, quando TEXT NOT NULL, chi TEXT NOT NULL,
-            codice TEXT, azione TEXT NOT NULL, dettaglio TEXT);""")
+            codice TEXT, azione TEXT NOT NULL, dettaglio TEXT);
+        CREATE TABLE IF NOT EXISTS allegati(id INTEGER PRIMARY KEY AUTOINCREMENT, codice TEXT NOT NULL, nome TEXT NOT NULL, tipo TEXT NOT NULL DEFAULT '',
+            file TEXT NOT NULL, dimensione INTEGER NOT NULL, caricato_il TEXT NOT NULL, caricato_da TEXT NOT NULL DEFAULT '', copiato_il TEXT, copiato_in TEXT);
+        CREATE INDEX IF NOT EXISTS allegati_codice ON allegati(codice);""")
     return c
 
 
@@ -167,8 +171,90 @@ def esito(codice, stato, testo, chi="script", db=None):
 
 
 def richieste(db=None):
-    """Quello che lo script del server deve fare: commesse in coda, in errore (si riprovano) e team cambiati dopo la creazione."""
-    return [s for s in elenco(db) if s["stato"] in ("in_coda", "creata", "errore")]
+    """Quello che lo script del server deve fare: commesse in coda, in errore (si riprovano) e team cambiati dopo la creazione.
+    Ogni richiesta porta anche l'elenco dei documenti allegati, da mettere in 01_Amm."""
+    out = [s for s in elenco(db) if s["stato"] in ("in_coda", "creata", "errore")]
+    for s in out:
+        s["allegati"] = allegati_di(s["codice"], db)
+    return out
+
+
+# ---------- documenti allegati (offerte, ordini…): finiscono in 01_Amm della commessa ----------
+ESTENSIONI = {".pdf", ".doc", ".docx", ".xls", ".xlsx", ".xlsm", ".csv", ".txt", ".odt", ".ods", ".rtf", ".msg", ".eml", ".zip", ".jpg", ".jpeg", ".png", ".tif", ".tiff", ".p7m", ".dwg"}
+TIPI_DOC = ("Offerta", "Ordine", "Contratto", "Lettera d'incarico", "Altro")
+MAX_ALLEGATO = 50 * 1024 * 1024
+
+
+def nome_sicuro(nome):
+    base = os.path.basename(str(nome).replace("\\", "/"))
+    base = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "_", base, flags=re.U).strip(" .")
+    return base[:120] or "documento"
+
+
+def _vista(r):
+    return dict(id=r["id"], nome=r["nome"], tipo=r["tipo"], dimensione=r["dimensione"], caricato_il=r["caricato_il"], caricato_da=r["caricato_da"],
+                copiato_il=r["copiato_il"], copiato_in=r["copiato_in"])
+
+
+def allegati_di(codice, db=None):
+    with _db(db) as c:
+        return [_vista(r) for r in c.execute("SELECT * FROM allegati WHERE codice=? ORDER BY id", (codice,))]
+
+
+def aggiungi_allegato(codice, nome, tipo, dati, chi, db=None):
+    if not CODICE.fullmatch(codice):
+        raise ValueError("codice commessa non valido")
+    nome = nome_sicuro(nome)
+    ext = Path(nome).suffix.lower()
+    if ext not in ESTENSIONI:
+        raise ValueError(f"tipo di file non ammesso ({ext or 'senza estensione'})")
+    if not dati:
+        raise ValueError("file vuoto")
+    if len(dati) > MAX_ALLEGATO:
+        raise ValueError("file troppo grande (massimo 50 MB)")
+    tipo = tipo if tipo in TIPI_DOC else ""
+    rel = f"{codice}/{uuid.uuid4().hex[:12]}{ext}"
+    dest = DATI / "allegati" / rel
+    dest.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    dest.write_bytes(dati)
+    with _db(db) as c:
+        cur = c.execute("INSERT INTO allegati(codice, nome, tipo, file, dimensione, caricato_il, caricato_da) VALUES (?,?,?,?,?,?,?)",
+                        (codice, nome, tipo, rel, len(dati), _ora(), chi))
+        _evento(c, chi, codice, "documento allegato", f"{nome} ({len(dati) // 1024} KB)")
+    return next(a for a in allegati_di(codice, db) if a["id"] == cur.lastrowid)
+
+
+def allegato(allegato_id, db=None):
+    """-> (dati dell'allegato, percorso del file) o None."""
+    with _db(db) as c:
+        r = c.execute("SELECT * FROM allegati WHERE id=?", (allegato_id,)).fetchone()
+    return (dict(_vista(r), codice=r["codice"]), DATI / "allegati" / r["file"]) if r else None
+
+
+def elimina_allegato(allegato_id, chi, db=None):
+    with _db(db) as c:
+        r = c.execute("SELECT * FROM allegati WHERE id=?", (allegato_id,)).fetchone()
+        if not r:
+            raise ValueError("documento sconosciuto")
+        if r["copiato_il"]:
+            raise ValueError("il documento è già in 01_Amm sul file server: va tolto da lì")
+        c.execute("DELETE FROM allegati WHERE id=?", (allegato_id,))
+        _evento(c, chi, r["codice"], "documento tolto", r["nome"])
+    try:
+        (DATI / "allegati" / r["file"]).unlink()
+    except OSError:
+        pass
+    return r["codice"]
+
+
+def allegato_copiato(allegato_id, percorso, chi="script", db=None):
+    with _db(db) as c:
+        r = c.execute("SELECT codice, nome, copiato_il FROM allegati WHERE id=?", (allegato_id,)).fetchone()
+        if not r:
+            raise ValueError("documento sconosciuto")
+        if not r["copiato_il"]:
+            c.execute("UPDATE allegati SET copiato_il=?, copiato_in=? WHERE id=?", (_ora(), str(percorso)[:300], allegato_id))
+            _evento(c, chi, r["codice"], "documento copiato in 01_Amm", r["nome"])
 
 
 def registro(codice=None, n=50, db=None):

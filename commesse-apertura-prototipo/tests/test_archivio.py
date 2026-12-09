@@ -11,6 +11,7 @@ class Archivio(unittest.TestCase):
     def setUp(self):
         self.d = tempfile.mkdtemp()
         self.db = Path(self.d) / "t.db"
+        A.DATI = Path(self.d)                                  # i documenti di prova non vanno nei dati veri
 
     def test_salva_e_legge(self):
         s = A.salva("S2060", dict(cliente="ACME", breve="IMPIANTO", capo="ROSSI MARIO"), "amm", True, self.db)
@@ -68,6 +69,32 @@ class Archivio(unittest.TestCase):
     def test_registro(self):
         A.salva("S2060", dict(cliente="ACME"), "simone", True, self.db)
         self.assertEqual(A.registro("S2060", db=self.db)[0]["chi"], "simone")
+
+
+    def test_documenti_allegati_e_copia_in_01_amm(self):
+        a = A.aggiungi_allegato("S2058", "../../Offerta 123.pdf", "Offerta", b"%PDF-1.4 prova", "Amm", self.db)
+        self.assertEqual((a["nome"], a["tipo"], a["dimensione"], a["copiato_il"]), ("Offerta 123.pdf", "Offerta", 14, None))
+        with self.assertRaises(ValueError):
+            A.aggiungi_allegato("S2058", "virus.exe", "", b"x", "Amm", self.db)
+        with self.assertRaises(ValueError):
+            A.aggiungi_allegato("S2058", "vuoto.pdf", "", b"", "Amm", self.db)
+        with self.assertRaises(ValueError):
+            A.aggiungi_allegato("S20", "x.pdf", "", b"x", "Amm", self.db)
+        self.assertEqual(A.aggiungi_allegato("S2058", "x.pdf", "tipo-inventato", b"x", "Amm", self.db)["tipo"], "")
+        info, f = A.allegato(a["id"], self.db)
+        self.assertEqual(f.read_bytes(), b"%PDF-1.4 prova")
+        # lo script legge le richieste: ogni richiesta porta i suoi documenti
+        A.salva("S2058", dict(cliente="ACME", breve="PROVA", capo="ROSSI MARIO"), "t", True, self.db)
+        A.apri("S2058", "", "t", self.db)
+        r = [x for x in A.richieste(self.db) if x["codice"] == "S2058"][0]
+        self.assertEqual(len(r["allegati"]), 2)
+        A.allegato_copiato(a["id"], r"K:\\SICIET Commesse\\2058 ACME PROVA\\01_Amm\\Offerta 123.pdf", db=self.db)
+        r = [x for x in A.richieste(self.db) if x["codice"] == "S2058"][0]
+        self.assertTrue(r["allegati"][0]["copiato_il"])
+        with self.assertRaises(ValueError):                   # già in 01_Amm: non si toglie da qui
+            A.elimina_allegato(a["id"], "t", self.db)
+        A.elimina_allegato(r["allegati"][1]["id"], "t", self.db)
+        self.assertEqual(len(A.allegati_di("S2058", self.db)), 1)
 
 
 if __name__ == "__main__":

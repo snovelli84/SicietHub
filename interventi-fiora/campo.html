@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Interventi – dal campo</title>
+<link rel="icon" href="/design/logo/favicon-32.png">
+<link rel="stylesheet" href="/design/siciet.css">
+<style>
+[hidden]{display:none!important}
+main{max-width:46rem;margin:0 auto;padding:.8rem}
+button,input,select,textarea{font:inherit;font-size:1.05rem}
+.grande{width:100%;min-height:3.4rem;border-radius:12px;font-weight:600}
+.com{display:block;width:100%;text-align:left;margin:.5rem 0;padding:1rem 1.1rem;cursor:pointer}
+.com b{font-size:1.5rem;color:var(--brand)}
+.odl{display:block;width:100%;text-align:left;margin:.5rem 0;padding:.8rem 1rem;cursor:pointer;font:inherit;color:inherit}
+.odl .n{font-weight:700;font-size:1.1rem}
+.odl .sub{color:var(--muted);font-size:.92rem}
+.campo{display:flex;flex-direction:column;gap:.25rem;margin:.8rem 0}
+.campo>span{font-size:.9rem;color:var(--muted)}
+.campo input,.campo textarea,.campo select{padding:.7rem;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);width:100%}
+.due{display:grid;grid-template-columns:1fr 1fr;gap:.6rem}
+.stati{display:grid;grid-template-columns:repeat(3,1fr);gap:.5rem}
+.stati label{border:2px solid var(--line);border-radius:12px;padding:.8rem .3rem;text-align:center;cursor:pointer;font-weight:600;background:var(--card)}
+.stati input{position:absolute;opacity:0}
+.stati label:has(input:checked){border-color:var(--brand);background:var(--neutro-bg);color:var(--brand)}
+.foto{display:flex;flex-wrap:wrap;gap:.5rem;margin:.5rem 0}
+.foto div{position:relative;width:5.2rem;height:5.2rem;border-radius:10px;overflow:hidden;border:1px solid var(--line)}
+.foto img{width:100%;height:100%;object-fit:cover}
+.foto button{position:absolute;top:2px;right:2px;border:0;background:rgba(0,0,0,.6);color:#fff;border-radius:50%;width:1.7rem;height:1.7rem;cursor:pointer}
+.errore{color:var(--crit);min-height:1.3rem}
+.ok-box{background:var(--ok-bg);color:var(--ok);padding:1rem;border-radius:12px;margin:.8rem 0;font-weight:600}
+.prec{border-top:1px solid var(--line);padding:.5rem 0;font-size:.92rem}
+.barra{height:.5rem;background:var(--line);border-radius:4px;overflow:hidden;margin:.5rem 0}.barra i{display:block;height:100%;background:var(--brand);width:0}
+</style>
+</head>
+<body>
+<header><div class="top"><h1><span class="lockup"><img alt="" src="/design/logo/mark.png"><span class="rule" aria-hidden="true"></span><strong>Dal campo</strong></span></h1>
+<span class="agg" id="chi"></span></div></header>
+<main>
+<section id="v-com" hidden><h2>Quale commessa?</h2><div id="com-btn"></div></section>
+
+<section id="v-elenco" hidden>
+  <div style="display:flex;justify-content:space-between;align-items:center;gap:.5rem"><h2 style="margin:.3rem 0" id="tit"></h2><button class="btn vuoto" id="cambia" hidden>Cambia</button></div>
+  <input type="search" id="cerca" placeholder="Cerca ODL, comune, impianto…" class="grande" style="padding:.7rem;border:1px solid var(--line);background:var(--card);color:var(--ink);font-weight:400">
+  <div id="odl-btn"></div>
+</section>
+
+<section id="v-form" hidden>
+  <button class="btn vuoto" id="indietro">‹ Elenco interventi</button>
+  <div class="card" style="margin-top:.6rem"><div id="testa"></div></div>
+  <form id="f" autocomplete="off">
+    <div class="campo"><span>Com'è andato l'intervento?</span>
+      <div class="stati"><label><input type="radio" name="stato" value="In corso">In corso</label><label><input type="radio" name="stato" value="Sospeso">Sospeso</label><label><input type="radio" name="stato" value="Completato" checked>Finito</label></div></div>
+    <div class="due"><label class="campo"><span>Giorno</span><input type="date" name="data" required></label>
+      <label class="campo"><span>Ore di lavoro (totali)</span><input type="number" name="ore" inputmode="decimal" step="0.5" min="0" placeholder="es. 8"></label></div>
+    <div class="due"><label class="campo"><span>Caposquadra</span><input name="caposquadra" list="l-tec"></label>
+      <label class="campo"><span>Secondo tecnico</span><input name="secondo_tecnico" list="l-tec"></label></div>
+    <label class="campo"><span>Attività svolte *</span><textarea name="attivita" rows="5" required placeholder="Cosa avete fatto, in ordine"></textarea></label>
+    <label class="campo"><span>Materiali usati</span><textarea name="materiali" rows="3" placeholder="Es. 2 connettori M8, 20 m guaina… (se non erano a prezzario scrivilo)"></textarea></label>
+    <label class="campo"><span>Problemi, cose da sapere</span><textarea name="note" rows="3" placeholder="Es. manca un accesso, ritorno necessario, impianto sospeso…"></textarea></label>
+    <div class="campo"><span>Foto</span>
+      <div class="foto" id="anteprime"></div>
+      <label class="btn vuoto grande" style="display:flex;align-items:center;justify-content:center;cursor:pointer">📷 Aggiungi foto<input type="file" id="file" accept="image/*,.pdf" multiple hidden></label></div>
+    <div class="errore" id="err"></div>
+    <div class="barra" id="barra" hidden><i></i></div>
+    <button class="btn grande" id="invia">Invia all'ufficio</button>
+  </form>
+  <div id="precedenti"></div>
+</section>
+
+<section id="v-fatto" hidden>
+  <div class="ok-box" id="fatto-txt"></div>
+  <button class="btn grande" id="altro">Altro intervento</button>
+</section>
+</main>
+<datalist id="l-tec"></datalist>
+<script>
+"use strict";
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const dt=d=>d?d.split("-").reverse().join("/"):"";
+let COM="",COMMESSE=[],ODL=[],O=null,FOTO=[];
+async function api(url,opz={}){const r=await fetch(url,opz);const t=await r.text();let d={};try{d=JSON.parse(t)}catch{}if(!r.ok)throw new Error(d.error||"Errore "+r.status);return d}
+function vista(v){for(const x of["com","elenco","form","fatto"])$("#v-"+x).hidden=x!==v;scrollTo(0,0)}
+
+function listaCommesse(){COM="";history.replaceState(null,"",location.pathname);
+  $("#com-btn").innerHTML=COMMESSE.map(c=>`<button class="card com" data-c="${esc(c.codice)}"><b>${esc(c.codice)}</b><div>${esc(c.nome)}</div></button>`).join("");vista("com")}
+$("#com-btn").onclick=e=>{const b=e.target.closest("[data-c]");if(b)scegli(b.dataset.c)};
+async function scegli(c){COM=c;location.hash=c;const x=COMMESSE.find(k=>k.codice===c)||{};
+  $("#tit").innerHTML=`<b>${esc(c)}</b> <small class="muto">${esc(x.nome)}</small>`;$("#cambia").hidden=COMMESSE.length<2;
+  ODL=await api("/api/campo/odl?c="+c);disegna();vista("elenco")}
+$("#cambia").onclick=listaCommesse;
+function disegna(){const q=$("#cerca").value.toLowerCase();
+  const v=ODL.filter(o=>!q||[o.odl,o.oda,o.comune,o.impianto,o.intervento].join(" ").toLowerCase().includes(q));
+  $("#odl-btn").innerHTML=v.map(o=>`<button class="card odl" data-id="${o.id}"><div class="n">${esc(o.comune)} – ${esc(o.impianto)}</div>
+    <div>${esc(o.intervento)}</div><div class="sub">ODL ${esc(o.odl)} · ODA ${esc(o.oda)} · ${esc(o.stato)}${o.priorita&&o.priorita!=="Standard"?` · <b style="color:var(--crit)">${esc(o.priorita)}</b>`:""}${o.n_rapporti?` · ${o.n_rapporti} rapporti`:""}</div></button>`).join("")||'<p class="muto">Nessun intervento aperto.</p>'}
+$("#cerca").oninput=disegna;
+$("#odl-btn").onclick=e=>{const b=e.target.closest("[data-id]");if(b)apri(+b.dataset.id)};
+
+async function apri(id){O=ODL.find(o=>o.id===id);FOTO=[];anteprime();$("#err").textContent="";$("#barra").hidden=true;$("#invia").disabled=false;
+  const f=$("#f");f.reset();f.data.value=new Date().toISOString().slice(0,10);f.caposquadra.value=O.caposquadra;f.secondo_tecnico.value=O.secondo_tecnico;
+  if(O.stato!=="Da eseguire")f.stato.value=O.stato==="Completato"?"Completato":O.stato;
+  $("#testa").innerHTML=`<b style="font-size:1.1rem">${esc(O.comune)} – ${esc(O.impianto)}</b><div>${esc(O.intervento)}</div><div class="muto">ODL ${esc(O.odl)} · ODA ${esc(O.oda)}${O.data_fine_esecuzione?" · da fare entro il "+dt(O.data_fine_esecuzione):""}</div>`;
+  vista("form");
+  const pr=await api("/api/campo/rapporti/"+id).catch(()=>[]);
+  $("#precedenti").innerHTML=pr.length?`<h3>Già inviato per questo intervento</h3>`+pr.map(r=>`<div class="prec"><b>${dt(r.data)}</b> ${esc(r.stato)} – ${esc(r.creato_da)}<br>${esc(r.attivita)}</div>`).join(""):""}
+$("#indietro").onclick=()=>vista("elenco");
+
+/* foto: si riducono prima di mandarle (le foto del telefono sono enormi) */
+function riduci(file){return new Promise(ris=>{
+  if(file.type==="application/pdf")return ris(file);
+  const img=new Image(),u=URL.createObjectURL(file);
+  img.onload=()=>{const k=Math.min(1,1800/Math.max(img.width,img.height));const c=document.createElement("canvas");c.width=Math.round(img.width*k);c.height=Math.round(img.height*k);
+    c.getContext("2d").drawImage(img,0,0,c.width,c.height);URL.revokeObjectURL(u);
+    c.toBlob(b=>ris(b?new File([b],(file.name.replace(/\.\w+$/,"")||"foto")+".jpg",{type:"image/jpeg"}):file),"image/jpeg",.82)};
+  img.onerror=()=>{URL.revokeObjectURL(u);ris(file)};img.src=u})}
+function anteprime(){$("#anteprime").innerHTML=FOTO.map((f,i)=>`<div>${f.type.startsWith("image/")?`<img src="${URL.createObjectURL(f)}" alt="">`:`<span style="padding:.3rem;font-size:.8rem">PDF</span>`}<button type="button" data-x="${i}" aria-label="Togli">✕</button></div>`).join("")}
+$("#file").onchange=async e=>{for(const f of e.target.files)FOTO.push(await riduci(f));e.target.value="";anteprime()};
+$("#anteprime").onclick=e=>{const b=e.target.closest("[data-x]");if(b){FOTO.splice(+b.dataset.x,1);anteprime()}};
+
+$("#f").onsubmit=async e=>{e.preventDefault();$("#err").textContent="";const f=e.target;$("#invia").disabled=true;
+  const d=Object.fromEntries(new FormData(f));d.odl_id=O.id;
+  try{
+    const r=await api("/api/campo/rapporto",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(d)});
+    let ko=0;$("#barra").hidden=!FOTO.length;
+    for(let i=0;i<FOTO.length;i++){
+      try{await api(`/api/campo/foto/${r.id}?nome=${encodeURIComponent(FOTO[i].name||"foto.jpg")}`,{method:"POST",body:FOTO[i]})}catch{ko++}
+      $("#barra i").style.width=Math.round((i+1)/FOTO.length*100)+"%"}
+    $("#fatto-txt").textContent=ko?`Rapporto inviato, ma ${ko} foto non sono partite: mandale all'ufficio per mail.`:"Rapporto inviato all'ufficio. Grazie!";
+    vista("fatto")
+  }catch(x){$("#err").textContent=x.message;$("#invia").disabled=false}};
+$("#altro").onclick=async()=>{ODL=await api("/api/campo/odl?c="+COM);disegna();vista("elenco")};
+
+(async()=>{
+  const io=await api("/api/io").catch(()=>({ruolo:"ospite"}));
+  $("#chi").textContent=io.nome||"";
+  COMMESSE=await api("/api/commesse");
+  const v=await api("/api/campo/odl?c="+(COMMESSE[0]||{}).codice).catch(()=>[]);
+  $("#l-tec").innerHTML=[...new Set(v.flatMap(o=>[o.caposquadra,o.secondo_tecnico]).filter(Boolean))].sort().map(x=>`<option value="${esc(x)}">`).join("");
+  const h=location.hash.slice(1);COMMESSE.some(c=>c.codice===h)?scegli(h):COMMESSE.length===1?scegli(COMMESSE[0].codice):listaCommesse();
+})();
+</script>
+</body>
+</html>

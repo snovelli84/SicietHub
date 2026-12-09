@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Interventi – impostazioni</title>
+<link rel="icon" href="/design/logo/favicon-32.png">
+<link rel="stylesheet" href="/design/siciet.css">
+<style>
+[hidden]{display:none!important}
+main{max-width:1200px;margin:0 auto;padding:1rem}
+.griglia{display:grid;grid-template-columns:repeat(auto-fill,minmax(14rem,1fr));gap:.6rem .9rem;align-items:end}
+.griglia label{display:flex;flex-direction:column;gap:.2rem;font-size:.85rem;color:var(--muted)}
+.griglia .largo{grid-column:span 2}
+.msg{min-height:1.4rem;margin:.3rem 0}.msg.e{color:var(--crit)}.msg.o{color:var(--ok)}
+.riga{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;margin:.4rem 0}
+code{background:var(--neutro-bg);padding:.1rem .4rem;border-radius:4px}
+</style>
+</head>
+<body>
+<header><div class="top"><h1><span class="lockup"><img alt="" src="/design/logo/mark.png"><span class="rule" aria-hidden="true"></span><strong>Interventi – Impostazioni</strong></span></h1>
+<span class="agg"><a href="/" class="vai">‹ Interventi</a></span></div></header>
+<main>
+<div class="card"><h2>Commesse</h2>
+<p class="muto">Nome e titolo compaiono nelle schede e nell'intestazione del PDF del consuntivo. Ogni commessa ha il suo prezzario e i suoi interventi.</p>
+<div id="commesse"></div>
+<h3>Nuova commessa</h3>
+<form id="f-nuova" class="griglia"><label>Codice<input name="codice" placeholder="S2057" required pattern="S\d{4}[A-Za-z]{0,4}\d{0,3}"></label>
+<label class="largo">Nome<input name="nome" placeholder="Cliente – opera"></label><label class="largo">Titolo nel PDF<input name="titolo"></label><button class="btn">Aggiungi</button></form>
+<div class="msg" id="m-com"></div></div>
+
+<div class="card"><h2>Chi usa l'app</h2>
+<p class="muto">Chi entra dall'HUB vede tutto l'ufficio, salvo chi è segnato <b>campo</b>: quello vede solo la pagina dei tecnici (<a href="/campo"><code>/campo</code></a>), senza importi né prezzario. Gli amministratori (<span id="amm"></span>) vedono anche queste impostazioni.
+Per far entrare una persona va prima abilitata nell'HUB (servizio «SICIET Interventi Fiora»).</p>
+<div id="utenti"></div>
+<form id="f-utente" class="griglia"><label>Nome utente (es. mario.rossi)<input name="login" required></label><label>Nome e cognome<input name="nome"></label>
+<label>Ruolo<select name="ruolo"><option value="campo">campo (solo pagina tecnici)</option><option value="ufficio">ufficio</option></select></label><button class="btn">Salva</button></form>
+<div class="msg" id="m-ute"></div></div>
+
+<div class="card"><h2>Tecnici sul campo (hub.siciet.it/adf)</h2>
+<p class="muto">Utenti della pagina esterna per i tecnici: li crei qui, con la password che comunichi tu. Ognuno vede solo le commesse che gli assegni, senza importi. Se disattivi un tecnico o cambi la password, il suo telefono perde subito l'accesso.</p>
+<div class="riga"><b>Collegamento al servizio:</b> <span id="adf-stato" class="muto">…</span> <button class="btn vuoto" id="adf-sync">Sincronizza ora</button></div>
+<div id="adf-utenti"></div>
+<form id="f-adf" class="griglia"><label>Nome utente (es. mario.rossi)<input name="login" required></label><label>Nome e cognome<input name="nome" required></label>
+<div id="adf-com" class="riga"></div><button class="btn">Crea tecnico</button></form>
+<div class="msg" id="m-adf"></div><div id="adf-pw" hidden class="card" style="border:2px solid var(--att)"></div></div>
+
+<div class="card"><h2>Pagina interna per i tecnici</h2>
+<p>I tecnici scelgono la commessa e l'intervento, scrivono le attività, i materiali e allegano le foto: il rapporto arriva nella scheda dell'ODL (scheda «Dal campo»), da dove l'ufficio compila il consuntivo.</p>
+<p>Indirizzo: <code id="url-campo"></code> — aprilo dal telefono e mettilo nella schermata Home.</p></div>
+</main>
+<script>
+"use strict";
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+async function api(url,opz={}){const r=await fetch(url,opz);const t=await r.text();let d={};try{d=JSON.parse(t)}catch{}if(!r.ok)throw new Error(d.error||"Errore "+r.status);return d}
+const jp=(u,d,m="POST")=>api(u,{method:m,headers:{"Content-Type":"application/json"},body:JSON.stringify(d)});
+const dire=(id,t,ok)=>{const e=$(id);e.textContent=t;e.className="msg "+(ok?"o":"e")};
+$("#url-campo").textContent=location.origin+"/campo";
+async function carica(){
+  const d=await api("/api/impostazioni");$("#amm").textContent=d.amministratori.join(", ");
+  $("#commesse").innerHTML=d.commesse.map(c=>`<form class="griglia" data-cod="${esc(c.codice)}" style="border-top:1px solid var(--line);padding:.6rem 0">
+   <div><b style="font-size:1.3rem;color:var(--brand)">${esc(c.codice)}</b><div class="muto">${c.n_odl} interventi · ${c.n_voci} voci di prezzario</div></div>
+   <label class="largo">Nome<input name="nome" value="${esc(c.nome)}"></label><label class="largo">Titolo nel PDF<input name="titolo" value="${esc(c.titolo)}"></label>
+   <div class="riga"><button class="btn">Salva</button>
+   <label class="btn vuoto" style="cursor:pointer">Carica prezzario…<input type="file" accept=".xlsx" hidden data-carica="prezzario"></label>
+   <label class="btn vuoto" style="cursor:pointer">Carica elenco ODL…<input type="file" accept=".xlsx" hidden data-carica="elenco"></label></div></form>`).join("");
+  $("#utenti").innerHTML=d.utenti.length?`<table class="tab"><thead><tr><th>Utente</th><th>Nome</th><th>Ruolo</th><th></th></tr></thead><tbody>${d.utenti.map(u=>`<tr><td>${esc(u.login)}</td><td>${esc(u.nome)}</td><td>${esc(u.ruolo)}</td><td><button class="btn vuoto" data-togli="${esc(u.login)}">Togli</button></td></tr>`).join("")}</tbody></table>`:'<p class="muto">Nessuno impostato: tutti quelli che entrano vedono l\'ufficio.</p>';
+}
+$("#commesse").addEventListener("submit",async e=>{e.preventDefault();const f=e.target,d=Object.fromEntries(new FormData(f));
+  try{await jp("/api/impostazioni/commesse/"+f.dataset.cod,d,"PUT");dire("#m-com","Salvato.",1);carica()}catch(x){dire("#m-com",x.message)}});
+$("#commesse").addEventListener("change",async e=>{const i=e.target.closest("[data-carica]");if(!i||!i.files[0])return;
+  const cod=i.closest("form").dataset.cod,cosa=i.dataset.carica,file=i.files[0];
+  if(cosa==="prezzario"&&!confirm("Il prezzario di "+cod+" viene sostituito con questo file (i preferiti restano). I consuntivi già fatti non cambiano. Continuo?")){i.value="";return}
+  dire("#m-com","Carico "+file.name+"…",1);
+  try{const r=await api(`/api/impostazioni/commesse/${cod}/${cosa}?versione=${encodeURIComponent(file.name)}`,{method:"POST",body:file});dire("#m-com",cod+": "+r.messaggio,1);carica()}catch(x){dire("#m-com",x.message)}
+  i.value=""});
+$("#f-nuova").onsubmit=async e=>{e.preventDefault();try{await jp("/api/impostazioni/commesse",Object.fromEntries(new FormData(e.target)));e.target.reset();dire("#m-com","Commessa aggiunta.",1);carica()}catch(x){dire("#m-com",x.message)}};
+$("#f-utente").onsubmit=async e=>{e.preventDefault();try{await jp("/api/impostazioni/utenti",Object.fromEntries(new FormData(e.target)));e.target.reset();dire("#m-ute","Salvato.",1);carica()}catch(x){dire("#m-ute",x.message)}};
+$("#utenti").onclick=async e=>{const b=e.target.closest("[data-togli]");if(!b)return;try{await jp("/api/impostazioni/utenti",{login:b.dataset.togli,ruolo:""});carica()}catch(x){dire("#m-ute",x.message)}};
+
+let COMM=[];
+async function adf(){
+  const d=await api("/api/impostazioni/adf");
+  $("#adf-stato").textContent=!d.configurato?"non configurato (vedi tools/adf_config.py)":(d.stato.ultima?`${d.stato.ultima} – ${d.stato.esito}`:"in attesa del primo giro");
+  $("#adf-stato").className=d.stato.ok===false?"errore":"muto";
+  $("#adf-utenti").innerHTML=d.utenti.length?`<table class="tab"><thead><tr><th>Utente</th><th>Nome</th><th>Commesse</th><th>Stato</th><th></th></tr></thead><tbody>${d.utenti.map(u=>`<tr><td>${esc(u.login)}</td><td>${esc(u.nome)}</td><td>${esc(u.commesse.join(", "))}</td><td>${u.attivo?"attivo":"disattivato"}</td>
+   <td><button class="btn vuoto" data-pw="${esc(u.login)}">Nuova password</button> <button class="btn vuoto" data-att="${esc(u.login)}" data-val="${u.attivo?0:1}">${u.attivo?"Disattiva":"Riattiva"}</button></td></tr>`).join("")}</tbody></table>`:'<p class="muto">Nessun tecnico ancora.</p>';
+  const c=await api("/api/commesse");
+  $("#adf-com").innerHTML=c.map(x=>`<label style="flex-direction:row;gap:.3rem;align-items:center"><input type="checkbox" name="com" value="${esc(x.codice)}"> ${esc(x.codice)}</label>`).join("");
+}
+const mostraPw=(login,pw)=>{const b=$("#adf-pw");b.hidden=false;b.innerHTML=`<b>${esc(login)}</b> – password: <code style="font-size:1.3rem">${esc(pw)}</code><br><span class="muto">Comunicala al tecnico: qui non si rivede più. Se la perdi, ne generi una nuova.</span>`};
+$("#f-adf").onsubmit=async e=>{e.preventDefault();const f=e.target;
+  try{const r=await jp("/api/impostazioni/adf/utenti",{login:f.login.value,nome:f.nome.value,commesse:[...f.querySelectorAll("[name=com]:checked")].map(x=>x.value)});
+    f.reset();dire("#m-adf","Tecnico creato: parte dal prossimo collegamento col servizio.",1);mostraPw(r.utente.login,r.password);adf()}catch(x){dire("#m-adf",x.message)}};
+$("#adf-utenti").onclick=async e=>{const p=e.target.closest("[data-pw]"),a=e.target.closest("[data-att]");
+  try{if(p){if(!confirm("Cambiare la password di "+p.dataset.pw+"? Il suo telefono dovrà rientrare."))return;mostraPw(p.dataset.pw,(await jp(`/api/impostazioni/adf/utenti/${p.dataset.pw}/password`,{})).password)}
+    if(a){await jp(`/api/impostazioni/adf/utenti/${a.dataset.att}`,{attivo:a.dataset.val==="1"},"PUT");adf()}}catch(x){dire("#m-adf",x.message)}};
+$("#adf-sync").onclick=async()=>{$("#adf-stato").textContent="…";try{await jp("/api/impostazioni/adf/sync",{});adf()}catch(x){dire("#m-adf",x.message)}};
+adf().catch(x=>dire("#m-adf",x.message));
+carica().catch(x=>dire("#m-com",x.message));
+</script>
+</body>
+</html>

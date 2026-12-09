@@ -10,7 +10,7 @@
     Ogni giro (consigliato: ogni 5 minuti):
       1. chiede al Mac mini le richieste (GET /api/richieste, con la chiave);
       2. per ogni commessa principale «in coda» controlla le regole, crea la cartella, i gruppi CMnnnn_*,
-         i permessi, e scarica il PDF del verbale in 01_Amm;
+         i permessi, scarica il PDF del verbale in 01_Amm e copia lì i documenti allegati nel portale (offerte, ordini…);
       3. per le commesse già create, riallinea i membri dei gruppi se il team è cambiato
          e salva il nuovo PDF del verbale se c'è una nuova revisione;
       4. risponde al Mac mini con l'esito (POST /api/esito/<codice>).
@@ -91,6 +91,11 @@ try {
             finally { Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue }
         }
         return Invoke-RestMethod @p
+    }
+
+    function Save-MmFile([string]$Percorso, [string]$File) {
+        Invoke-WebRequest -Uri ($mm.BaseUrl.TrimEnd('/') + $Percorso) -Method GET -Headers @{ 'X-Chiave' = $chiave } `
+            -TimeoutSec ([int]($mm.TimeoutSec ?? 30) * 10) -OutFile $File | Out-Null
     }
 
     # Se il Mac mini non risponde o risponde in modo strano: nessuna modifica, nessun errore.
@@ -191,6 +196,47 @@ try {
         } catch {
             Write-CmLog "Verbale di $Codice non salvato: $($_.Exception.Message)" 'WARN'
             return $null
+        }
+    }
+
+
+    function Copia-Allegati($Rich, [string]$CartellaCommessa, [string]$Prefisso = '') {
+        # I documenti allegati nel portale (offerte, ordini…) vanno in 01_Amm. Un problema qui non blocca la commessa:
+        # il documento resta «in attesa» sul Mac mini e si riprova al giro dopo.
+        $lista = @($Rich.allegati | Where-Object { $_ -and -not $_.copiato_il })
+        if (-not $lista.Count) { return }
+        $amm = Join-Path $CartellaCommessa '01_Amm'
+        if (-not (Test-Path -LiteralPath $amm)) { Write-CmLog "$($Rich.codice) : 01_Amm non trovata in $CartellaCommessa, documenti non copiati." 'WARN'; return }
+        $base = [IO.Path]::GetFullPath($amm).TrimEnd('\') + '\'
+        foreach ($a in $lista) {
+            $dest = $null
+            try {
+                $nome = ([string]$a.nome -replace '[\\/:*?"<>|\x00-\x1f]', '_').Trim(' ', '.')
+                if (-not $nome) { throw 'nome del documento vuoto' }
+                if ($a.tipo -and $a.tipo -ne 'Altro' -and -not $nome.StartsWith([string]$a.tipo, [StringComparison]::OrdinalIgnoreCase)) { $nome = "$($a.tipo) - $nome" }
+                $nome = "$Prefisso$nome"
+                $dest = Join-Path $amm $nome
+                if (-not [IO.Path]::GetFullPath($dest).StartsWith($base, [StringComparison]::OrdinalIgnoreCase)) { throw "percorso fuori da 01_Amm: $dest" }
+                # già lì con la stessa dimensione (giro interrotto prima della risposta): basta confermare
+                $gia = (Test-Path -LiteralPath $dest) -and ((Get-Item -LiteralPath $dest).Length -eq [int64]$a.dimensione)
+                if (-not $gia) {
+                    $n = 2
+                    while (Test-Path -LiteralPath $dest) {
+                        $dest = Join-Path $amm ('{0} ({1}){2}' -f [IO.Path]::GetFileNameWithoutExtension($nome), $n, [IO.Path]::GetExtension($nome)); $n++
+                    }
+                    if (-not $Applica) { Write-CmLog "[simulazione] $($Rich.codice) : copierei il documento '$($a.nome)' in $dest."; continue }
+                    $tmp = "$dest.tmp"
+                    Save-MmFile "/api/allegato/$($a.id)" $tmp          # direttamente su file: i documenti possono essere grandi
+                    $ricevuti = (Get-Item -LiteralPath $tmp).Length
+                    if ($ricevuti -ne [int64]$a.dimensione) { throw "dimensione ricevuta diversa da quella attesa ($ricevuti invece di $($a.dimensione))" }
+                    Move-Item -LiteralPath $tmp -Destination $dest
+                    Write-CmLog "Documento copiato: $dest" 'CHANGE'
+                } elseif (-not $Applica) { continue }
+                Invoke-Mm 'POST' "/api/allegato-ok/$($a.id)" @{ percorso = $dest } | Out-Null
+            } catch {
+                Write-CmLog "$($Rich.codice) : documento '$($a.nome)' non copiato: $($_.Exception.Message)" 'WARN'
+                if ($dest) { Remove-Item -LiteralPath "$dest.tmp" -Force -ErrorAction SilentlyContinue }
+            }
         }
     }
 
@@ -297,6 +343,7 @@ try {
             Write-CmLog "Variante creata: $codMadre / $nome" 'CHANGE'
             if ($avvisi.Count) { Write-CmLog "$codice : $($avvisi -join '; ')" 'WARN' }
             Send-Esito $codice 'creata' ("Creata: $percorso" + $(if ($avvisi.Count) { ' · avvisi: ' + ($avvisi -join '; ') } else { '' }))
+            Copia-Allegati $Rich $percMadre "$codice - "
             return
         }
 
@@ -310,6 +357,7 @@ try {
                 if ($avvisi.Count) { Write-CmLog "$codice : $($avvisi -join '; ')" 'WARN' }
             } else { Write-CmLog "[simulazione] $codice : aggiornerei il team (rev $($Rich.team_rev))." }
         }
+        Copia-Allegati $Rich $percMadre "$codice - "
         Send-Esito $codice 'creata' ("Creata: " + (Join-Path $subRoot ([string]$voce.Nome)))
     }
 
@@ -368,6 +416,7 @@ try {
                 if (-not $verbale) { $avvisi.Add('verbale non salvato') }
                 $stato[$codice] = @{ Creata = $true; Nome = $nome; Numero = $numero; TeamRev = [int]$rich.team_rev; Rev = [int]$rich.rev }
                 Save-MmState $stato
+                Copia-Allegati $rich $percorso
                 Write-CmLog "Commessa creata: $nome" 'CHANGE'
                 Send-Esito $codice 'creata' ("Creata: $((Join-Path $cfg.RootPath $nome))" + $(if ($avvisi.Count) { ' · avvisi: ' + ($avvisi -join '; ') } else { '' }))
                 continue
@@ -391,6 +440,7 @@ try {
                     if (Save-Verbale $codice $percorso $numero ([int]$rich.rev)) { $voce.Rev = [int]$rich.rev; $stato[$codice] = $voce; Save-MmState $stato }
                 } else { Write-CmLog "[simulazione] $codice : salverei il verbale Rev $($rich.rev)." }
             }
+            Copia-Allegati $rich $percorso
             Send-Esito $codice 'creata' ("Creata: $((Join-Path $cfg.RootPath ([string]$voce.Nome)))")
         } catch {
             $msg = "Commessa $codice : $($_.Exception.Message)"

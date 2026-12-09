@@ -117,6 +117,7 @@ function scheda(){
    <div class="griglia"><label>Resp. offerta${scelta("offerta")}</label><label>Resp. commerciale${scelta("commerciale")}</label><label>Resp. tecnico elettrico${scelta("elettrico")}</label><label>Resp. tecnico meccanico${scelta("meccanico")}</label></div>
    <datalist id="persone">${PERSONE.map(p=>`<option>${esc(p)}</option>`).join("")}</datalist><datalist id="capi">${CAPI.map(p=>`<option>${esc(p)}</option>`).join("")}</datalist>
    ${c.variante?"":`<label>Eventuali commesse varianti (proposte da Mago)<textarea data-f="varianti" rows="3">${esc(s.varianti)}</textarea></label>`}</fieldset>
+  <div class="card" id="docs"></div>
   <fieldset class="card" ${IO.ruolo==="ospite"?"disabled":""}><h2>Team <span class="tag">Capo commessa</span></h2>
    <p class="riga"><input id="nuovo" list="persone" placeholder="Scrivi un cognome…" aria-label="persona da aggiungere"> <button class="btn vuoto" id="aggiungi">+ Aggiungi al team</button></p>
    <div class="tab"><table><thead><tr><th>Persona</th><th>Accesso</th><th>Dati economici</th><th></th></tr></thead><tbody>${s.team.map((x,i)=>`<tr><td>${esc(x.p)}</td><td><select data-team="${i}"><option value="RW" ${x.a==="RW"?"selected":""}>modifica</option><option value="R" ${x.a==="R"?"selected":""}>sola lettura</option></select></td><td><input type="checkbox" data-eco="${i}" ${x.eco?"checked":""} aria-label="economico ${esc(x.p)}"></td><td><button class="btn vuoto" data-togli="${i}">Togli</button></td></tr>`).join("")||'<tr><td colspan="4" class="nota">Nessuna persona nel team.</td></tr>'}</tbody></table></div>
@@ -126,7 +127,37 @@ function scheda(){
   <div class="card"><h2>Cosa verrà creato</h2><div class="albero" id="albero"></div><p class="nota" id="lunghezza"></p><p class="nota">Direzione e capo commessa hanno modifica su tutte le cartelle.</p></div>
   ${c.variante?'<div class="card"><p class="nota">Per le varianti non si genera il verbale: compaiono in quello della commessa madre.</p></div>':`<div class="card"><h2>Verbale</h2><div class="foglio"><iframe id="ant" title="anteprima del verbale" src="/verbale?anteprima&c=${c.codice}"></iframe></div><p><a class="btn" href="/verbale?c=${c.codice}" target="_blank">Apri il verbale ›</a></p><p class="nota">Nella finestra che si apre: «Salva in PDF / Stampa».</p></div>`}
   </div></div>`;
-  anteprima();
+  anteprima();docs();
+}
+const dimensione=n=>n>1048576?(n/1048576).toFixed(1)+" MB":Math.max(1,Math.round(n/1024))+" KB";
+async function docs(){
+  const cod=c.codice,amm=IO.ruolo==="amm",box=$("docs");if(!box)return;
+  let l=[];try{l=await prendi("/api/allegati/"+cod)}catch(e){box.innerHTML=`<h2>Documenti</h2><p class="nota">${esc(e.message)}</p>`;return}
+  if($("docs")!==box||c.codice!==cod)return;
+  box.innerHTML=`<h2>Documenti da allegare <span class="tag">Amministrazione</span></h2>
+   <p class="nota">Offerte, ordini, contratti… Vanno nella cartella <b>01_Amm</b> della commessa${c.variante?`, quella della madre S${c.numero}, con ${c.codice} davanti al nome`:""}: li copia lo script del file server${SERVER?.stato==="creata"||SERVER?.stato==="in_coda"?"":" appena la commessa viene creata"}.</p>
+   ${amm?`<div class="riga"><select id="doc-tipo" aria-label="Tipo di documento"><option value="">Tipo (facoltativo)</option>${["Offerta","Ordine","Contratto","Lettera d'incarico","Altro"].map(t=>`<option>${t}</option>`).join("")}</select>
+   <label class="btn vuoto" style="flex-direction:row;cursor:pointer;color:var(--brand)">Scegli i file…<input type="file" id="doc-file" multiple hidden></label> <span class="nota" id="doc-msg">oppure trascinali qui sotto</span></div>
+   <div id="doc-drop" style="border:2px dashed var(--line);border-radius:10px;padding:.9rem;text-align:center;color:var(--muted);margin:.4rem 0">Trascina qui i documenti</div>`:""}
+   <div class="tab"><table><tbody>${l.map(a=>`<tr><td>${a.tipo?`<span class="tag">${esc(a.tipo)}</span> `:""}<a href="/api/allegato/${a.id}" download>${esc(a.nome)}</a></td><td class="nota">${dimensione(a.dimensione)}</td>
+    <td class="nota">${esc(a.caricato_da)}<br>${esc((a.caricato_il||"").slice(0,16).replace("T"," "))}</td>
+    <td>${a.copiato_il?`<span class="tag ok" title="${esc(a.copiato_in||"")}">✓ in 01_Amm</span>`:`<span class="tag">in attesa di copia</span>`}</td>
+    <td>${amm&&!a.copiato_il?`<button class="btn vuoto" data-doc-togli="${a.id}" style="min-height:2rem" aria-label="Togli ${esc(a.nome)}">✕</button>`:""}</td></tr>`).join("")||'<tr><td class="nota">Nessun documento allegato.</td></tr>'}</tbody></table></div>`;
+  if(!amm)return;
+  const invia=async files=>{
+    for(const f of files){
+      $("doc-msg").textContent=`Carico ${f.name}…`;
+      try{
+        const r=await fetch(`/api/allegati/${cod}?nome=${encodeURIComponent(f.name)}&tipo=${encodeURIComponent($("doc-tipo").value)}`,{method:"POST",body:f});
+        const j=await r.json();if(!r.ok)throw new Error(j.error||"Errore");
+      }catch(e){$("doc-msg").textContent=`${f.name}: ${e.message}`;return docs.errore=e.message}
+    }
+    docs();
+  };
+  $("doc-file").onchange=e=>invia([...e.target.files]);
+  const dr=$("doc-drop");dr.ondragover=e=>{e.preventDefault();dr.style.borderColor="var(--brand)"};dr.ondragleave=()=>dr.style.borderColor="";dr.ondrop=e=>{e.preventDefault();dr.style.borderColor="";invia([...e.dataTransfer.files])};
+  box.onclick=async e=>{const b=e.target.closest("[data-doc-togli]");if(!b||!confirm("Togliere il documento?"))return;
+    try{await mandare("/api/allegato/"+b.dataset.docTogli,"DELETE");docs()}catch(x){$("doc-msg").textContent=x.message}};
 }
 function scala(){const f=document.querySelector(".foglio");if(f)f.style.setProperty("--k",f.clientWidth/794)}
 addEventListener("resize",scala);

@@ -16,7 +16,7 @@ import archivio                                 # noqa: E402
 import hmac                                     # noqa: E402
 import os                                       # noqa: E402
 import subprocess                               # noqa: E402
-from urllib.parse import unquote                # noqa: E402
+from urllib.parse import parse_qs, quote, unquote, urlsplit   # noqa: E402
 
 AMMESSI = {"127.0.0.1", "10.10.60.14", "10.10.60.2"}   # Mac mini e PC di Simone: niente password
 SQL = """select j.Job, j.Description, c.CompanyName, j.GroupCode, j.TBCreated
@@ -153,7 +153,7 @@ class Gestore(BaseHTTPRequestHandler):
 
     def do_GET(self):
         p = self.path.split("?")[0]
-        if p.startswith("/api/richieste") or p.startswith("/api/verbale/"):
+        if p.startswith("/api/richieste") or p.startswith("/api/verbale/") or (p.startswith("/api/allegato/") and self.headers.get("X-Chiave")):
             return self._script("GET", p)
         if self.client_address[0] not in AMMESSI:
             return self._invia(403, {"error": "Non accessibile da questa postazione."})
@@ -191,6 +191,19 @@ class Gestore(BaseHTTPRequestHandler):
                 mie = {r["numero"] for r in righe if self._mie(io, r) and not r["variante"]}
                 righe = [r for r in righe if r["numero"] in mie]
             return self._invia(200, righe)
+        m = re.fullmatch(r"/api/allegati/(S\d{4}[A-Z]{0,4}\d{0,3})", p)
+        if m:
+            if io["ruolo"] == "capo" and not self._autorizza_capo(io, m[1]):
+                return self._invia(403, {"error": "Non è una tua commessa."})
+            return self._invia(200, archivio.allegati_di(m[1]))
+        m = re.fullmatch(r"/api/allegato/(\d+)", p)
+        if m:
+            r = archivio.allegato(int(m[1]))
+            if not r or not r[1].is_file():
+                return self._invia(404, {"error": "Documento non trovato."})
+            if io["ruolo"] == "capo" and not self._autorizza_capo(io, r[0]["codice"]):
+                return self._invia(403, {"error": "Non è una tua commessa."})
+            return self._download(*r)
         if p == "/api/schede":
             stati = {s["codice"]: {k: s[k] for k in ("stato", "rev", "team_rev", "esito", "aperta_il", "aggiornata_il")} for s in archivio.elenco()}
             return self._invia(200, stati)
@@ -207,6 +220,18 @@ class Gestore(BaseHTTPRequestHandler):
             tipo = {"css": "text/css; charset=utf-8", "svg": "image/svg+xml", "png": "image/png"}[m[2]]
             return self._invia(200, (DESIGN / m[1]).read_bytes(), tipo)
         return self._invia(404, {"error": "Richiesta sconosciuta."})
+
+    def _download(self, a, f):
+        nome = a["nome"].encode("ascii", "ignore").decode() or "documento"
+        dati = f.read_bytes()
+        self.send_response(200)
+        self.send_header("Content-Type", "application/octet-stream")
+        self.send_header("Content-Length", str(len(dati)))
+        self.send_header("Content-Disposition", f"attachment; filename=\"{nome}\"; filename*=UTF-8''{quote(a['nome'])}")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(dati)
 
     def _autorizza_capo(self, io, codice):
         try:
@@ -227,8 +252,11 @@ class Gestore(BaseHTTPRequestHandler):
 
     def do_POST(self):
         p = self.path.split("?")[0]
-        if p.startswith("/api/esito/"):
+        if p.startswith("/api/esito/") or p.startswith("/api/allegato-ok/"):
             return self._script("POST", p)
+        return self._scrivi()
+
+    def do_DELETE(self):
         return self._scrivi()
 
     def _scrivi(self):
@@ -236,6 +264,8 @@ class Gestore(BaseHTTPRequestHandler):
         if io["ruolo"] == "ospite":
             return self._invia(403, {"error": "Per modificare apri la pagina da hub.siciet.it."})
         p = self.path.split("?")[0]
+        if p.startswith("/api/allegati/") or p.startswith("/api/allegato/"):
+            return self._allegati(io, p)
         m = re.fullmatch(r"/api/(scheda|apri|gia)/(S\d{4}[A-Z]{0,4}\d{0,3})", p)
         if not m:
             return self._invia(404, {"error": "Richiesta sconosciuta."})
@@ -261,6 +291,28 @@ class Gestore(BaseHTTPRequestHandler):
         except ValueError as e:
             return self._invia(400, {"error": str(e)})
 
+    def _allegati(self, io, p):
+        """Carica e toglie documenti: solo l'Amministrazione. Il corpo della richiesta è il file stesso."""
+        if io["ruolo"] != "amm":
+            return self._invia(403, {"error": "I documenti li allega l'Amministrazione."})
+        chi = io["nome"] or io["login"]
+        try:
+            m = re.fullmatch(r"/api/allegati/(S\d{4}[A-Z]{0,4}\d{0,3})", p)
+            if m and self.command == "POST":
+                q = parse_qs(urlsplit(self.path).query)
+                n = int(self.headers.get("Content-Length") or 0)
+                if n > archivio.MAX_ALLEGATO:
+                    raise ValueError("file troppo grande (massimo 50 MB)")
+                a = archivio.aggiungi_allegato(m[1], unquote((q.get("nome") or [""])[0]), (q.get("tipo") or [""])[0], self.rfile.read(n), chi)
+                return self._invia(200, a)
+            m = re.fullmatch(r"/api/allegato/(\d+)", p)
+            if m and self.command == "DELETE":
+                cod = archivio.elimina_allegato(int(m[1]), chi)
+                return self._invia(200, archivio.allegati_di(cod))
+        except ValueError as e:
+            return self._invia(400, {"error": str(e)})
+        return self._invia(404, {"error": "Richiesta sconosciuta."})
+
     def _pdf_verbale(self, p):
         m = re.fullmatch(r"/api/verbale/(S\d{4}[A-Z]{0,4}\d{0,3})\.pdf", p)
         if not m or not archivio.leggi(m[1]):
@@ -284,6 +336,16 @@ class Gestore(BaseHTTPRequestHandler):
         try:
             if metodo == "GET" and p.startswith("/api/verbale/"):
                 return self._pdf_verbale(p)
+            m = re.fullmatch(r"/api/allegato/(\d+)", p)
+            if metodo == "GET" and m:
+                r = archivio.allegato(int(m[1]))
+                if not r or not r[1].is_file():
+                    return self._invia(404, {"error": "Documento non trovato."})
+                return self._download(*r)
+            m = re.fullmatch(r"/api/allegato-ok/(\d+)", p)
+            if metodo == "POST" and m:
+                archivio.allegato_copiato(int(m[1]), str(self._corpo().get("percorso", "")))
+                return self._invia(200, {"ok": True})
             if metodo == "GET":
                 rich = archivio.richieste()
                 try:                                # nome della persona -> utenza del dominio (sAMAccountName)

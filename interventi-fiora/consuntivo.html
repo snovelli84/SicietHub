@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<title>Consuntivo</title>
+<style>
+@page{size:A4 landscape;margin:10mm}
+*{box-sizing:border-box}
+body{margin:0;font:9pt/1.3 Calibri,Carlito,Arial,sans-serif;color:#000;background:#fff}
+.pag{width:277mm;margin:0 auto;padding:4mm 0}
+.testa{display:flex;justify-content:space-between;align-items:flex-start;gap:10mm}
+.testa h1{font-size:11pt;margin:0 0 2mm;max-width:190mm}
+.testa .num{border:1px solid #000;padding:1mm 3mm;min-width:55mm}
+.testa .num div{display:flex;justify-content:space-between;gap:6mm}
+.titolo{text-align:center;font-weight:700;font-size:12pt;margin:3mm 0;letter-spacing:.05em}
+.sez{background:#ffff99;border:1px solid #000;font-weight:700;padding:1mm 2mm;margin-top:3mm}
+table{border-collapse:collapse;width:100%}
+td,th{border:1px solid #000;padding:1mm 1.5mm;vertical-align:top}
+.info td:first-child{width:62mm;font-weight:700;background:#f2f2f2}
+th{background:#ffff99;font-size:8pt;text-align:center}
+td.n{text-align:right;white-space:nowrap}
+td.c{text-align:center}
+tr.tot td{font-weight:700;background:#f2f2f2}
+.bozza{position:fixed;top:45%;left:20%;font-size:90pt;color:rgba(200,0,0,.12);transform:rotate(-20deg);font-weight:700;pointer-events:none}
+.piede{margin-top:4mm;font-size:8pt;color:#444}
+thead{display:table-header-group}tr{page-break-inside:avoid}
+</style>
+</head>
+<body>
+<div class="pag" id="pag"></div>
+<script>
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const num=(n,d=2)=>Number(n).toLocaleString("it-IT",{minimumFractionDigits:d,maximumFractionDigits:d});
+const eur=n=>num(n)+" €";
+const dt=d=>d?d.split("-").reverse().join("/"):"";
+(async()=>{
+  const id=new URLSearchParams(location.search).get("id");
+  const o=await (await fetch("/api/odl/"+encodeURIComponent(id))).json();
+  const com=(await (await fetch("/api/commesse")).json()).find(c=>c.codice===o.commessa)||{};
+  const sq=[o.caposquadra,o.secondo_tecnico].filter(Boolean).join(", ");
+  const pc=s=>s?num(Math.abs(s)*100)+"%"+(s<0?" (+)":""):"";
+  const righe=o.righe.map(r=>`<tr><td class="c">${dt(r.data)}</td><td>${esc(r.descrizione)}${r.materiale?" (materiale fuori prezzario)":""}</td><td class="c">${esc(r.codice)}</td><td class="c">${esc(r.um)}</td>
+   <td class="n">${num(r.quantita)}</td><td class="n">${r.materiale?"":num(r.prezzo)}</td><td class="n">${r.materiale?"":pc(r.sconto1)}</td><td class="n">${r.materiale?"":pc(r.sconto2)}</td>
+   <td class="n">${num(r.netto_unitario)}</td><td class="n">${num(r.importo_lordo)}</td><td class="n">${num(r.importo_netto)}</td><td>${esc(r.nota)}</td></tr>`).join("");
+  document.getElementById("pag").innerHTML=`${o.emesso?"":'<div class="bozza">BOZZA</div>'}
+  <div class="testa"><div><h1>${esc(com.titolo||com.nome||o.commessa)}</h1><div>Commessa ${esc(o.commessa)}</div></div>
+   <div class="num"><div><b>CONSUNTIVO n°</b><span>${o.emesso?o.n_consuntivo:"bozza"}</span></div><div><b>DATA</b><span>${dt(o.data_consuntivo||new Date().toISOString().slice(0,10))}</span></div></div></div>
+  <div class="titolo">RESOCONTO INTERVENTO</div>
+  <div class="sez">1 – INFORMAZIONI GENERALI</div>
+  <table class="info">
+   <tr><td>Riferimento interno</td><td>${esc(o.commessa)}${o.pos?" – pos. "+esc(o.pos):""}</td></tr>
+   <tr><td>Numero O.D.L.</td><td>${esc(o.odl)}</td></tr>
+   <tr><td>Numero O.D.A.</td><td>${esc(o.oda)}</td></tr>
+   <tr><td>Data richiesta intervento</td><td>${dt(o.data_richiesta)}</td></tr>
+   <tr><td>Zona interessata dall'intervento</td><td>${esc(o.comune)}</td></tr>
+   <tr><td>Denominazione impianto</td><td>${esc(o.impianto)}</td></tr>
+   <tr><td>Componenti squadra</td><td>${esc(sq)}</td></tr>
+   <tr><td>Descrizione attività richieste</td><td>${esc(o.intervento)}</td></tr>
+  </table>
+  <div class="sez">2 – DETTAGLIO LAVORAZIONI</div>
+  <table><thead><tr><th>DATA</th><th>DESCRIZIONE LAVORAZIONI</th><th>Codice prezzario</th><th>U.M.</th><th>Quantità</th><th>Prezzo unitario lordo</th><th>Sconto</th><th>Sconto 2</th><th>Prezzo unitario netto</th><th>Importo totale lordo</th><th>Importo totale netto</th><th>Note</th></tr></thead>
+  <tbody>${righe}<tr class="tot"><td colspan="9">TOTALE</td><td class="n">${num(o.totale_lordo)}</td><td class="n">${num(o.totale_netto)}</td><td></td></tr></tbody></table>
+  <div class="piede">Importi in euro.</div>`;
+  document.title=`Consuntivo ${o.emesso?o.n_consuntivo:"bozza"} – ODL ${o.odl}`;
+  document.body.classList.add("pronto");
+})();
+</script>
+</body>
+</html>

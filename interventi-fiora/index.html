@@ -1,0 +1,304 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SICIET Interventi Fiora</title>
+<link rel="icon" href="/design/logo/favicon-32.png">
+<link rel="stylesheet" href="/design/siciet.css">
+<style>
+[hidden]{display:none!important}
+button.card{display:block}
+.agg{display:flex;gap:.9rem;align-items:center;flex-wrap:wrap;justify-content:flex-end}
+main{max-width:1840px;margin:0 auto;padding:1rem}
+.comandi{display:flex;flex-wrap:wrap;gap:.5rem .75rem;align-items:center;margin:.75rem 0}
+.comandi input[type=search]{min-width:16rem}
+.sx{text-align:left}
+tr.clic{cursor:pointer}tr.clic:hover{background:var(--neutro-bg)}
+.griglia{display:grid;grid-template-columns:repeat(auto-fill,minmax(15rem,1fr));gap:.6rem .9rem}
+.griglia label{display:flex;flex-direction:column;gap:.2rem;font-size:.85rem;color:var(--muted)}
+.griglia input,.griglia select,.griglia textarea{font-size:1rem}
+.griglia .largo{grid-column:1/-1}
+dialog{max-width:min(96vw,1200px);width:100%;border:1px solid var(--line);border-radius:var(--raggio);background:var(--card);color:var(--ink);padding:1rem 1.25rem}
+dialog::backdrop{background:rgba(0,0,0,.45)}
+.testata{display:flex;flex-wrap:wrap;gap:.5rem 1rem;align-items:baseline;justify-content:space-between}
+.testata h2{margin:0}
+.dx{text-align:right}
+td input,td select{width:100%;min-width:4rem}
+td input.q{width:6rem;text-align:right}
+.risultati{max-height:16rem;overflow:auto;border:1px solid var(--line);border-radius:8px;margin:.4rem 0}
+.risultati div{display:grid;grid-template-columns:9rem 1fr 4rem 7rem 2rem;gap:.5rem;padding:.35rem .6rem;border-bottom:1px solid var(--line);cursor:pointer;align-items:center}
+.risultati div:hover{background:var(--neutro-bg)}
+.risultati .cod{font-family:ui-monospace,Menlo,monospace;font-size:.85rem}
+.star{border:0;background:none;cursor:pointer;font-size:1.1rem;color:var(--muted)}.star.on{color:#d9a400}
+.tot{display:flex;gap:1.5rem;justify-content:flex-end;font-size:1.05rem;margin:.6rem 0}
+.errore{color:var(--crit);min-height:1.3rem;margin:.3rem 0}
+.allegato{display:flex;gap:.75rem;align-items:center;padding:.4rem 0;border-bottom:1px solid var(--line)}
+.allegato .nome{flex:1}
+.drop{border:2px dashed var(--line);border-radius:var(--raggio);padding:1rem;text-align:center;color:var(--muted);margin:.6rem 0}
+.drop.su{border-color:var(--brand);color:var(--brand)}
+.registro{font-size:.85rem;color:var(--muted)}
+.registro div{padding:.15rem 0}
+.sola{background:var(--att-bg);color:var(--att);padding:.5rem .9rem;border-radius:8px;margin:.5rem 0}
+</style>
+</head>
+<body>
+<header><div class="top"><h1><span class="lockup"><img alt="" src="/design/logo/mark.png"><span class="rule" aria-hidden="true"></span><strong>Interventi Fiora</strong></span></h1>
+<span class="agg"><span id="com-tit"></span> <button class="btn vuoto" id="cambia" hidden>Cambia commessa</button> <a class="vai" href="/campo" id="l-campo">Pagina tecnici</a> <a class="vai" href="/impostazioni" id="l-imp" hidden>Impostazioni</a> <span id="chi"></span></span></div></header>
+<main id="scelta" hidden>
+<h2>Per quale commessa vuoi lavorare?</h2>
+<div class="griglia" id="com-btn" style="grid-template-columns:repeat(auto-fill,minmax(18rem,1fr))"></div>
+</main>
+<main id="lavoro" hidden>
+<div id="sola" class="sola" hidden>Sei in sola lettura: per modificare apri la pagina da hub.siciet.it.</div>
+<div class="indicatori" id="kpi"></div>
+<div class="comandi">
+  <input type="search" id="cerca" placeholder="Cerca ODL, ODA, comune, impianto…" aria-label="Cerca">
+  <span class="filtri" id="filtri"></span>
+  <span style="flex:1"></span>
+  <button class="btn" id="btn-esporta" title="Elenco in formato CSV">Esporta elenco</button>
+  <button class="btn" id="nuovo">+ Nuovo intervento</button>
+</div>
+<div class="card scorre"><table id="tab"><thead><tr>
+<th>Pos.</th><th>ODL</th><th>ODA</th><th>Richiesta</th><th>Fine esecuzione</th><th>Comune</th><th>Impianto</th><th>Intervento</th><th>Priorità</th><th>Stato</th><th>Cons.</th><th class="n">Importo</th><th class="n">SAL</th><th class="n">Delta</th>
+</tr></thead><tbody></tbody></table></div>
+</main>
+
+<dialog id="dnuovo"><form method="dialog" id="fnuovo">
+<h2>Nuovo intervento</h2>
+<p class="muto">I dati dell'apertura intervento, come arrivano nella mail di Fiora.</p>
+<div class="griglia">
+<label>ODL<input name="odl" required inputmode="numeric" pattern="\d{6,12}" placeholder="911986858"></label>
+<label>ODA<input name="oda" placeholder="4500123456"></label>
+<label>Data richiesta<input type="date" name="data_richiesta"></label>
+<label>Data fine esecuzione<input type="date" name="data_fine_esecuzione"></label>
+<label>Comune<input name="comune" list="l-comuni"></label>
+<label>Priorità<select name="priorita"><option>Standard</option><option>Urgente</option><option>Emergenza</option></select></label>
+<label class="largo">Descrizione impianto<input name="impianto"></label>
+<label class="largo">Descrizione intervento<textarea name="intervento" rows="3"></textarea></label>
+</div>
+<div class="errore" id="e-nuovo"></div>
+<div style="display:flex;gap:.5rem;justify-content:flex-end"><button type="button" class="btn vuoto" data-chiudi>Annulla</button><button class="btn">Crea</button></div>
+</form></dialog>
+
+<dialog id="scheda"></dialog>
+<datalist id="l-comuni"></datalist><datalist id="l-tecnici"></datalist>
+
+<script>
+"use strict";
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const eur=n=>n==null?"":Number(n).toLocaleString("it-IT",{style:"currency",currency:"EUR"});
+const dt=d=>d?d.split("-").reverse().join("/"):"";
+const STATI=["Da eseguire","In corso","Sospeso","Completato"];
+const TAGSTATO={"Da eseguire":"",  "In corso":"att","Sospeso":"crit","Completato":"ok"};
+let NUOVI={},COM="",COMMESSE=[],IO={ruolo:"ospite"},ODL=[],FILTRO="",CERCA="",APERTO=null,RIGHE=[],SALVATO=true;
+const puoi=()=>IO.ruolo!=="ospite";
+
+async function api(url,opz={}){
+  const r=await fetch(url,opz);
+  const t=await r.text();let d={};try{d=JSON.parse(t)}catch{}
+  if(!r.ok)throw new Error(d.error||("Errore "+r.status));
+  return d;
+}
+const jput=(u,d,m="PUT")=>api(u,{method:m,headers:{"Content-Type":"application/json"},body:JSON.stringify(d)});
+
+async function carica(){
+  [ODL,NUOVI]=await Promise.all([api("/api/odl?c="+COM),api("/api/rapporti-nuovi?c="+COM)]);
+  disegna();
+}
+function disegna(){
+  const tot=ODL.reduce((s,o)=>s+(o.importo||0),0), sal=ODL.reduce((s,o)=>s+(o.importo_sal||0),0);
+  const n=s=>ODL.filter(o=>o.stato===s).length;
+  $("#kpi").innerHTML=[["Interventi",ODL.length,""],["Da eseguire",n("Da eseguire"),""],["In corso / sospesi",n("In corso")+n("Sospeso"),""],["Completati",n("Completato"),""],
+    ["Consuntivato",eur(tot),"importo dei consuntivi"],["Contabilizzato su SAL",eur(sal),"differenza "+eur(sal-ODL.filter(o=>o.importo_sal!=null).reduce((s,o)=>s+(o.importo||0),0))]]
+    .map(k=>`<div class="kpi"><div class="et">${k[0]}</div><div class="val">${k[1]}</div><div class="sub">${k[2]}</div></div>`).join("");
+  $("#filtri").innerHTML=["Tutti",...STATI].map(s=>`<button type="button" class="${(FILTRO||"Tutti")===s?"on":""}" data-f="${s}">${s}</button>`).join("");
+  const c=CERCA.toLowerCase();
+  const v=ODL.filter(o=>(!FILTRO||o.stato===FILTRO)&&(!c||[o.odl,o.oda,o.comune,o.impianto,o.intervento,o.caposquadra,o.secondo_tecnico].join(" ").toLowerCase().includes(c)));
+  $("#tab tbody").innerHTML=v.map(o=>`<tr class="clic" data-id="${o.id}"><td>${esc(o.pos)}</td><td><b>${esc(o.odl)}</b>${NUOVI[o.id]?` <span class="tag att" title="Rapporto dal campo da leggere">campo</span>`:""}</td><td>${esc(o.oda)}</td><td>${dt(o.data_richiesta)}</td><td>${dt(o.data_fine_esecuzione)}</td>
+   <td>${esc(o.comune)}</td><td>${esc(o.impianto)}</td><td>${esc(o.intervento)}</td><td>${esc(o.priorita)}</td><td><span class="tag ${TAGSTATO[o.stato]||""}">${esc(o.stato)}</span></td>
+   <td>${o.n_consuntivo??(o.n_righe?"bozza":"")}</td><td class="n">${eur(o.importo)}</td><td class="n">${eur(o.importo_sal)}</td>
+   <td class="n ${o.delta&&Math.abs(o.delta)>0.005?"neg":""}">${o.delta!=null?eur(o.delta):""}</td></tr>`).join("")||`<tr><td colspan="14" class="muto">Nessun intervento.</td></tr>`;
+}
+$("#filtri").addEventListener("click",e=>{const b=e.target.closest("[data-f]");if(b){FILTRO=b.dataset.f==="Tutti"?"":b.dataset.f;disegna()}});
+$("#cerca").addEventListener("input",e=>{CERCA=e.target.value;disegna()});
+$("#tab tbody").addEventListener("click",e=>{const r=e.target.closest("tr[data-id]");if(r)apri(+r.dataset.id)});
+$("#btn-esporta").onclick=()=>{
+  const col=["pos","odl","oda","data_richiesta","data_fine_esecuzione","comune","impianto","intervento","priorita","stato","n_consuntivo","importo","sal_n","importo_sal","delta"];
+  const q=v=>`"${String(v??"").replace(/"/g,'""')}"`;
+  const csv="﻿"+[col.join(";"),...ODL.map(o=>col.map(c=>q(typeof o[c]==="number"?String(o[c]).replace(".",","):o[c])).join(";"))].join("\r\n");
+  const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([csv],{type:"text/csv"}));a.download="Interventi Fiora.csv";a.click();
+};
+
+/* nuovo intervento */
+$("#nuovo").onclick=()=>{ if(!puoi())return alert("Per modificare apri la pagina da hub.siciet.it."); $("#fnuovo").reset();$("#e-nuovo").textContent="";$("#dnuovo").showModal()};
+document.addEventListener("click",e=>{if(e.target.closest("[data-chiudi]"))e.target.closest("dialog").close()});
+$("#fnuovo").addEventListener("submit",async e=>{
+  e.preventDefault();
+  const d=Object.fromEntries(new FormData(e.target));
+  try{d.commessa=COM;const o=await jput("/api/odl",d,"POST");$("#dnuovo").close();await carica();apri(o.id)}catch(x){$("#e-nuovo").textContent=x.message}
+});
+
+/* scheda */
+async function apri(id){
+  APERTO=await api("/api/odl/"+id);RIGHE=APERTO.righe.map(r=>({...r}));SALVATO=true;
+  const reg=await api(`/api/odl/${id}/registro`);
+  scheda(NUOVI[id]?"campo":"cons",reg);$("#scheda").showModal();
+}
+function campo(n,et,tipo="text",extra=""){const o=APERTO;const dis=!puoi()?"disabled":"";return `<label>${et}<input type="${tipo}" name="${n}" value="${esc(o[n]??"")}" ${extra} ${dis}></label>`}
+function scheda(tab,reg){
+  const o=APERTO,dis=!puoi()?"disabled":"";
+  const sezioni={dati:"Dati",campo:`Dal campo${NUOVI[o.id]?` (${NUOVI[o.id]} nuovi)`:""}`,cons:"Consuntivo",all:`Allegati (${o.allegati.length})`,reg:"Storia"};
+  $("#scheda").innerHTML=`<div class="testata"><h2>ODL ${esc(o.odl)} <small class="muto">${esc(o.comune)} – ${esc(o.impianto)}</small></h2>
+   <span><span class="tag ${TAGSTATO[o.stato]||""}">${esc(o.stato)}</span> ${o.emesso?`<span class="tag ok">Consuntivo n. ${o.n_consuntivo}</span>`:""} <button class="btn vuoto" data-chiudi>Chiudi</button></span></div>
+   <nav class="schede" role="tablist" id="sch-tab">${Object.entries(sezioni).map(([k,v])=>`<button role="tab" data-t="${k}" aria-selected="${k===tab}">${v}</button>`).join("")}</nav>
+   <div id="sch-corpo"></div>`;
+  $("#sch-tab").onclick=e=>{const b=e.target.closest("[data-t]");if(b)scheda(b.dataset.t,reg)};
+  const c=$("#sch-corpo");
+  if(tab==="dati"){
+    c.innerHTML=`<form id="fdati"><div class="griglia">
+     ${campo("odl","ODL","text","readonly")}${campo("oda","ODA")}${campo("data_richiesta","Data richiesta","date")}${campo("data_fine_esecuzione","Data fine esecuzione","date")}
+     ${campo("comune","Comune","text",'list="l-comuni"')}<label>Priorità<select name="priorita" ${dis}>${["Standard","Urgente","Emergenza"].map(p=>`<option ${p===o.priorita?"selected":""}>${p}</option>`).join("")}</select></label>
+     <label class="largo">Descrizione impianto<input name="impianto" value="${esc(o.impianto)}" ${dis}></label>
+     <label class="largo">Descrizione intervento<textarea name="intervento" rows="2" ${dis}>${esc(o.intervento)}</textarea></label>
+     <label>Stato<select name="stato" ${dis}>${STATI.map(s=>`<option ${s===o.stato?"selected":""}>${s}</option>`).join("")}</select></label>
+     ${campo("caposquadra","Tecnico caposquadra","text",'list="l-tecnici"')}${campo("secondo_tecnico","Secondo tecnico","text",'list="l-tecnici"')}
+     ${campo("data_prevista","Data prevista inizio","date")}${campo("data_inizio","Data inizio","date")}${campo("data_termine","Data termine","date")}
+     ${campo("data_invio_contabilita","Data invio contabilità","date")}${campo("sal_n","Contabilizzato su SAL n°")}
+     ${campo("importo_sal","Importo SAL (€)","number",'step="0.01"')}
+     <label class="largo">Note tecniche<textarea name="note_tecniche" rows="3" ${dis}>${esc(o.note_tecniche)}</textarea></label></div>
+     <div class="errore" id="e-dati"></div>
+     <div style="display:flex;justify-content:space-between;gap:.5rem;margin-top:.5rem">
+      <span>${puoi()&&!o.emesso?'<button type="button" class="btn rosso" id="elimina">Elimina intervento</button>':""}</span>
+      ${puoi()?'<button class="btn">Salva</button>':""}</div></form>`;
+    $("#fdati").onsubmit=async e=>{e.preventDefault();const d=Object.fromEntries(new FormData(e.target));delete d.odl;
+      try{APERTO=await jput("/api/odl/"+o.id,d);await carica();await riapri("dati")}catch(x){$("#e-dati").textContent=x.message}};
+    const el=$("#elimina");if(el)el.onclick=async()=>{if(!confirm("Eliminare l'intervento "+o.odl+"? Sparisce anche il consuntivo e gli allegati."))return;
+      try{await api("/api/odl/"+o.id,{method:"DELETE"});$("#scheda").close();carica()}catch(x){$("#e-dati").textContent=x.message}};
+  }
+  if(tab==="campo"){c.innerHTML="<p class='muto'>Carico…</p>";
+    api(`/api/odl/${o.id}/rapporti`).then(r=>{
+      c.innerHTML=r.length?r.map(x=>`<div class="card" style="margin:.5rem 0"><div class="testata"><b>${dt(x.data)} – ${esc(x.creato_da||x.login)}</b><span class="tag ${TAGSTATO[x.stato]||""}">${esc(x.stato||"")}</span></div>
+        <div class="muto">${[x.caposquadra,x.secondo_tecnico].filter(Boolean).map(esc).join(" – ")}${x.ore!=null?" · "+x.ore+" ore":""} · inviato ${esc(x.creato_il.slice(0,16))}</div>
+        <p style="white-space:pre-wrap"><b>Attività:</b> ${esc(x.attivita)}</p>${x.materiali?`<p style="white-space:pre-wrap"><b>Materiali:</b> ${esc(x.materiali)}</p>`:""}${x.note?`<p style="white-space:pre-wrap"><b>Note:</b> ${esc(x.note)}</p>`:""}
+        <div style="display:flex;flex-wrap:wrap;gap:.4rem">${x.foto.map(f=>`<a href="/api/allegato/${f.id}" target="_blank">${f.tipo===".pdf"?"PDF":`<img src="/api/allegato/${f.id}" alt="" style="height:6rem;border-radius:8px;border:1px solid var(--line)">`}</a>`).join("")}</div></div>`).join(""):"<p class='muto'>Nessun rapporto dal campo.</p>";
+      delete NUOVI[o.id];carica()})}
+  if(tab==="cons")consuntivo(c);
+  if(tab==="all")allegati(c);
+  if(tab==="reg")c.innerHTML=`<div class="registro">${(reg||[]).map(r=>`<div>${esc(r.quando)} – <b>${esc(r.chi)}</b>: ${esc(r.azione)} ${esc(r.dettaglio)}</div>`).join("")||"Niente ancora."}</div>`;
+}
+async function riapri(tab){const reg=await api(`/api/odl/${APERTO.id}/registro`);APERTO=await api("/api/odl/"+APERTO.id);RIGHE=APERTO.righe.map(r=>({...r}));scheda(tab,reg)}
+
+/* consuntivo */
+const netto=r=>r.prezzo*(1-r.sconto1)*(1-r.sconto2);
+function totaleRighe(){return RIGHE.reduce((s,r)=>s+netto(r)*(+r.quantita||0),0)}
+function consuntivo(c){
+  const o=APERTO,mod=puoi()&&!o.emesso;
+  c.innerHTML=`${o.emesso?`<p class="nota">Il consuntivo n. ${o.n_consuntivo}${o.data_consuntivo?" del "+dt(o.data_consuntivo):""} è emesso: non si modifica più.</p>`:""}
+   ${o.n_righe===0&&o.importo_precedente!=null?`<p class="nota">Importo storico dall'Excel: ${eur(o.importo_precedente)}. Compilando il consuntivo qui, vale l'importo delle righe.</p>`:""}
+   ${mod?`<h3>Aggiungi dal prezzario</h3>
+   <div class="comandi"><input type="search" id="pz-q" placeholder="Codice o descrizione (es. FWAF, sonda, quadro…)" style="flex:1"> <label><input type="checkbox" id="pz-pref"> solo preferiti</label>
+   <button class="btn vuoto" id="add-mat">+ Materiale fuori prezzario</button></div>
+   <div class="risultati" id="pz-ris" hidden></div>`:""}
+   <div class="scorre"><table><thead><tr><th>Data</th><th>Descrizione lavorazioni</th><th>Codice</th><th>U.M.</th><th class="n">Q.tà</th><th class="n">Unit. lordo</th><th class="n">Sconti</th><th class="n">Unit. netto</th><th class="n">Netto</th><th>Note</th><th></th></tr></thead><tbody id="righe"></tbody></table></div>
+   <div class="tot" id="tot"></div><div class="errore" id="e-cons"></div>
+   <div style="display:flex;flex-wrap:wrap;gap:.5rem;justify-content:flex-end">
+   <a class="btn vuoto" href="/api/consuntivo/${o.id}.pdf" target="_blank">PDF ${o.emesso?"":"(bozza)"}</a>
+   ${mod?`<button class="btn vuoto" id="salva-r">Salva bozza</button><button class="btn" id="emetti" ${RIGHE.length?"":"disabled"}>Emetti consuntivo</button>`:""}</div>`;
+  righe(mod);
+  if(!mod)return;
+  let t;const cerca=async()=>{const q=$("#pz-q").value.trim(),p=$("#pz-pref").checked;
+    if(!q&&!p){$("#pz-ris").hidden=true;return}
+    const r=await api(`/api/prezzario?c=${COM}&q=${encodeURIComponent(q)}&preferiti=${p?1:0}&n=40`);
+    $("#pz-ris").hidden=false;
+    $("#pz-ris").innerHTML=r.map(v=>`<div data-cod="${esc(v.codice)}"><span class="cod">${esc(v.codice)}</span><span>${esc(v.descrizione)}</span><span>${esc(v.um)}</span><span class="n">${eur(v.prezzo*(1-v.sconto1)*(1-v.sconto2))}</span><button class="star ${v.preferito?"on":""}" data-star="${esc(v.codice)}" title="Preferito">★</button></div>`).join("")||`<div>${(COMMESSE.find(c=>c.codice===COM)||{}).n_voci?"Nessuna voce.":"Il prezzario di questa commessa non è ancora stato caricato."}</div>`;
+    $("#pz-ris").dataset.r=JSON.stringify(r)};
+  $("#pz-q").oninput=()=>{clearTimeout(t);t=setTimeout(cerca,250)};$("#pz-pref").onchange=cerca;
+  $("#pz-ris").onclick=async e=>{
+    const s=e.target.closest("[data-star]");
+    if(s){e.stopPropagation();await jput("/api/preferito",{commessa:COM,codice:s.dataset.star,si:!s.classList.contains("on")},"POST");return cerca()}
+    const d=e.target.closest("[data-cod]");if(!d)return;
+    const v=JSON.parse($("#pz-ris").dataset.r).find(x=>x.codice===d.dataset.cod);
+    RIGHE.push({data:oggi(),codice:v.codice,descrizione:v.descrizione,um:v.um,quantita:1,prezzo:v.prezzo,sconto1:v.sconto1,sconto2:v.sconto2,materiale:0,nota:""});SALVATO=false;righe(true)};
+  $("#add-mat").onclick=()=>{RIGHE.push({data:oggi(),codice:"",descrizione:"",um:"cad.",quantita:1,prezzo:0,sconto1:-0.10,sconto2:-0.15,materiale:1,nota:""});SALVATO=false;righe(true)};
+  const salva=async()=>{$("#e-cons").textContent="";
+    try{APERTO=await jput(`/api/odl/${o.id}/righe`,{righe:RIGHE.map(r=>({data:r.data,codice:r.codice,descrizione:r.descrizione,um:r.um,quantita:r.quantita,prezzo:r.prezzo,materiale:!!r.materiale,nota:r.nota}))});
+      RIGHE=APERTO.righe.map(r=>({...r}));SALVATO=true;await carica();return true}catch(x){$("#e-cons").textContent=x.message;return false}};
+  $("#salva-r").onclick=async()=>{if(await salva())righe(true)};
+  $("#emetti").onclick=async()=>{if(!confirm("Emettere il consuntivo? Prende il numero progressivo e non si potrà più modificare."))return;
+    if(!await salva())return;
+    try{APERTO=await api(`/api/odl/${o.id}/emetti`,{method:"POST"});await carica();await riapri("cons")}catch(x){$("#e-cons").textContent=x.message}};
+}
+const oggi=()=>new Date().toISOString().slice(0,10);
+function righe(mod){
+  $("#righe").innerHTML=RIGHE.map((r,i)=>{
+    const mat=!!r.materiale,ro=!mod?"disabled":"";
+    return `<tr data-i="${i}"><td><input type="date" data-k="data" value="${esc(r.data)}" ${ro}></td>
+     <td>${mat&&mod?`<input data-k="descrizione" value="${esc(r.descrizione)}" placeholder="Materiale (descrizione)">`:esc(r.descrizione)}${mat?' <span class="tag att">fuori prezzario</span>':""}</td>
+     <td>${esc(r.codice)}</td><td>${mat&&mod?`<input data-k="um" value="${esc(r.um)}" style="width:4rem">`:esc(r.um)}</td>
+     <td class="n"><input class="q" type="number" step="any" min="0" data-k="quantita" value="${r.quantita}" ${ro}></td>
+     <td class="n">${mat&&mod?`<input class="q" type="number" step="0.01" min="0" data-k="prezzo" value="${r.prezzo}" title="Costo da fattura">`:eur(r.prezzo)}</td>
+     <td class="n">${mat?"+10% +15%":[r.sconto1,r.sconto2].filter(Boolean).map(s=>(s*100).toFixed(2).replace(".",",")+"%").join(" ")||"–"}</td>
+     <td class="n">${eur(netto(r))}</td><td class="n"><b>${eur(netto(r)*(+r.quantita||0))}</b></td>
+     <td><input data-k="nota" value="${esc(r.nota)}" ${ro}></td><td>${mod?`<button class="btn vuoto" data-del="${i}" title="Togli la riga">✕</button>`:""}</td></tr>`}).join("")||`<tr><td colspan="11" class="muto">Nessuna riga.</td></tr>`;
+  tot();
+  $("#righe").oninput=e=>{const t=e.target,tr=t.closest("tr");if(!t.dataset.k)return;const r=RIGHE[+tr.dataset.i];r[t.dataset.k]=["quantita","prezzo"].includes(t.dataset.k)?parseFloat(t.value)||0:t.value;SALVATO=false;
+    tr.children[7].textContent=eur(netto(r));tr.children[8].innerHTML=`<b>${eur(netto(r)*(+r.quantita||0))}</b>`;tot()};
+  $("#righe").onclick=e=>{const d=e.target.closest("[data-del]");if(d){RIGHE.splice(+d.dataset.del,1);SALVATO=false;righe(mod)}};
+}
+function tot(){const n=totaleRighe();if($("#tot"))$("#tot").innerHTML=`<span>Righe: <b>${RIGHE.length}</b></span><span>Totale netto: <b>${eur(n)}</b></span>${APERTO.importo_sal!=null?`<span>SAL: <b>${eur(APERTO.importo_sal)}</b></span><span>Delta: <b>${eur(APERTO.importo_sal-n)}</b></span>`:""}`}
+
+/* allegati */
+function allegati(c){
+  const o=APERTO,mod=puoi();
+  const dim=n=>n>1048576?(n/1048576).toFixed(1)+" MB":Math.max(1,Math.round(n/1024))+" KB";
+  c.innerHTML=`${mod?`<div class="drop" id="drop">Trascina qui i file (mail, documento del tecnico, foto, fattura materiali) oppure
+   <label class="btn vuoto" style="display:inline-block;margin-left:.5rem">Scegli file<input type="file" id="file" multiple hidden></label>
+   <div style="margin-top:.5rem"><select id="cat"><option>Documento del tecnico</option><option>Foto</option><option>Mail Fiora</option><option>Fattura materiali</option><option>Altro</option></select></div></div>`:""}
+   <div id="elenco-all">${o.allegati.map(a=>`<div class="allegato"><span class="nome"><a href="/api/allegato/${a.id}" target="_blank">${esc(a.nome)}</a> <span class="tag">${esc(a.categoria||"Altro")}</span></span>
+     <span class="muto">${dim(a.dimensione)} · ${esc(a.caricato_da)} · ${esc(a.caricato_il.slice(0,16))}</span>${mod?`<button class="btn vuoto" data-da="${a.id}">✕</button>`:""}</div>`).join("")||'<p class="muto">Nessun allegato.</p>'}</div>
+   <div class="errore" id="e-all"></div>`;
+  if(!mod)return;
+  const invia=async files=>{$("#e-all").textContent="";
+    for(const f of files){try{APERTO=await api(`/api/odl/${o.id}/allegati?nome=${encodeURIComponent(f.name)}&categoria=${encodeURIComponent($("#cat").value)}`,{method:"POST",body:f})}catch(x){$("#e-all").textContent=f.name+": "+x.message;break}}
+    RIGHE=APERTO.righe.map(r=>({...r}));await carica();scheda("all")};
+  $("#file").onchange=e=>invia([...e.target.files]);
+  const d=$("#drop");d.ondragover=e=>{e.preventDefault();d.classList.add("su")};d.ondragleave=()=>d.classList.remove("su");d.ondrop=e=>{e.preventDefault();d.classList.remove("su");invia([...e.dataTransfer.files])};
+  $("#elenco-all").onclick=async e=>{const b=e.target.closest("[data-da]");if(!b||!confirm("Togliere l'allegato?"))return;
+    try{APERTO=await api("/api/allegato/"+b.dataset.da,{method:"DELETE"});await carica();scheda("all")}catch(x){$("#e-all").textContent=x.message}};
+}
+$("#scheda").addEventListener("close",()=>{APERTO=null});
+
+async function scegli(cod){
+  COM=cod;location.hash=cod;
+  const c=COMMESSE.find(x=>x.codice===cod);
+  $("#scelta").hidden=true;$("#lavoro").hidden=false;$("#cambia").hidden=COMMESSE.length<2;
+  $("#com-tit").innerHTML=`<b>${esc(cod)}</b>${c&&c.nome?" – "+esc(c.nome):""}`;document.title=`Interventi ${cod}`;
+  FILTRO="";CERCA="";$("#cerca").value="";
+  const v=await api("/api/valori?c="+cod).catch(()=>({}));
+  $("#l-comuni").innerHTML=(v.comuni||[]).map(x=>`<option value="${esc(x)}">`).join("");
+  $("#l-tecnici").innerHTML=(v.tecnici||[]).map(x=>`<option value="${esc(x)}">`).join("");
+  carica();
+}
+function elencoCommesse(){
+  COM="";history.replaceState(null,"",location.pathname);document.title="SICIET Interventi";
+  $("#lavoro").hidden=true;$("#scelta").hidden=false;$("#cambia").hidden=true;$("#com-tit").textContent="";
+  $("#com-btn").innerHTML=COMMESSE.map(c=>`<button class="card" data-com="${esc(c.codice)}" style="text-align:left;cursor:pointer;font:inherit;color:inherit">
+    <div style="font-size:1.6rem;font-weight:700;color:var(--brand)">${esc(c.codice)}</div><div>${esc(c.nome)||'<span class="muto">da completare</span>'}</div>
+    <div class="muto" style="margin-top:.4rem">${c.n_odl} interventi</div></button>`).join("");
+}
+$("#com-btn").onclick=e=>{const b=e.target.closest("[data-com]");if(b)scegli(b.dataset.com)};
+$("#cambia").onclick=elencoCommesse;
+(async()=>{
+  IO=await api("/api/io").catch(()=>({ruolo:"ospite"}));
+  if(IO.ruolo==="campo"){location.replace("/campo");return}
+  $("#l-imp").hidden=IO.ruolo!=="admin";
+  $("#chi").textContent=IO.nome||"";$("#sola").hidden=puoi();
+  COMMESSE=await api("/api/commesse");
+  const h=location.hash.slice(1);
+  COMMESSE.some(c=>c.codice===h)?scegli(h):elencoCommesse();
+})();
+</script>
+</body>
+</html>
