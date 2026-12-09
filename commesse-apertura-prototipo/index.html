@@ -88,12 +88,14 @@ function elenco(){
 }
 
 async function apri(codice){
-  c=M.find(x=>x.codice===codice);
+  c=M.find(x=>x.codice===codice);let proposta=false;
   const r=await prendi("/api/scheda/"+codice).catch(e=>{alert(e.message);return null});if(!r)return;
   SERVER=r;s=r.dati;
   if(!s.cliente&&!r.aggiornata_il){s.cliente=c.cliente;s.breve=proponi(c.descrizione);s.lavoro=c.descrizione}
+  if(!c.variante&&c.offerta&&!(s.doc||[]).some(d=>d&&(d.tipo||d.data||d.num||d.note))){   // offerta collegata in Mago: proposta nella prima riga, modificabile
+    s.doc=[{tipo:"Offerta",data:c.offerta.data,num:c.offerta.numero+(c.offerta.rev?" Rev. "+c.offerta.rev:""),note:"da Mago"}];proposta=true}
   s.capo=s.capo||c.capo||"";s.team=(s.team||[]).filter(x=>PERSONE.includes(x.p));
-  s.doc=s.doc||[];s.rev=r.rev||0;s.aperta=r.aperta_il?new Date(r.aperta_il).toLocaleString("it-IT"):"";
+  s.doc=s.doc||[];s.rev=r.rev||0;if(proposta)setTimeout(salva,0);s.aperta=r.aperta_il?new Date(r.aperta_il).toLocaleString("it-IT"):"";
   if(!s.varianti&&!r.aggiornata_il)s.varianti=c.variante?"":M.filter(x=>x.numero===c.numero&&x.variante).map(x=>`${x.codice} ${x.descrizione}`).join("\n");
   $("elenco").hidden=true;$("scheda").hidden=false;scheda();scrollTo(0,0);
 }

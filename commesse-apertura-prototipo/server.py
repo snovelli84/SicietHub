@@ -27,6 +27,14 @@ where j.Job like 'S[0-9][0-9][0-9][0-9]%' and (j.TBCreated >= dateadd(day, -60, 
   or j.Job in (select left(v.Job, 5) from SICIET_M4.dbo.MA_Jobs v      -- madri delle varianti recenti, anche se vecchie
                where v.Job like 'S[0-9][0-9][0-9][0-9]_%' and v.TBCreated >= dateadd(day, -60, getdate())))
 order by j.TBCreated desc"""
+SQL_OFFERTE = """select j.Job, q.JobQuotationNo, q.JobQuotationId, q.CreationDate
+from SICIET_M4.dbo.MA_Jobs j
+join SICIET_M4.dbo.MA_CrossReferences x on x.DerivedDocType = 27066672 and x.DerivedDocID = j.IM_JobId and x.OriginDocType = 27066671
+join SICIET_M4.dbo.IM_JobQuotations q on q.JobQuotationId = x.OriginDocID
+where j.Job like 'S[0-9][0-9][0-9][0-9]%' and j.TBCreated >= dateadd(day, -60, getdate())"""
+# revisioni dell'offerta: nei riferimenti incrociati una revisione deriva dalla precedente (tipo offerta -> tipo offerta)
+SQL_REVISIONI = """select distinct x.DerivedDocID, x.OriginDocID from SICIET_M4.dbo.MA_CrossReferences x
+where x.OriginDocType = 27066671 and x.DerivedDocType = 27066671"""
 _cache = [0.0, [], {}]
 # nomi da Mago: chi ha fatto rapportini negli ultimi 6 mesi, e il responsabile scritto sulla commessa
 SQL_NOMI = """select Employee, max(Name), max(case when TBCreated >= dateadd(day, -180, getdate()) then 1 else 0 end)
@@ -93,6 +101,20 @@ def commesse():
                     righe.append(dict(codice=job, numero=m[1], variante=m[2], descrizione=" ".join((descr or "").split()),
                                       cliente=(cliente or "").strip(), cod_cliente=(cod_cliente or "").strip(), gruppo=(gruppo or "").strip(),
                                       creata=creata.strftime("%Y-%m-%d"), recente=(datetime.now() - creata).days < 60))
+            try:                                # offerta collegata in Mago (riferimenti incrociati); senza permesso o senza dato resta vuota
+                k.execute(SQL_REVISIONI)
+                prec = {a: b for a, b in k.fetchall()}
+                k.execute(SQL_OFFERTE)
+                offerte = {}
+                for job, num, qid, data in k.fetchall():
+                    rev, x = 0, qid
+                    while x in prec and rev < 20:
+                        x, rev = prec[x], rev + 1
+                    offerte[job.strip()] = dict(numero=(num or "").strip(), data=data.strftime("%Y-%m-%d") if data else "", rev=rev)
+                for r in righe:
+                    r["offerta"] = offerte.get(r["codice"])
+            except Exception as e:              # noqa: BLE001
+                print("offerte non lette:", type(e).__name__)
             persone, capi = leggi_nomi(k, righe)
         finally:
             c.close()
