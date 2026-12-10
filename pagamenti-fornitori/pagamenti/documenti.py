@@ -46,6 +46,8 @@ def _conn():
     c = sqlite3.connect(db, timeout=10)
     c.row_factory = sqlite3.Row
     c.executescript(SCHEMA)
+    if "fornitore" not in {r[1] for r in c.execute("PRAGMA table_info(regime)")}:
+        c.execute("ALTER TABLE regime ADD COLUMN fornitore TEXT")
     return c
 
 
@@ -103,7 +105,7 @@ def soggetta(f, reg):
     return bool(f.get("reverse_charge"))
 
 
-def imposta_regime(piva, soggetto, extra, nota, chi, post):
+def imposta_regime(piva, soggetto, extra, nota, chi, post, nome=None):
     piva = re.sub(r"\W", "", piva or "").upper()
     if not piva:
         raise ValueError("partita IVA mancante")
@@ -111,9 +113,10 @@ def imposta_regime(piva, soggetto, extra, nota, chi, post):
     if soggetto not in (None, True, False):
         raise ValueError("valore non valido")
     with BLOCCO, _conn() as c:
-        c.execute("INSERT INTO regime (piva, soggetto, extra, nota, chi, quando) VALUES (?,?,?,?,?,?) ON CONFLICT(piva) DO UPDATE SET "
-                  "soggetto=excluded.soggetto, extra=excluded.extra, nota=excluded.nota, chi=excluded.chi, quando=excluded.quando",
-                  (piva, None if soggetto is None else int(soggetto), json.dumps(extra), (nota or "")[:300], chi, _ora()))
+        c.execute("INSERT INTO regime (piva, soggetto, extra, nota, chi, quando, fornitore) VALUES (?,?,?,?,?,?,?) ON CONFLICT(piva) DO UPDATE SET "
+                  "soggetto=excluded.soggetto, extra=excluded.extra, nota=excluded.nota, chi=excluded.chi, quando=excluded.quando, "
+                  "fornitore=COALESCE(excluded.fornitore, regime.fornitore)",
+                  (piva, None if soggetto is None else int(soggetto), json.dumps(extra), (nota or "")[:300], chi, _ora(), (nome or "")[:120] or None))
         _log(c, chi, post, "regime", piva=piva, dettaglio=json.dumps(dict(soggetto=soggetto, extra=extra, nota=(nota or "")[:300]), ensure_ascii=False))
 
 
@@ -406,10 +409,14 @@ def scheda_fornitori(fatture, quartaevo=None, oggi=None):
             if f.get("scadenza") and (x["prossima"] is None or f["scadenza"] < x["prossima"]):
                 x["prossima"] = f["scadenza"]
     for piva, docs in per_piva.items():
-        if piva not in forn and not (reg.get(piva) or {}).get("soggetto") == 0:
+        if piva not in forn and (reg.get(piva) or {}).get("soggetto") != 0:
             forn[piva] = dict(piva=piva, fornitore=docs[0]["fornitore"], n_fatture=0, aperto=0.0, prossima=None)
+    for piva, r in reg.items():                          # aggiunti a mano, anche senza fatture né documenti
+        if r["soggetto"] == 1 and piva not in forn:
+            forn[piva] = dict(piva=piva, fornitore=r.get("fornitore") or piva, n_fatture=0, aperto=0.0, prossima=None)
     out = []
     for piva, x in forn.items():
+        x["manuale"] = (reg.get(piva) or {}).get("soggetto") == 1
         req = {t["id"] for t in richiesti(piva, reg)}
         docs, qte = per_piva.get(piva, []), (quartaevo or {}).get(piva) or {}
         tipi, rosso, arancio, scad = {}, False, False, []
@@ -485,5 +492,5 @@ def storico_fornitore(piva, quartaevo=None, oggi=None):
                 st, nota = _stato_scadenza(mio, q, oggi)
         tipi.append(dict(id=t["id"], nome=t["nome"], descrizione=t["descrizione"], periodicita=t["periodicita"], richiesto=t["id"] in req,
                          stato=st, nota=nota, quartaevo=q, documenti=voci, buchi=buchi))
-    nome = docs[0]["fornitore"] if docs else None
+    nome = (docs[0]["fornitore"] if docs else None) or (reg.get(piva) or {}).get("fornitore")
     return dict(piva=piva, fornitore=nome, regime=reg.get(piva), tipi=tipi, registro=registro(piva=piva, n=200))

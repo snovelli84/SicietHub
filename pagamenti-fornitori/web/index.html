@@ -303,9 +303,11 @@ async function elencoForn(){
   const cella=(x,t)=>{ if(!x||x.stato==="nr") return '<span class="muto">—</span>';
     const g=x.valido_fino?` · ${dt(x.valido_fino)}`:""; return `<span class="etichetta ${stClasse[x.stato]||""}">${esc(({ok:"ok",manca:"manca",scaduto:"scaduto",non_valido:"non valido"})[x.stato]||x.stato)}</span>${x.valido_fino?`<small>fino al ${dt(x.valido_fino)}</small>`:""}${x.fonte==="Quartaevo"?"<small>da Quartaevo</small>":""}`; };
   $("#fo-c").innerHTML=`<div class="scorre"><table class="fo-tab"><thead><tr><th>Documenti</th><th>Fornitore</th><th>Fatture aperte</th><th>Prossima scadenza doc.</th>${sc.map(t=>`<th>${esc(t.nome.split(" e ")[0])}</th>`).join("")}${me.map(t=>`<th>${esc(t.nome.split(" ")[0])} · ultimo mese</th>`).join("")}</tr></thead><tbody>`+
-   j.fornitori.map(r=>`<tr class="riga" data-piva="${esc(r.piva)}"><td><span class="sem ${r.semaforo}"><i></i>${{verde:"in regola",arancione:"incompleti",rosso:"scaduti"}[r.semaforo]}</span></td><td class="w">${esc(r.fornitore)}</td>
+   j.fornitori.map(r=>`<tr class="riga" data-piva="${esc(r.piva)}"><td><span class="sem ${r.semaforo}"><i></i>${{verde:"in regola",arancione:"incompleti",rosso:"scaduti"}[r.semaforo]}</span></td><td class="w">${esc(r.fornitore)}${r.manuale?' <span class="etichetta" title="Aggiunto a mano: soggetto al controllo a prescindere dal reverse charge">a mano</span>':""}</td>
      <td>${r.n_fatture?`${r.n_fatture} · ${nf0.format(r.aperto)} €`:'<span class="muto">—</span>'}</td><td>${r.prima_scadenza?`${dt(r.prima_scadenza)} <span class="muto">(${r.giorni<0?"scaduto":"tra "+r.giorni+" gg"})</span>`:'<span class="muto">—</span>'}</td>
      ${sc.map(t=>`<td class="dc">${cella(r.tipi[t.id],t)}</td>`).join("")}${me.map(t=>`<td>${r.tipi[t.id]&&r.tipi[t.id].ultimo?esc(r.tipi[t.id].ultimo):'<span class="muto">—</span>'}</td>`).join("")}</tr>`).join("")+`</tbody></table></div>
+   <details style="margin:.8rem 0"><summary><strong>Aggiungi un subappaltatore</strong> (anche senza fatture in reverse charge)</summary>
+     <div class="comandi" style="margin-top:.5rem"><label>Cerca in Mago per nome o P.IVA <input id="fo-q" size="30" placeholder="almeno 3 caratteri"></label></div><div id="fo-ris" class="muto" style="margin-top:.4rem"></div></details>
    <p class="muto">Clic su un fornitore per vedere lo storico dei documenti e caricarne di nuovi. I documenti letti da Quartaevo sono indicati; quelli mensili (LUL, F24/Uniemens) si collegano alla singola fattura.</p>`;
 }
 async function schedaForn(piva){
@@ -329,11 +331,25 @@ async function schedaForn(piva){
         ${mens?`<label>Mese di riferimento<input type="month" class="cp"></label>`:`<label>Emesso il<input type="date" class="ce"></label><label>Valido fino al<input type="date" class="cv"></label>`}
         <label>Nota<input type="text" class="cn" maxlength="200" size="22"></label>
         <button type="button" class="pulsante" data-fcarica="${esc(t.id)}">Carica</button></div></div>`; }).join("");
+  const rg=j.regime||{}, ex=rg.extra||[];
+  h+=`<details><summary>Impostazioni del fornitore</summary><p class="muto" style="margin:.4rem 0">${rg.soggetto===1?"Aggiunto a mano: è sempre soggetto al controllo.":rg.soggetto===0?"Escluso dal controllo.":"È soggetto al controllo perché ha fatture in reverse charge."}</p>
+    <label><input type="checkbox" id="fr-polizza" ${ex.includes("polizza")?"checked":""}> Richiedi anche la polizza RCT/RCO</label>
+    <div class="comandi" style="margin-top:.4rem"><input type="text" id="fr-nota" placeholder="Nota (facoltativa)" maxlength="200" size="30" value="${esc(rg.nota||"")}">
+      <button type="button" class="pulsante vuoto" data-freg="${rg.soggetto===0?"1":"keep"}">${rg.soggetto===0?"Sottoponi al controllo":"Salva"}</button>
+      ${rg.soggetto===0?"":`<button type="button" class="pulsante vuoto" data-freg="0">Non è un subappaltatore: escludi</button>`}</div></details>`;
   const reg=j.registro||[];
   h+=`<details><summary>Registro delle operazioni (${reg.length})</summary>${reg.length?`<ul class="storia">${reg.map(x=>`<li>${esc(x.quando.replace("T"," ").slice(0,16))} · ${esc(x.chi)}: ${esc(x.azione)}${x.dettaglio?" · "+esc(x.dettaglio):""}</li>`).join("")}</ul>`:'<p class="muto">Nessuna operazione.</p>'}</details>`;
-  window.FORN_NOME=j.fornitore; $("#fo-c").innerHTML=h;
+  window.FORN_NOME=j.fornitore; window.FORN_SOGG=j.regime&&j.regime.soggetto!=null?!!j.regime.soggetto:null; $("#fo-c").innerHTML=h;
 }
 $("#b-forn").addEventListener("click",async()=>{ $("#dlg-forn").showModal(); await elencoForn(); });
+async function regForn(corpo){
+  const rs=await fetch("/api/documenti/regime",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({...corpo,identita:chi()||"Amministrazione"})}), j=await rs.json();
+  if(!rs.ok){ alert(j.errore||"Errore"); return false; } await carica(); return true; }
+let tCerca=null;
+$("#dlg-forn").addEventListener("input",e=>{ if(e.target.id!=="fo-q") return; clearTimeout(tCerca); const q=e.target.value.trim();
+  tCerca=setTimeout(async()=>{ const o=$("#fo-ris"); if(q.length<3){ o.textContent=""; return; }
+    const L=await (await fetch("/api/fornitori-cerca?q="+encodeURIComponent(q))).json();
+    o.innerHTML=Array.isArray(L)&&L.length?L.map(x=>`<div class="doc-riga"><strong>${esc(x.nome)}</strong> <span class="muto">P.IVA ${esc(x.piva)}</span> <button type="button" class="pulsante vuoto" data-aggiungi="${esc(x.piva)}" data-nome="${esc(x.nome)}">Aggiungi come subappaltatore</button></div>`).join(""):"Nessun fornitore trovato in Mago."; },350); });
 $("#fo-x").addEventListener("click",()=>$("#dlg-forn").close());
 $("#fo-i").addEventListener("click",elencoForn);
 $("#dlg-forn").addEventListener("click",async e=>{
@@ -345,6 +361,12 @@ $("#dlg-forn").addEventListener("click",async e=>{
     if(cp) q.set("periodo",cp.value); if(ce&&ce.value) q.set("emesso_il",ce.value); if(cv&&cv.value) q.set("valido_fino",cv.value);
     bc.disabled=true; const rs=await fetch("/api/documenti/carica?"+q,{method:"POST",headers:{"Content-Type":"application/octet-stream"},body:file}), j=await rs.json();
     if(!rs.ok) alert(j.errore||"Errore"); await carica(); return schedaForn(PIVA); }
+  const ag=e.target.closest("[data-aggiungi]");
+  if(ag){ if(await regForn({piva:ag.dataset.aggiungi,nome:ag.dataset.nome,soggetto:true})) return schedaForn(ag.dataset.aggiungi); return; }
+  const fr=e.target.closest("[data-freg]");
+  if(fr){ const k=fr.dataset.freg; const soggetto=k==="0"?false:k==="1"?true:(window.FORN_SOGG===undefined?null:window.FORN_SOGG);
+    if(k==="0"&&!confirm("Escludere questo fornitore dal controllo dei documenti?")) return;
+    if(await regForn({piva:PIVA,nome:window.FORN_NOME,soggetto,extra:$("#fr-polizza").checked?["polizza"]:[],nota:$("#fr-nota").value})) return schedaForn(PIVA); return; }
   const ds=e.target.closest("[data-fstato]");
   if(ds){ let motivo=""; if(ds.dataset.fstato!=="valido"){ motivo=prompt(ds.dataset.fstato==="eliminato"?"Perché lo elimini? (resta nel registro)":"Perché non è valido?")||""; if(!motivo.trim()) return; }
     const rs=await fetch("/api/documenti/stato",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({doc_id:+ds.dataset.doc,stato:ds.dataset.fstato,motivo,identita:chi()||"Amministrazione"})}), j=await rs.json();

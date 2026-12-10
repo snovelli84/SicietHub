@@ -241,6 +241,11 @@ class Gestore(BaseHTTPRequestHandler):
                     d["autorizzazioni"].pop("mail_amministrazione", None)
                     d["solo_mie"] = True
                 return self._invia(200, d)
+            if u.path == "/api/fornitori-cerca":
+                if not puo_documenti(self):
+                    return self._invia(403, {"errore": "riservato ad Amministrazione e Direzione"})
+                from pagamenti import mago
+                return self._invia(200, mago.cerca_fornitori((parse_qs(u.query).get("q") or [""])[0]))
             if u.path == "/api/fornitori-documenti" or u.path.startswith("/api/fornitore-documenti/"):
                 if not puo_documenti(self):
                     return self._invia(403, {"errore": "riservato ad Amministrazione e Direzione"})
@@ -367,11 +372,15 @@ class Gestore(BaseHTTPRequestHandler):
                 return self._invia(200, {"ok": True, "id": did}) or True
             d = self._corpo()
             if p == "/api/documenti/regime":
-                f = self._fattura_per_documenti(int(d.get("fattura_id") or 0))
+                if d.get("piva"):                                   # dalla pagina Fornitori (anche un fornitore nuovo, senza fatture)
+                    f = dict(fornitore_piva=re.sub(r"\W", "", str(d["piva"])).upper(), fornitore=str(d.get("nome") or "")[:120])
+                else:
+                    f = self._fattura_per_documenti(int(d.get("fattura_id") or 0))
                 if not f or not f.get("fornitore_piva"):
                     raise ValueError("fattura o partita IVA non trovata")
                 sog = d.get("soggetto")
-                DOC.imposta_regime(f["fornitore_piva"], None if sog is None else bool(sog), d.get("extra") or [], d.get("nota"), self._chi_documenti(d), post)
+                DOC.imposta_regime(f["fornitore_piva"], None if sog is None else bool(sog), d.get("extra") or [], d.get("nota"), self._chi_documenti(d), post,
+                                   nome=f.get("fornitore"))
             elif p == "/api/documenti/collega":
                 f = self._fattura_per_documenti(int(d.get("fattura_id") or 0))
                 if not f:

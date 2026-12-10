@@ -271,6 +271,21 @@ def estrai_tutte():
         sys.exit(1)
 
 
+def cerca_fornitori(testo, n=15):
+    """Anagrafica fornitori di Mago (sola lettura): per nome o partita IVA -> [(piva, nome)]."""
+    testo = (testo or "").strip()
+    if len(testo) < 3:
+        return []
+    conn = connetti()
+    try:
+        c = conn.cursor()
+        c.execute("SELECT TOP (?) TaxIdNumber, CompanyName FROM MA_CustSupp WHERE CustSuppType = ? AND TaxIdNumber <> '' "
+                  "AND (CompanyName LIKE ? OR TaxIdNumber LIKE ?) ORDER BY CompanyName", (n, M["tipo_fornitore"], f"%{testo}%", f"%{testo}%"))
+        return [dict(piva=_s(p), nome=_s(nm)) for p, nm in c.fetchall()]
+    finally:
+        conn.close()
+
+
 def dettaglio(documento_id):
     tipi_r = {int(k): v for k, v in M["tipi_riga"].items()}
     conn = connetti()
