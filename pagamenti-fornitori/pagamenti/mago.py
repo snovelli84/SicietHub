@@ -44,7 +44,7 @@ Q = {
     # documenti di acquisto con righe in reverse charge (subappalto): riconoscono i fornitori soggetti al controllo dei documenti
     "rc": ("SELECT DISTINCT h.PurchaseDocId FROM MA_PurchaseDoc h JOIN MA_PyblsRcvbls p ON p.PymtSchedId = h.PymtSchedId "
            "JOIN MA_PurchaseDocDetail d ON d.PurchaseDocId = h.PurchaseDocId "
-           "WHERE p.Settled = '0' AND p.CustSuppType = ? AND d.TaxCode IN (" + ",".join("'%s'" % c for c in CFG["subappalto"]["codici_iva_reverse_charge"]) + ")"),
+           "WHERE p.Settled = '0' AND p.CustSuppType = ? AND (h.DocNo LIKE '%REV' OR h.DocNo LIKE '%REV[0-9]' OR d.TaxCode IN (" + ",".join("'%s'" % c for c in CFG["subappalto"]["codici_iva_reverse_charge"]) + "))"),
     "commesse": "SELECT Job, Description FROM MA_Jobs",
     "allegati": f"SELECT AttachmentID, PrimaryKeyValue, Name, ExtensionType, Size FROM {VISTA}",
     # al momento della richiesta
