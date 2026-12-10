@@ -19,7 +19,7 @@ tr.clic{cursor:pointer}tr.clic:hover{background:var(--neutro-bg)}
 .griglia label{display:flex;flex-direction:column;gap:.2rem;font-size:.85rem;color:var(--muted)}
 .griglia input,.griglia select,.griglia textarea{font-size:1rem}
 .griglia .largo{grid-column:1/-1}
-dialog{max-width:min(96vw,1200px);width:100%;border:1px solid var(--line);border-radius:var(--raggio);background:var(--card);color:var(--ink);padding:1rem 1.25rem}
+dialog{max-width:min(96vw,1800px);width:100%;border:1px solid var(--line);border-radius:var(--raggio);background:var(--card);color:var(--ink);padding:1rem 1.25rem}
 dialog::backdrop{background:rgba(0,0,0,.45)}
 .testata{display:flex;flex-wrap:wrap;gap:.5rem 1rem;align-items:baseline;justify-content:space-between}
 .testata h2{margin:0}
@@ -48,6 +48,9 @@ label.riga input{width:auto;min-width:0}
 .registro div{padding:.15rem 0}
 .sola{background:var(--att-bg);color:var(--att);padding:.5rem .9rem;border-radius:8px;margin:.5rem 0}
 #tab td:nth-child(6),#tab td:nth-child(7),#tab td:nth-child(8){white-space:normal;min-width:8rem;max-width:22rem}
+#righe td:nth-child(2){white-space:normal;min-width:16rem;max-width:34rem}
+#righe input[type=date]{width:9.5rem}
+#righe input[data-k=nota],#righe input[data-k=descrizione]{width:100%;min-width:9rem;max-width:16rem;box-sizing:border-box}
 </style>
 </head>
 <body>
