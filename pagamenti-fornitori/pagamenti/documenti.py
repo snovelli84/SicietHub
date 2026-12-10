@@ -260,9 +260,9 @@ def registro(piva=None, fattura=None, n=100):
 
 
 # ---- valutazione e semaforo ----------------------------------------------------------------------
-def valuta(f, stato_capo, reg, docs, coll, oggi=None):
+def valuta(f, stato_capo, reg, docs, coll, oggi=None, qte=None):
     """-> None se la fattura non è soggetta; altrimenti dict(semaforo, motivi, tipi[...]).
-    `docs`: documenti del fornitore; `coll`: {doc_id} collegati a questa fattura; `stato_capo`: stato complessivo di DEC.stato."""
+    `docs`: documenti del fornitore; `coll`: {doc_id} collegati a questa fattura; `qte`: {tipo: info} letta da Quartaevo per questo fornitore; `stato_capo`: stato complessivo di DEC.stato."""
     if not soggetta(f, reg):
         return None
     oggi = oggi or date.today().isoformat()
@@ -283,8 +283,15 @@ def valuta(f, stato_capo, reg, docs, coll, oggi=None):
             disponibili = [d["id"] for d in mio if d["id"] not in coll and d["stato"] == "valido" and d["periodo"] == mese]
         else:
             buoni = [d for d in mio if d["stato"] == "valido" and (d["valido_fino"] or "") >= oggi]
+            q = (qte or {}).get(t["id"])
             if buoni:
                 st, nota = "ok", "valido fino al " + max(d["valido_fino"] for d in buoni)
+            elif q and q["ok"] and (q["valido_fino"] is None or q["valido_fino"] >= oggi):
+                st, nota = "ok", "da Quartaevo, " + (f"valido fino al {q['valido_fino']}" if q["valido_fino"] else "scadenza non indicata")
+            elif q and not q["ok"] and not mio:
+                st, nota = "non_valido", "da Quartaevo: requisito non conforme"
+            elif q and q["ok"] and not mio:
+                st, nota = "scaduto", f"da Quartaevo: scaduto il {q['valido_fino']}"
             elif any(d["stato"] == "non_valido" for d in mio) and not any(d["stato"] == "valido" for d in mio):
                 st, nota = "non_valido", "segnato non valido"
             elif mio:
@@ -299,6 +306,7 @@ def valuta(f, stato_capo, reg, docs, coll, oggi=None):
             arancio = True
             motivi.append(f"{t['nome']}: {nota}")
         tipi.append(dict(id=t["id"], nome=t["nome"], descrizione=t["descrizione"], periodicita=t["periodicita"], stato=st, nota=nota,
+                         quartaevo=(qte or {}).get(t["id"]),
                          documenti=[d["id"] for d in (buoni if st == "ok" else mio)], disponibili=disponibili))
     if stato_capo in ("da_bloccare", "bloccata_in_mago"):
         rosso = True
@@ -310,15 +318,16 @@ def valuta(f, stato_capo, reg, docs, coll, oggi=None):
     return dict(semaforo=semaforo, motivi=motivi, tipi=tipi)
 
 
-def valuta_tutte(fatture, stati, oggi=None):
-    """{fattura_id: valutazione} per le fatture soggette; `stati` = {fattura_id: stato}."""
+def valuta_tutte(fatture, stati, oggi=None, quartaevo=None):
+    """{fattura_id: valutazione} per le fatture soggette; `stati` = {fattura_id: stato}; `quartaevo` = {piva: {tipo: info}}."""
     reg, docs_all, coll = regimi(), tutti_documenti(), collegamenti()
     per_piva = {}
     for d in docs_all:
         per_piva.setdefault(d["piva"], []).append(d)
     out = {}
     for f in fatture:
-        v = valuta(f, stati.get(f["id"], "da_valutare"), reg, per_piva.get(f.get("fornitore_piva"), []), coll.get(f["id"], set()), oggi)
+        v = valuta(f, stati.get(f["id"], "da_valutare"), reg, per_piva.get(f.get("fornitore_piva"), []), coll.get(f["id"], set()), oggi,
+                   (quartaevo or {}).get(f.get("fornitore_piva")))
         if v is not None:
             out[f["id"]] = v
     return out

@@ -33,6 +33,7 @@
     "piva_escluse": ["00926110537"],
     "avvisi_giorni_prima": 15,
     "avvisi_a": "Serena Palombo",
+    "quartaevo": {"durc": "QUESTN-0002", "durf": "QUESTN-0005", "visura": "QUESTN-0001", "polizza": "QUESTN-0014"},
     "tipi_documento": [
       {"id": "retributiva", "nome": "Regolarità retributiva", "descrizione": "Estratto del Libro Unico del Lavoro del mese di riferimento con le presenze, il totale delle buste paga e i bonifici effettuati", "richiesto": "si", "periodicita": "mensile"},
       {"id": "durc", "nome": "DURC e comunicazione INAIL", "descrizione": "Regolarità contributiva e assicurativa (DURC) e comunicazione INAIL relativa al personale", "richiesto": "si", "periodicita": "scadenza", "durata_giorni": 120},

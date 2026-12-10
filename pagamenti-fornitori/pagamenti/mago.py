@@ -224,6 +224,13 @@ def estrai():
         soglia = float(CFG["impostazioni"]["soglia_euro"])
     n = decisioni.solleciti(dati["fatture"], soglia)
     print(f"Avvisi ai capi registrati: {n}")
+    if aziende.corrente() == "siciet":
+        try:
+            from pagamenti import quartaevo
+            q = quartaevo.aggiorna(RADICE / "data/quartaevo.json")
+            print(f"Quartaevo: documenti di {len(q['fornitori'])} fornitori")
+        except Exception as e:                                  # noqa: BLE001 - Quartaevo spento: restano gli ultimi dati letti
+            print(f"Quartaevo non letto: {type(e).__name__} {str(e)[:120]}")
     avvisa_documenti(dati["fatture"])
     from pagamenti import posta_invio
     print(f"Mail spedite: {posta_invio.spedisci()}")

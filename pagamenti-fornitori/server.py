@@ -27,6 +27,7 @@ from urllib.parse import parse_qs, quote, urlparse, unquote
 from pagamenti import aziende
 from pagamenti import decisioni as DEC
 from pagamenti import documenti as DOC
+from pagamenti import quartaevo as QTE
 
 RADICE = Path(__file__).resolve().parent
 DATI, WEB = RADICE / "data", RADICE / "web"
@@ -109,6 +110,11 @@ def identita_hub(richiesta, valide):
 
 def solo_mie(richiesta):
     return richiesta.headers.get("X-Hub-Solo-Mie") == "1" and richiesta.client_address[0] == "127.0.0.1"
+
+
+def dati_quartaevo():
+    """Documenti già presenti in Quartaevo (solo SICIET): {piva: {tipo: info}}."""
+    return QTE.carica(RADICE / "data/quartaevo.json")["fornitori"] if aziende.corrente() == "siciet" else {}
 
 
 def puo_documenti(richiesta):
@@ -216,7 +222,7 @@ class Gestore(BaseHTTPRequestHandler):
                     f["stato"] = DEC.stato(f, dec, amm, float(imp["soglia_euro"]))
                     f["amministrazione"] = {k: amm[f["id"]][k] for k in ("azione", "nota", "chi", "quando")} if f["id"] in amm else None
                 if puo_documenti(self):
-                    val = DOC.valuta_tutte(d["fatture"], {f["id"]: f["stato"] for f in d["fatture"]})
+                    val = DOC.valuta_tutte(d["fatture"], {f["id"]: f["stato"] for f in d["fatture"]}, quartaevo=dati_quartaevo())
                     for f in d["fatture"]:
                         f["documenti"] = val.get(f["id"])
                     d["documenti_abilitato"] = True
@@ -316,7 +322,7 @@ class Gestore(BaseHTTPRequestHandler):
     def _valuta(self, f):
         dec, amm = DEC.attive(), DEC.ultime_azioni_amm()
         st = DEC.stato(f, dec, amm, float(impostazioni()["soglia_euro"]))
-        return DOC.valuta_tutte([f], {f["id"]: st}).get(f["id"])
+        return DOC.valuta_tutte([f], {f["id"]: st}, quartaevo=dati_quartaevo()).get(f["id"])
 
     def _chi_documenti(self, d=None):
         return chi_hub(self) or str((d or {}).get("identita") or "Amministrazione")[:60]
