@@ -271,6 +271,24 @@ def estrai_tutte():
         sys.exit(1)
 
 
+_anag = {"t": 0, "d": []}
+
+
+def anagrafica_fornitori(max_eta=600):
+    """Tutti i fornitori di Mago con partita IVA (sola lettura): [(piva, nome)], in cache per 10 minuti."""
+    import time
+    if _anag["d"] and time.time() - _anag["t"] < max_eta:
+        return _anag["d"]
+    conn = connetti()
+    try:
+        c = conn.cursor()
+        c.execute("SELECT TaxIdNumber, CompanyName FROM MA_CustSupp WHERE CustSuppType = ? AND TaxIdNumber <> ''", (M["tipo_fornitore"],))
+        _anag.update(t=time.time(), d=[(_s(p), _s(n)) for p, n in c.fetchall()])
+        return _anag["d"]
+    finally:
+        conn.close()
+
+
 def ordini_fornitore(piva, dal="2024-01-01"):
     """Ordini di acquisto del fornitore citati nelle righe delle sue fatture dal `dal` (sola lettura):
     [dict(numero, commessa, fatturato, fatture, primo, ultimo)]; le tabelle degli ordini non sono leggibili con questo accesso."""

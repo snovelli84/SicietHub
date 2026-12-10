@@ -205,6 +205,12 @@ async function caricaDoc(id){
   } else {
     const v=j.valutazione;
     h=`<p style="margin:.2rem 0 .6rem">${semaforo(f)} ${v&&v.motivi.length?`<span class="muto">· ${esc(v.motivi.join(" · "))}</span>`:'<span class="muto">· documenti in regola e conferma del capo commessa</span>'}</p>`;
+    const cf=j.contratto_fattura;
+    if(cf){ const TX={indicato:["verde","indicato dall'ordine "+cf.ordini.join(", ")],probabile:["giallo","probabile: stessa commessa"],nessuno:["","nessun contratto abbinato"]}[cf.tipo];
+      h+=`<div class="docs-tipo"><h4>Contratto di riferimento <span class="etichetta ${TX[0]}">${esc(TX[1])}</span></h4>`+
+        (cf.contratti.length?cf.contratti.map(c=>{ const p=c.file.find(x=>x.principale);
+          return `<div class="doc-riga"><strong>${esc(c.id)}</strong> <span class="muto">${esc(c.tipo||"—")} · commessa ${esc(c.commessa||"—")}${c.data?" · "+dt(c.data)}</span> <span class="etichetta ${c.stato==="firmato"?"verde":c.stato==="bozza"?"giallo":"rosso"}">${c.stato==="firmato"?"firmato":c.stato==="bozza"?"solo bozza":"file mancante"}</span> ${p?`<a href="/api/contratto?f=${encodeURIComponent(p.path)}" target="_blank" rel="noopener">📎 ${esc(p.nome)}</a>`:""}</div>`; }).join(""):
+         `<div class="muto doc-riga">Nelle righe della fattura ${cf.ordini.length?"l'ordine "+esc(cf.ordini.join(", "))+" non compare":"non c'è un ordine"} nel registro dei contratti e nessun contratto del fornitore è sulla stessa commessa.</div>`)+`</div>`; }
     h+=(v?v.tipi:[]).map(t=>{
       const tc=j.tipi.find(x=>x.id===t.id), mens=t.periodicita==="mensile", [c,tx]=ST_DOC[t.stato]||["",t.stato];
       const mie=j.documenti.filter(d=>d.tipo===t.id);
@@ -302,10 +308,12 @@ async function elencoForn(){
   $("#fo-s").textContent=`${j.fornitori.length} subappaltatori · in ordine di urgenza`;
   const cella=(x,t)=>{ if(!x||x.stato==="nr") return '<span class="muto">—</span>';
     const g=x.valido_fino?` · ${dt(x.valido_fino)}`:""; return `<span class="etichetta ${stClasse[x.stato]||""}">${esc(({ok:"ok",manca:"manca",scaduto:"scaduto",non_valido:"non valido"})[x.stato]||x.stato)}</span>${x.valido_fino?`<small>fino al ${dt(x.valido_fino)}</small>`:""}${x.fonte==="Quartaevo"?"<small>da Quartaevo</small>":""}`; };
-  $("#fo-c").innerHTML=`<p><button type="button" class="pulsante vuoto" id="fo-contratti">Tutti i contratti</button></p><div class="scorre"><table class="fo-tab"><thead><tr><th>Documenti</th><th>Fornitore</th><th>Fatture aperte</th><th>Prossima scadenza doc.</th>${sc.map(t=>`<th>${esc(t.nome.split(" e ")[0])}</th>`).join("")}${me.map(t=>`<th>${esc(t.nome.split(" ")[0])} · ultimo mese</th>`).join("")}</tr></thead><tbody>`+
+  $("#fo-c").innerHTML=`<p><button type="button" class="pulsante vuoto" id="fo-contratti">Tutti i contratti</button></p><div class="scorre"><table class="fo-tab"><thead><tr><th>Documenti</th><th>Fornitore</th><th>Contratti validi</th><th>Fatture aperte</th><th>Prossima scadenza doc.</th>${sc.map(t=>`<th>${esc(t.nome.split(" e ")[0])}</th>`).join("")}${me.map(t=>`<th>${esc(t.nome.split(" ")[0])} · ultimo mese</th>`).join("")}</tr></thead><tbody>`+
    j.fornitori.map(r=>`<tr class="riga" data-piva="${esc(r.piva)}"><td><span class="sem ${r.semaforo}"><i></i>${{verde:"in regola",arancione:"incompleti",rosso:"scaduti"}[r.semaforo]}</span></td><td class="w">${esc(r.fornitore)}${r.manuale?' <span class="etichetta" title="Aggiunto a mano: soggetto al controllo a prescindere dal reverse charge">a mano</span>':""}</td>
+     <td>${r.contratti.length?esc(r.contratti.join(", ")):'<span class="muto">—</span>'}</td>
      <td>${r.n_fatture?`${r.n_fatture} · ${nf0.format(r.aperto)} €`:'<span class="muto">—</span>'}</td><td>${r.prima_scadenza?`${dt(r.prima_scadenza)} <span class="muto">(${r.giorni<0?"scaduto":"tra "+r.giorni+" gg"})</span>`:'<span class="muto">—</span>'}</td>
      ${sc.map(t=>`<td class="dc">${cella(r.tipi[t.id],t)}</td>`).join("")}${me.map(t=>`<td>${r.tipi[t.id]&&r.tipi[t.id].ultimo?esc(r.tipi[t.id].ultimo):'<span class="muto">—</span>'}</td>`).join("")}</tr>`).join("")+`</tbody></table></div>
+   ${(j.contratti_senza_fornitore||[]).length?`<p class="muto">Contratti validi non abbinati a un fornitore di Mago (nome non riconosciuto): ${j.contratti_senza_fornitore.map(o=>esc(o.id+" "+o.azienda)).join(" · ")}. Per includerli, aggiungi il fornitore a mano.</p>`:""}
    <details style="margin:.8rem 0"><summary><strong>Aggiungi un subappaltatore</strong> (anche senza fatture in reverse charge)</summary>
      <div class="comandi" style="margin-top:.5rem"><label>Cerca in Mago per nome o P.IVA <input id="fo-q" size="30" placeholder="almeno 3 caratteri"></label></div><div id="fo-ris" class="muto" style="margin-top:.4rem"></div></details>
    <p class="muto">Clic su un fornitore per vedere lo storico dei documenti e caricarne di nuovi. I documenti letti da Quartaevo sono indicati; quelli mensili (LUL, F24/Uniemens) si collegano alla singola fattura.</p>`;

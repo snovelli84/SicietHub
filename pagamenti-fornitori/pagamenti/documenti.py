@@ -393,7 +393,7 @@ def _mesi(da, a):
         y, m = (y + 1, 1) if m == 12 else (y, m + 1)
 
 
-def scheda_fornitori(fatture, quartaevo=None, oggi=None):
+def scheda_fornitori(fatture, quartaevo=None, oggi=None, da_contratto=None):
     """Elenco dei fornitori soggetti al controllo (con fatture aperte soggette o documenti archiviati), con lo stato di ogni documento a scadenza."""
     oggi = oggi or date.today().isoformat()
     reg, per_piva = regimi(), {}
@@ -411,12 +411,18 @@ def scheda_fornitori(fatture, quartaevo=None, oggi=None):
     for piva, docs in per_piva.items():
         if piva not in forn and (reg.get(piva) or {}).get("soggetto") != 0:
             forn[piva] = dict(piva=piva, fornitore=docs[0]["fornitore"], n_fatture=0, aperto=0.0, prossima=None)
+    for piva, c in (da_contratto or {}).items():         # con un contratto valido: compaiono anche senza fatture in reverse charge
+        if (reg.get(piva) or {}).get("soggetto") == 0:
+            continue
+        if piva not in forn:
+            forn[piva] = dict(piva=piva, fornitore=c["nome"], n_fatture=0, aperto=0.0, prossima=None)
     for piva, r in reg.items():                          # aggiunti a mano, anche senza fatture né documenti
         if r["soggetto"] == 1 and piva not in forn:
             forn[piva] = dict(piva=piva, fornitore=r.get("fornitore") or piva, n_fatture=0, aperto=0.0, prossima=None)
     out = []
     for piva, x in forn.items():
         x["manuale"] = (reg.get(piva) or {}).get("soggetto") == 1
+        x["contratti"] = ((da_contratto or {}).get(piva) or {}).get("contratti", [])
         req = {t["id"] for t in richiesti(piva, reg)}
         docs, qte = per_piva.get(piva, []), (quartaevo or {}).get(piva) or {}
         tipi, rosso, arancio, scad = {}, False, False, []

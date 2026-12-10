@@ -92,7 +92,8 @@
     ],
     "contratti": {
       "cartella": "/Volumes/DATI/CONTRATTI Subappalti_Subaffidi",
-      "registro": "Registro contratti.xls"
+      "registro": "Registro contratti.xls",
+      "validita_mesi": 24
     }
   },
   "responsabile_senza_capo": "Amministrazione",

@@ -30,8 +30,15 @@ def normalizza(nome):
     return [t for t in s.split() if t not in STOP]
 
 
-def stesso_fornitore(a, b):
-    """Il nome del registro e quello di Mago indicano la stessa impresa? (insiemi di parole significative, stessa prima parola)"""
+def _varianti_nome(nome):
+    """Il nome intero, senza il titolare dopo «di» («S-IMPIANTI di Scrima Salvatore») e ogni parte separata da « - » («IDRO TERMICA… - ITM S.R.L.»)."""
+    nome = nome or ""
+    out = [nome, re.split(r"\s+di\s+", nome, maxsplit=1, flags=re.I)[0]]
+    out += [p.strip() for p in nome.split(" - ") if p.strip()]
+    return out
+
+
+def _stesso(a, b):
     x, y = normalizza(a), normalizza(b)
     if not x or not y:
         return False
@@ -43,6 +50,11 @@ def stesso_fornitore(a, b):
     if not (piccolo <= grande and pl[0] == gl[0]):
         return False
     return len(piccolo) > 1 or (grande - piccolo) <= GENERICHE      # «MONTESI» = «MONTESI IMPIANTI», ma «ALBANESI SRL» ≠ «ALBANESI ALVARO»
+
+
+def stesso_fornitore(a, b):
+    """Il nome del registro e quello di Mago indicano la stessa impresa? (parole significative, stessa prima parola; anche col titolare o un alias)"""
+    return any(_stesso(x, y) for x in _varianti_nome(a) for y in _varianti_nome(b))
 
 
 def _prog(p):
@@ -201,3 +213,50 @@ def abbina_ordini(ordini, contratti):
         out.append(dict(o, contratto=ab, pdf=pdf.get(n)))
     senza = [c["id"] for c in contratti if _num_ordine(c.get("ordine")) and _num_ordine(c["ordine"]) not in visti]
     return out, senza
+
+
+def valido(c, oggi=None, mesi=None):
+    """Contratto firmato e non scaduto. Il registro non ha una data di fine: vale se firmato e datato (o dell'anno) entro `validita_mesi` (24)."""
+    if c["stato"] != "firmato":
+        return False
+    mesi = mesi or CFG.get("validita_mesi", 24)
+    oggi = oggi or date.today()
+    d = date.fromisoformat(c["data"]) if c.get("data") else date(c["anno"], 12, 31)
+    limite = date(oggi.year - mesi // 12, oggi.month, 1) if mesi % 12 == 0 else None
+    if limite is None:
+        m = oggi.year * 12 + oggi.month - 1 - mesi
+        limite = date(m // 12, m % 12 + 1, 1)
+    return d >= limite
+
+
+def fornitori_con_contratto(anagrafica, dati=None, oggi=None):
+    """{piva: dict(nome, contratti[id])} per i fornitori di Mago con almeno un contratto valido, + contratti validi senza un fornitore univoco in Mago."""
+    dati = dati or carica()
+    out, orfani = {}, []
+    for c in dati.get("contratti", []):
+        if not c["azienda"] or not valido(c, oggi):
+            continue
+        trovati = {p: n for p, n in anagrafica if stesso_fornitore(c["azienda"], n)}
+        if len(trovati) != 1:
+            orfani.append(dict(id=c["id"], azienda=c["azienda"], candidati=len(trovati)))
+            continue
+        piva, nome = next(iter(trovati.items()))
+        out.setdefault(piva, dict(nome=nome, contratti=[]))["contratti"].append(c["id"])
+    return out, orfani
+
+
+def contratto_fattura(f, contratti):
+    """Il contratto a cui si riferisce la fattura `f` (di un fornitore con questi `contratti`): per numero d'ordine citato nelle righe (indicato),
+    altrimenti per commessa (probabile). -> dict(tipo, contratti[], ordini[])."""
+    ordini = [o["numero"] for o in f.get("ordini") or []]
+    num = {_num_ordine(n) for n in ordini}
+    esatti = [c for c in contratti if _num_ordine(c.get("ordine")) in num and _num_ordine(c.get("ordine"))]
+    if esatti:
+        return dict(tipo="indicato", contratti=esatti, ordini=ordini)
+    codici = set()
+    for q in f.get("commesse") or []:
+        codici.add(q["commessa"])
+        codici.update(q.get("varianti") or [])
+    basi = {re.sub(r"V\d+$", "", c) for c in codici if c}
+    prob = [c for c in contratti if c["commessa"] and re.sub(r"V\d+$", "", c["commessa"]) in basi and c["stato"] != "senza_file"]
+    return dict(tipo="probabile" if prob else "nessuno", contratti=prob, ordini=ordini)

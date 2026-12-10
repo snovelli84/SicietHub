@@ -263,7 +263,16 @@ class Gestore(BaseHTTPRequestHandler):
                     return self._invia(403, {"errore": "riservato ad Amministrazione e Direzione"})
                 if u.path == "/api/fornitori-documenti":
                     fatt = DEC.applica_riassegnazioni((_json(aziende.percorso(F_FATT)) or {}).get("fatture", []))
-                    return self._invia(200, dict(fornitori=DOC.scheda_fornitori(fatt, dati_quartaevo()), tipi=DOC.CFG["tipi_documento"]))
+                    dc, orfani = {}, []
+                    if aziende.corrente() == "siciet":
+                        try:
+                            from pagamenti import mago
+                            dc, orfani = CTR.fornitori_con_contratto(mago.anagrafica_fornitori())
+                            dc = {p: v for p, v in dc.items() if p not in DOC.CFG["piva_escluse"]}
+                        except Exception:                      # noqa: BLE001 - Mago o disco spenti: l'elenco resta quello delle fatture
+                            pass
+                    return self._invia(200, dict(fornitori=DOC.scheda_fornitori(fatt, dati_quartaevo(), da_contratto=dc), tipi=DOC.CFG["tipi_documento"],
+                                                 contratti_senza_fornitore=orfani, validita_mesi=CTR.CFG.get("validita_mesi", 24)))
                 piva = re.sub(r"\W", "", unquote(u.path.rsplit("/", 1)[1])).upper()
                 s = DOC.storico_fornitore(piva, dati_quartaevo())
                 fatt = DEC.applica_riassegnazioni((_json(aziende.percorso(F_FATT)) or {}).get("fatture", []))
@@ -298,7 +307,12 @@ class Gestore(BaseHTTPRequestHandler):
                 coll = DOC.collegamenti(piva or None).get(f["id"], set())
                 docs = [dict(DOC._pubblico(x, coll)) for x in DOC.documenti_fornitore(piva)] if piva else []
                 reg = DOC.regimi()
-                return self._invia(200, dict(fattura_id=f["id"], piva=piva, soggetta=DOC.soggetta(f, reg), valutazione=self._valuta(f),
+                cf = None
+                if aziende.corrente() == "siciet" and piva:
+                    cd = CTR.carica()
+                    if cd["disponibile"]:
+                        cf = CTR.contratto_fattura(f, CTR.per_fornitore(f["fornitore"], cd))
+                return self._invia(200, dict(fattura_id=f["id"], piva=piva, contratto_fattura=cf, soggetta=DOC.soggetta(f, reg), valutazione=self._valuta(f),
                                              documenti=docs, regime=reg.get(piva), tipi=DOC.CFG["tipi_documento"],
                                              registro=DOC.registro(piva=piva or None, n=40) if piva else []))
             if u.path == "/api/impostazioni":

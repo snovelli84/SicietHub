@@ -170,6 +170,15 @@ class TestContratti(unittest.TestCase):
         self.assertTrue(s("COOPNEXT SOC. COOPERATIVA", "COOPNEXT Società Cooperativa"))
         self.assertFalse(s("ALBANESI SRL", "ALBANESI ALVARO"))
         self.assertFalse(s("RF COSTRUZIONI SRL", "RF IMPIANTI SRL"))
+        self.assertTrue(s("S-IMPIANTI", "S-IMPIANTI di Scrima Salvatore"))
+        self.assertTrue(s("ITM SRL", "IDRO TERMICA MASTROIANNI - ITM S.R.L."))
+
+    def test_contratto_fattura(self):
+        from pagamenti.contratti import contratto_fattura as cf
+        c = [dict(id="01/25", commessa="S1845", ordine="25/00591", stato="firmato"), dict(id="02/25", commessa="S1878", ordine="", stato="firmato")]
+        self.assertEqual(cf(dict(ordini=[dict(numero="25/00591")], commesse=[]), c)["tipo"], "indicato")
+        self.assertEqual(cf(dict(ordini=[], commesse=[dict(commessa="S1878V01", varianti=["S1878V01"])]), c)["contratti"][0]["id"], "02/25")
+        self.assertEqual(cf(dict(ordini=[], commesse=[dict(commessa="S9", varianti=[])]), c)["tipo"], "nessuno")
 
     def test_abbina_ordini(self):
         from pagamenti.contratti import abbina_ordini
