@@ -146,3 +146,58 @@ def percorso_file(rel):
     """Percorso assoluto di un file di contratto, solo se sta davvero sotto la cartella dei contratti."""
     f = (CARTELLA / rel).resolve()
     return f if CARTELLA.resolve() in f.parents and f.is_file() else None
+
+
+def _num_ordine(s):
+    m = re.search(r"(\d{2})\s*[/_-]\s*0*(\d{1,5})", s or "")
+    return f"{m[1]}/{int(m[2]):05d}" if m else None
+
+
+def pdf_ordini():
+    """{numero ordine «25/00947»: percorso relativo} dai PDF in `Ordini fornitori/`."""
+    out = {}
+    try:
+        for f in (CARTELLA / "Ordini fornitori").iterdir():
+            n = _num_ordine(f.stem)
+            if n and f.is_file() and f.suffix.lower() == ".pdf":
+                out[n] = str(f.relative_to(CARTELLA))
+    except OSError:
+        pass
+    return out
+
+
+def abbina_ordini(ordini, contratti):
+    """Per ogni ordine di Mago del fornitore: contratto indicato nel registro (n. ordine), oppure probabile (stessa commessa), oppure nessuno.
+    -> (ordini con 'contratto', contratti il cui ordine non risulta tra quelli fatturati)."""
+    pdf = pdf_ordini()
+    per_ordine = {}
+    for c in contratti:
+        n = _num_ordine(c.get("ordine"))
+        if n:
+            per_ordine.setdefault(n, []).append(c)
+    agg = {}
+    for o in ordini:                                   # un ordine = una riga, con tutte le sue commesse (le righe senza commessa non contano)
+        x = agg.setdefault(o["numero"], dict(numero=o["numero"], commesse=[], fatturato=0.0, fatture=0, primo=o["primo"], ultimo=o["ultimo"]))
+        if o["commessa"] and o["commessa"] not in x["commesse"]:
+            x["commesse"].append(o["commessa"])
+        x["fatturato"] = round(x["fatturato"] + (o["fatturato"] or 0), 2)
+        x["fatture"] = max(x["fatture"], o["fatture"])
+        x["primo"], x["ultimo"] = min(x["primo"] or "9", o["primo"] or "9"), max(x["ultimo"] or "", o["ultimo"] or "")
+    ordini = sorted(agg.values(), key=lambda x: x["ultimo"] or "", reverse=True)
+    base = lambda c: re.sub(r"V\d+$", "", c or "")     # S1825V02 = variante di S1825
+    visti, out = set(), []
+    for o in ordini:
+        n = _num_ordine(o["numero"]) or o["numero"]
+        esatti = per_ordine.get(n)
+        basi = {base(c) for c in o["commesse"]}
+        comm = [c for c in contratti if c["commessa"] and base(c["commessa"]) in basi and c["stato"] != "senza_file"]
+        if esatti:
+            visti.add(n)
+            ab = dict(tipo="indicato", contratti=[c["id"] for c in esatti])
+        elif comm:
+            ab = dict(tipo="probabile", contratti=[c["id"] for c in comm])
+        else:
+            ab = dict(tipo="nessuno", contratti=[])
+        out.append(dict(o, contratto=ab, pdf=pdf.get(n)))
+    senza = [c["id"] for c in contratti if _num_ordine(c.get("ordine")) and _num_ordine(c["ordine"]) not in visti]
+    return out, senza

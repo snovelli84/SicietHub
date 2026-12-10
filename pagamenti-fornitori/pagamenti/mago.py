@@ -271,6 +271,24 @@ def estrai_tutte():
         sys.exit(1)
 
 
+def ordini_fornitore(piva, dal="2024-01-01"):
+    """Ordini di acquisto del fornitore citati nelle righe delle sue fatture dal `dal` (sola lettura):
+    [dict(numero, commessa, fatturato, fatture, primo, ultimo)]; le tabelle degli ordini non sono leggibili con questo accesso."""
+    if not piva:
+        return []
+    conn = connetti()
+    try:
+        c = conn.cursor()
+        c.execute("SELECT d.PurchaseOrdNo, d.Job, SUM(d.TaxableAmount), COUNT(DISTINCT h.PurchaseDocId), MIN(h.DocumentDate), MAX(h.DocumentDate) "
+                  "FROM MA_PurchaseDocDetail d JOIN MA_PurchaseDoc h ON h.PurchaseDocId = d.PurchaseDocId "
+                  "JOIN MA_CustSupp s ON s.CustSupp = h.Supplier AND s.CustSuppType = ? "
+                  "WHERE s.TaxIdNumber = ? AND d.PurchaseOrdNo IS NOT NULL AND d.PurchaseOrdNo <> '' AND h.DocumentDate >= ? "
+                  "GROUP BY d.PurchaseOrdNo, d.Job ORDER BY MAX(h.DocumentDate) DESC", (M["tipo_fornitore"], piva, dal))
+        return [dict(numero=_s(n), commessa=_s(j), fatturato=_f(imp), fatture=int(nf), primo=_d(a), ultimo=_d(b)) for n, j, imp, nf, a, b in c.fetchall()]
+    finally:
+        conn.close()
+
+
 def cerca_fornitori(testo, n=15):
     """Anagrafica fornitori di Mago (sola lettura): per nome o partita IVA -> [(piva, nome)]."""
     testo = (testo or "").strip()

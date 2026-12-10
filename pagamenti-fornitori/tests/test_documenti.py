@@ -170,3 +170,19 @@ class TestContratti(unittest.TestCase):
         self.assertTrue(s("COOPNEXT SOC. COOPERATIVA", "COOPNEXT Società Cooperativa"))
         self.assertFalse(s("ALBANESI SRL", "ALBANESI ALVARO"))
         self.assertFalse(s("RF COSTRUZIONI SRL", "RF IMPIANTI SRL"))
+
+    def test_abbina_ordini(self):
+        from pagamenti.contratti import abbina_ordini
+        ordini = [dict(numero="25/00591", commessa="S1845", fatturato=10.0, fatture=1, primo="2025-01-01", ultimo="2025-02-01"),
+                  dict(numero="25/00591", commessa="", fatturato=0.0, fatture=1, primo="2025-01-01", ultimo="2025-02-01"),
+                  dict(numero="26/00100", commessa="S1825V02", fatturato=5.0, fatture=1, primo="2026-01-01", ultimo="2026-02-01"),
+                  dict(numero="26/00200", commessa="S9999", fatturato=5.0, fatture=1, primo="2026-01-01", ultimo="2026-03-01")]
+        contratti = [dict(id="01/25", commessa="S1845", ordine="25/00591", stato="firmato"), dict(id="02/25", commessa="S1825", ordine="", stato="firmato"),
+                     dict(id="03/25", commessa="S1000", ordine="25/09999", stato="firmato")]
+        out, senza = abbina_ordini(ordini, contratti)
+        per = {o["numero"]: o["contratto"] for o in out}
+        self.assertEqual(len(out), 3)
+        self.assertEqual(per["25/00591"], dict(tipo="indicato", contratti=["01/25"]))
+        self.assertEqual(per["26/00100"], dict(tipo="probabile", contratti=["02/25"]))
+        self.assertEqual(per["26/00200"]["tipo"], "nessuno")
+        self.assertEqual(senza, ["03/25"])

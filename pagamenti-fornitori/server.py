@@ -270,7 +270,13 @@ class Gestore(BaseHTTPRequestHandler):
                 mie = [x for x in fatt if x.get("fornitore_piva") == piva]
                 s["fornitore"] = s["fornitore"] or (mie[0]["fornitore"] if mie else piva)
                 cd = CTR.carica() if aziende.corrente() == "siciet" else dict(disponibile=False, contratti=[])
-                s["contratti"] = dict(disponibile=cd["disponibile"], motivo=cd.get("motivo"), elenco=CTR.per_fornitore(s["fornitore"], cd) if cd["disponibile"] else [])
+                elenco = CTR.per_fornitore(s["fornitore"], cd) if cd["disponibile"] else []
+                s["contratti"] = dict(disponibile=cd["disponibile"], motivo=cd.get("motivo"), elenco=elenco)
+                try:
+                    from pagamenti import mago
+                    s["ordini"], s["contratti"]["ordini_non_fatturati"] = CTR.abbina_ordini(mago.ordini_fornitore(piva), elenco)
+                except Exception as e:                        # noqa: BLE001 - Mago spento: la scheda si apre lo stesso
+                    s["ordini"], s["ordini_errore"] = [], f"{type(e).__name__}"
                 s["fatture"] = [dict(id=x["id"], numero=x["numero"], data=x["data"], scadenza=x["scadenza"], da_pagare=x["da_pagare"]) for x in mie]
                 return self._invia(200, s)
             m = re.fullmatch(r"/api/(documenti|documento)/(\d{1,10})", u.path)
