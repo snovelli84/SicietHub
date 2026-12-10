@@ -160,3 +160,13 @@ class TestStorico(unittest.TestCase):
             e = D.scheda_fornitori([dict(id=1, fornitore_piva="123", fornitore="X", reverse_charge=True, da_pagare=10, scadenza="2026-08-01")], oggi="2026-07-01")
             self.assertEqual(e[0]["tipi"]["durc"]["stato"], "ok")
             self.assertEqual(e[0]["tipi"]["durf"]["stato"], "manca")
+
+
+class TestContratti(unittest.TestCase):
+    def test_nomi(self):
+        from pagamenti.contratti import stesso_fornitore as s
+        self.assertTrue(s("MONTESI", "MONTESI IMPIANTI SAS"))
+        self.assertTrue(s("ANTONIO MONACHINO", "MONACHINO ANTONIO"))
+        self.assertTrue(s("COOPNEXT SOC. COOPERATIVA", "COOPNEXT Società Cooperativa"))
+        self.assertFalse(s("ALBANESI SRL", "ALBANESI ALVARO"))
+        self.assertFalse(s("RF COSTRUZIONI SRL", "RF IMPIANTI SRL"))

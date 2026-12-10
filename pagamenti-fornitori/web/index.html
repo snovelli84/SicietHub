@@ -331,6 +331,17 @@ async function schedaForn(piva){
         ${mens?`<label>Mese di riferimento<input type="month" class="cp"></label>`:`<label>Emesso il<input type="date" class="ce"></label><label>Valido fino al<input type="date" class="cv"></label>`}
         <label>Nota<input type="text" class="cn" maxlength="200" size="22"></label>
         <button type="button" class="pulsante" data-fcarica="${esc(t.id)}">Carica</button></div></div>`; }).join("");
+  const hDoc=h; h="";
+  const ct=j.contratti||{};
+  const SC={firmato:["verde","firmato"],bozza:["giallo","solo bozza"],senza_file:["rosso","file mancante"]};
+  h+=`<div class="docs-tipo"><h4>Contratti di subappalto / affidamento ${ct.disponibile?"":'<span class="etichetta rosso">non disponibile</span>'}</h4>`+
+    (!ct.disponibile?`<div class="muto doc-riga">${esc(ct.motivo||"Fonte dei contratti non collegata.")}</div>`:
+     ct.elenco.length?ct.elenco.map(c=>{ const [cc,tx]=SC[c.stato]; return `<div class="doc-riga"><strong>${esc(c.id)}</strong> <span class="etichetta ${cc}">${tx}</span>
+       <span class="muto">${esc(c.tipo||"—")} · commessa ${esc(c.commessa||"—")}${c.ordine&&c.ordine!=="-"?" · ordine "+esc(c.ordine):""}${c.data?" · "+dt(c.data):""}${c.compilatore?" · "+esc(c.compilatore):""}</span>
+       ${c.file.filter(x=>x.principale).map(x=>`<a href="/api/contratto?f=${encodeURIComponent(x.path)}" target="_blank" rel="noopener">📎 ${esc(x.nome)}</a>`).join("")}
+       ${c.file.length>1?`<details><summary class="muto">altri ${c.file.length-1} file</summary>${c.file.filter(x=>!x.principale).map(x=>`<div><a href="/api/contratto?f=${encodeURIComponent(x.path)}" target="_blank" rel="noopener">${esc(x.nome)}</a>${x.firmato?" · firmato":x.bozza?" · bozza":""}</div>`).join("")}</details>`:""}</div>`; }).join(""):
+     '<div class="muto doc-riga">Nessun contratto trovato per questo fornitore nel registro e nelle cartelle.</div>')+`</div>`;
+  h+=hDoc;
   const rg=j.regime||{}, ex=rg.extra||[];
   h+=`<details><summary>Impostazioni del fornitore</summary><p class="muto" style="margin:.4rem 0">${rg.soggetto===1?"Aggiunto a mano: è sempre soggetto al controllo.":rg.soggetto===0?"Escluso dal controllo.":"È soggetto al controllo perché ha fatture in reverse charge."}</p>
     <label><input type="checkbox" id="fr-polizza" ${ex.includes("polizza")?"checked":""}> Richiedi anche la polizza RCT/RCO</label>

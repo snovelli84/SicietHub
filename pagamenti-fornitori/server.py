@@ -28,6 +28,7 @@ from pagamenti import aziende
 from pagamenti import decisioni as DEC
 from pagamenti import documenti as DOC
 from pagamenti import quartaevo as QTE
+from pagamenti import contratti as CTR
 
 RADICE = Path(__file__).resolve().parent
 DATI, WEB = RADICE / "data", RADICE / "web"
@@ -241,6 +242,17 @@ class Gestore(BaseHTTPRequestHandler):
                     d["autorizzazioni"].pop("mail_amministrazione", None)
                     d["solo_mie"] = True
                 return self._invia(200, d)
+            if u.path == "/api/contratti" or u.path == "/api/contratto":
+                if not puo_documenti(self):
+                    return self._invia(403, {"errore": "riservato ad Amministrazione e Direzione"})
+                if u.path == "/api/contratti":
+                    return self._invia(200, CTR.carica() if aziende.corrente() == "siciet" else dict(disponibile=False, contratti=[]))
+                p = CTR.percorso_file(unquote((parse_qs(u.query).get("f") or [""])[0]))
+                if not p:
+                    return self._invia(404, {"errore": "file non trovato"})
+                modo = "inline" if p.suffix.lower() == ".pdf" else "attachment"
+                return self._invia(200, p.read_bytes(), TIPI_FILE.get(p.suffix.lower(), "application/octet-stream"),
+                                   {"Content-Disposition": f"{modo}; filename*=UTF-8''{quote(p.name)}"})
             if u.path == "/api/fornitori-cerca":
                 if not puo_documenti(self):
                     return self._invia(403, {"errore": "riservato ad Amministrazione e Direzione"})
@@ -257,6 +269,8 @@ class Gestore(BaseHTTPRequestHandler):
                 fatt = DEC.applica_riassegnazioni((_json(aziende.percorso(F_FATT)) or {}).get("fatture", []))
                 mie = [x for x in fatt if x.get("fornitore_piva") == piva]
                 s["fornitore"] = s["fornitore"] or (mie[0]["fornitore"] if mie else piva)
+                cd = CTR.carica() if aziende.corrente() == "siciet" else dict(disponibile=False, contratti=[])
+                s["contratti"] = dict(disponibile=cd["disponibile"], motivo=cd.get("motivo"), elenco=CTR.per_fornitore(s["fornitore"], cd) if cd["disponibile"] else [])
                 s["fatture"] = [dict(id=x["id"], numero=x["numero"], data=x["data"], scadenza=x["scadenza"], da_pagare=x["da_pagare"]) for x in mie]
                 return self._invia(200, s)
             m = re.fullmatch(r"/api/(documenti|documento)/(\d{1,10})", u.path)
