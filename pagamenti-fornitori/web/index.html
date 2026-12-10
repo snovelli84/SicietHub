@@ -13,6 +13,14 @@ th,td{padding:.35rem .5rem;border-bottom:1px solid var(--line);text-align:left;w
 #tab td.w{white-space:normal;min-width:9rem;max-width:24rem}
 .sem{display:inline-flex;align-items:center;gap:.35rem;font-size:.82rem;white-space:nowrap}.sem i{width:.8rem;height:.8rem;border-radius:50%;display:inline-block;border:1px solid rgba(0,0,0,.25)}
 .sem.verde i{background:#2e9d57}.sem.arancione i{background:#f08c00}.sem.rosso i{background:#d33}.sem.grigio i{background:#9aa4b2}
+table.ft{font-size:.95rem}.ft th{position:static;cursor:default}.ft td,.ft th{padding:.6rem .8rem;white-space:normal;vertical-align:top}.ft td small{display:block;color:var(--muted);font-size:.8rem;margin-top:.15rem}
+.ft td.w{min-width:14rem}.ft tr.frow{cursor:pointer}.ft tr.frow:hover td{background:var(--neutro-bg)}.ft tr.forte td{background:var(--neutro-bg);border-top:2px solid var(--line)}.ft tr.sub td{font-size:.9rem;padding-left:1.4rem}.ft tr.det>td{background:var(--card)}
+.barra{display:flex;flex-wrap:wrap;gap:.6rem 1.2rem;align-items:end;margin:0 0 .8rem}.barra .spazio{flex:1}.pannello{border:1px solid var(--line);border-radius:8px;padding:.7rem .9rem;margin:.5rem 0 .9rem}
+.testata{display:flex;flex-wrap:wrap;gap:.8rem 2.2rem;align-items:center;padding:.8rem 1rem;border:1px solid var(--line);border-radius:10px;margin-bottom:.8rem;background:var(--card)}.testata .dato span{display:block;font-size:.78rem;color:var(--muted)}.testata .dato strong{font-size:1rem}
+.tabs{display:flex;gap:.3rem;border-bottom:2px solid var(--line);margin-bottom:.8rem}.tab{background:none;border:0;border-bottom:3px solid transparent;margin-bottom:-2px;padding:.6rem 1rem;font:inherit;font-weight:600;cursor:pointer;color:var(--muted)}.tab.att{color:var(--ink);border-bottom-color:var(--brand,#1f4e8c)}.tab small{font-weight:400;color:var(--muted)}
+[hidden]{display:none!important}
+h3.sez{margin:1.2rem 0 .4rem;font-size:1.02rem}
+dialog#dlg-forn{width:min(1800px,98vw);max-height:94vh}
 .fo-tab td,.fo-tab th{white-space:nowrap}.fo-tab td:last-child{white-space:normal;max-width:15rem;word-break:break-word}.fo-tab tr.riga{cursor:pointer}.fo-tab .dc{font-size:.8rem}.fo-tab .dc small{display:block;color:var(--muted)}
 .fo-ruolo{font-size:.74rem}.fo-buco{color:#b32}
 .docs-tipo{border:1px solid var(--line);border-radius:8px;padding:.6rem .8rem;margin:.5rem 0}.docs-tipo h4{margin:0 0 .3rem;font-size:.95rem}
@@ -297,109 +305,157 @@ document.addEventListener("click",e=>{
 });
 $("#d-x").addEventListener("click",()=>$("#dlg").close());
 
-// ---- documenti per fornitore e storico (solo Amministrazione e Direzione) ----
-let FORN=null, PIVA=null;
-const stClasse={ok:"verde",manca:"giallo",scaduto:"rosso",non_valido:"rosso"};
+// ---- Fornitori: elenco, scheda a tab (documenti, contratti e ordini, fatture, impostazioni) ----
+let FORN=null, PIVA=null, SCH=null, TAB="doc";
+const ST_D={ok:["verde","in regola"],manca:["giallo","manca"],scaduto:["rosso","scaduto"],non_valido:["rosso","non valido"],nr:["","non richiesto"]};
 const RUOLO={attuale:["verde","attuale"],sostituito:["","sostituito"],scaduto:["rosso","scaduto"],non_valido:["rosso","non valido"],valido:["verde","valido"]};
+const SC_CT={firmato:["verde","firmato"],bozza:["giallo","solo bozza"],senza_file:["rosso","file mancante"]};
+const SEMT={verde:"in regola",arancione:"incompleto",rosso:"bloccato"};
+const sem2=s=>s?`<span class="sem ${s}"><i></i>${SEMT[s]}</span>`:'<span class="muto">—</span>';
+const linkF=(p,t)=>`<a href="/api/contratto?f=${encodeURIComponent(p)}" target="_blank" rel="noopener">📎 ${esc(t)}</a>`;
+const etich=(c,t)=>`<span class="etichetta ${c}">${esc(t)}</span>`;
+
 async function elencoForn(){
-  $("#fo-i").hidden=true; PIVA=null; $("#fo-t").textContent="Documenti dei fornitori"; $("#fo-c").innerHTML='<p class="muto">Carico…</p>';
+  $("#fo-i").hidden=true; PIVA=null; SCH=null; $("#fo-t").textContent="Fornitori e subappalti"; $("#fo-c").innerHTML='<p class="muto">Carico…</p>';
   const j=await (await fetch("/api/fornitori-documenti")).json(); if(j.errore){ $("#fo-c").textContent=j.errore; return; }
-  FORN=j; const sc=j.tipi.filter(t=>t.periodicita!=="mensile"), me=j.tipi.filter(t=>t.periodicita==="mensile");
-  $("#fo-s").textContent=`${j.fornitori.length} subappaltatori · in ordine di urgenza`;
-  const cella=(x,t)=>{ if(!x||x.stato==="nr") return '<span class="muto">—</span>';
-    const g=x.valido_fino?` · ${dt(x.valido_fino)}`:""; return `<span class="etichetta ${stClasse[x.stato]||""}">${esc(({ok:"ok",manca:"manca",scaduto:"scaduto",non_valido:"non valido"})[x.stato]||x.stato)}</span>${x.valido_fino?`<small>fino al ${dt(x.valido_fino)}</small>`:""}${x.fonte==="Quartaevo"?"<small>da Quartaevo</small>":""}`; };
-  $("#fo-c").innerHTML=`<p><button type="button" class="pulsante vuoto" id="fo-contratti">Tutti i contratti</button></p><div class="scorre"><table class="fo-tab"><thead><tr><th>Documenti</th><th>Fornitore</th><th>Contratti validi</th><th>Fatture aperte</th><th>Prossima scadenza doc.</th>${sc.map(t=>`<th>${esc(t.nome.split(" e ")[0])}</th>`).join("")}${me.map(t=>`<th>${esc(t.nome.split(" ")[0])} · ultimo mese</th>`).join("")}</tr></thead><tbody>`+
-   j.fornitori.map(r=>`<tr class="riga" data-piva="${esc(r.piva)}"><td><span class="sem ${r.semaforo}"><i></i>${{verde:"in regola",arancione:"incompleti",rosso:"scaduti"}[r.semaforo]}</span></td><td class="w">${esc(r.fornitore)}${r.manuale?' <span class="etichetta" title="Aggiunto a mano: soggetto al controllo a prescindere dal reverse charge">a mano</span>':""}</td>
-     <td>${r.contratti.length?esc(r.contratti.join(", ")):'<span class="muto">—</span>'}</td>
-     <td>${r.n_fatture?`${r.n_fatture} · ${nf0.format(r.aperto)} €`:'<span class="muto">—</span>'}</td><td>${r.prima_scadenza?`${dt(r.prima_scadenza)} <span class="muto">(${r.giorni<0?"scaduto":"tra "+r.giorni+" gg"})</span>`:'<span class="muto">—</span>'}</td>
-     ${sc.map(t=>`<td class="dc">${cella(r.tipi[t.id],t)}</td>`).join("")}${me.map(t=>`<td>${r.tipi[t.id]&&r.tipi[t.id].ultimo?esc(r.tipi[t.id].ultimo):'<span class="muto">—</span>'}</td>`).join("")}</tr>`).join("")+`</tbody></table></div>
-   ${(j.contratti_senza_fornitore||[]).length?`<p class="muto">Contratti validi non abbinati a un fornitore di Mago (nome non riconosciuto): ${j.contratti_senza_fornitore.map(o=>esc(o.id+" "+o.azienda)).join(" · ")}. Per includerli, aggiungi il fornitore a mano.</p>`:""}
-   <details style="margin:.8rem 0"><summary><strong>Aggiungi un subappaltatore</strong> (anche senza fatture in reverse charge)</summary>
-     <div class="comandi" style="margin-top:.5rem"><label>Cerca in Mago per nome o P.IVA <input id="fo-q" size="30" placeholder="almeno 3 caratteri"></label></div><div id="fo-ris" class="muto" style="margin-top:.4rem"></div></details>
-   <p class="muto">Clic su un fornitore per vedere lo storico dei documenti e caricarne di nuovi. I documenti letti da Quartaevo sono indicati; quelli mensili (LUL, F24/Uniemens) si collegano alla singola fattura.</p>`;
+  FORN=j; const sc=j.fornitori;
+  $("#fo-s").textContent=`${sc.length} fornitori · ${sc.filter(r=>r.semaforo==="rosso").length} con documenti scaduti · ${sc.filter(r=>r.semaforo==="arancione").length} incompleti · ${sc.filter(r=>!r.contratti.length).length} senza contratto valido`;
+  $("#fo-c").innerHTML=`<div class="barra"><label>Cerca <input id="fo-fq" size="26" placeholder="nome o partita IVA"></label>
+    <label><input type="checkbox" id="fo-prob"> solo con problemi</label>
+    <span class="spazio"></span><button type="button" class="pulsante vuoto" id="fo-contratti">Tutti i contratti</button><button type="button" class="pulsante vuoto" id="fo-nuovo">Aggiungi subappaltatore</button></div>
+    <div id="fo-agg" hidden class="pannello"><label>Cerca in Mago per nome o P.IVA <input id="fo-q" size="32" placeholder="almeno 3 caratteri"></label><div id="fo-ris" class="muto"></div></div>
+    ${(j.contratti_senza_fornitore||[]).length?`<p class="muto">Contratti validi non abbinati a un fornitore di Mago: ${j.contratti_senza_fornitore.map(o=>esc(o.id+" "+o.azienda)).join(" · ")}.</p>`:""}
+    <div id="fo-tab"></div>`;
+  tabElenco();
 }
+function tabElenco(){
+  const q=($("#fo-fq").value||"").toLowerCase(), prob=$("#fo-prob").checked;
+  const cd=(r,t)=>{ const x=r.tipi[t]; if(!x||x.stato==="nr") return '<span class="muto">—</span>'; const [c,tx]=ST_D[x.stato]||["",x.stato];
+    return `${etich(c,tx)}<small>${x.valido_fino?"fino al "+dt(x.valido_fino):""}${x.fonte==="Quartaevo"?" · Quartaevo":""}</small>`; };
+  const L=FORN.fornitori.filter(r=>(!q||(r.fornitore+" "+r.piva).toLowerCase().includes(q))&&(!prob||r.semaforo!=="verde"||!r.contratti.length));
+  $("#fo-tab").innerHTML=`<table class="ft"><thead><tr><th>Stato</th><th>Fornitore</th><th>DURC</th><th>DURF</th><th>Contratto valido</th><th class="n">Fatture aperte</th><th>Prima scadenza documenti</th></tr></thead><tbody>`+
+    L.map(r=>`<tr class="frow" data-piva="${esc(r.piva)}"><td>${sem2(r.semaforo)}</td><td class="w"><strong>${esc(r.fornitore)}</strong>${r.manuale?" "+etich("","a mano"):""}<small>P.IVA ${esc(r.piva)}</small></td>
+      <td class="dc">${cd(r,"durc")}</td><td class="dc">${cd(r,"durf")}</td>
+      <td class="dc">${r.contratti.length?etich("verde",r.contratti.length===1?"1 contratto":r.contratti.length+" contratti")+"<small>"+esc(r.contratti.join(", "))+"</small>":etich("rosso","nessuno")}</td>
+      <td class="n">${r.n_fatture?`${r.n_fatture} · ${nf0.format(r.aperto)} €`:'<span class="muto">—</span>'}</td>
+      <td>${r.prima_scadenza?`${dt(r.prima_scadenza)} <span class="muto">(${r.giorni<0?"scaduto":"tra "+r.giorni+" gg"})</span>`:'<span class="muto">—</span>'}</td></tr>`).join("")+`</tbody></table>
+    <p class="muto">${L.length} fornitori. Clic su un fornitore per documenti, contratti, ordini e fatture. Visura, polizza e documenti mensili sono nella scheda.</p>`;
+}
+
+async function schedaForn(piva,tab){
+  PIVA=piva; if(tab) TAB=tab; $("#fo-i").hidden=false; $("#fo-c").innerHTML='<p class="muto">Carico…</p>';
+  const j=await (await fetch("/api/fornitore-documenti/"+encodeURIComponent(piva))).json(); if(j.errore){ $("#fo-c").textContent=j.errore; return; }
+  SCH=j; window.FORN_NOME=j.fornitore; window.FORN_SOGG=j.regime&&j.regime.soggetto!=null?!!j.regime.soggetto:null; disegnaScheda();
+}
+function disegnaScheda(){
+  const j=SCH, ct=j.contratti||{}, cl=ct.elenco||[], OR=j.ordini||[];
+  const sc=j.tipi.filter(t=>t.periodicita!=="mensile"&&t.richiesto&&t.stato!=="ok");
+  const validi=cl.filter(c=>c.valido), apert=j.fatture.reduce((s,x)=>s+(x.da_pagare||0),0);
+  const manca=[...sc.map(t=>`${t.nome.split(" e ")[0]}: ${t.nota}`)];
+  if(ct.disponibile&&!validi.length) manca.push("nessun contratto valido");
+  const senzaC=OR.filter(o=>o.contratto.tipo==="nessuno").length;
+  $("#fo-t").textContent=j.fornitore||PIVA; $("#fo-s").textContent="P.IVA "+PIVA;
+  const peggio=sc.some(t=>t.stato!=="manca")?"rosso":sc.length?"arancione":"verde";
+  const tabs=[["doc","Documenti",sc.length?sc.length+" da sistemare":""],["ct","Contratti e ordini",cl.length+" contratti"+(senzaC?" · "+senzaC+" ordini senza":"")],["fat","Fatture aperte",String(j.fatture.length)],["imp","Impostazioni e registro",""]];
+  $("#fo-c").innerHTML=`<div class="testata"><div>${sem2(peggio)}</div><div class="dato"><span>Fatture aperte</span><strong>${j.fatture.length} · ${nf0.format(apert)} €</strong></div>
+      <div class="dato"><span>Contratti validi</span><strong>${validi.length}</strong></div><div class="dato"><span>Da sistemare</span><strong>${manca.length?esc(manca.join(" · ")):"niente"}</strong></div></div>
+    <div class="tabs">${tabs.map(([k,n,s])=>`<button type="button" class="tab ${TAB===k?"att":""}" data-ftab="${k}">${n}${s?` <small>${esc(s)}</small>`:""}</button>`).join("")}</div><div id="fo-tc"></div>`;
+  ({doc:tabDoc,ct:tabCt,fat:tabFat,imp:tabImp})[TAB]();
+}
+function tabDoc(){
+  const j=SCH, rows=j.tipi.filter(t=>t.richiesto||t.documenti.length||t.quartaevo);
+  const riga=(d,mens)=>{ const [rc,rt]=RUOLO[d.ruolo]||["",d.ruolo];
+    return `<div class="doc-riga"><a href="/api/documento/${d.id}" target="_blank" rel="noopener">📎 ${esc(d.nome)}</a> ${etich(rc,rt)}
+      <span class="muto">${mens?"mese "+esc(d.periodo||"—"):(d.da?dt(d.da):"?")+" → "+dt(d.a||d.valido_fino)} · caricato da ${esc(d.chi)} il ${dt((d.quando||"").slice(0,10))}${d.nota?" · «"+esc(d.nota)+"»":""}${d.stato==="non_valido"?" · motivo: "+esc(d.motivo||""):""}</span>
+      ${d.stato==="valido"?`<button type="button" class="pulsante vuoto" data-fstato="non_valido" data-doc="${d.id}">Segna non valido</button>`:`<button type="button" class="pulsante vuoto" data-fstato="valido" data-doc="${d.id}">Ripristina</button>`}
+      <button type="button" class="pulsante vuoto" data-fstato="eliminato" data-doc="${d.id}">Elimina</button></div>`; };
+  $("#fo-tc").innerHTML=`<table class="ft"><thead><tr><th>Documento</th><th>Stato</th><th>Scadenza</th><th>Origine</th><th>File</th><th></th></tr></thead><tbody>`+rows.map(t=>{
+    const mens=t.periodicita==="mensile", [c,tx]=ST_D[t.stato]||["",t.stato], q=t.quartaevo, att=t.documenti.find(d=>d.ruolo==="attuale"||d.ruolo==="valido")||t.documenti[0];
+    const scad=mens?"mensile, per fattura":(q&&q.valido_fino&&!t.documenti.some(d=>d.ruolo==="attuale")?dt(q.valido_fino):att&&att.a?dt(att.a):"—");
+    const origine=t.documenti.some(d=>d.ruolo==="attuale"||d.ruolo==="valido")?"caricato qui":q?"Quartaevo":"—";
+    return `<tr><td class="w"><strong>${esc(t.nome)}</strong>${t.richiesto?"":' <span class="muto">(non richiesto)</span>'}<small>${esc(t.descrizione)}</small></td><td>${etich(c,tx)}${t.nota&&t.stato!=="ok"?`<small>${esc(t.nota)}</small>`:""}</td>
+      <td>${esc(scad)}</td><td>${esc(origine)}${q?`<small>Quartaevo: ${q.ok?"conforme":"non conforme"}</small>`:""}</td>
+      <td>${att?`<a href="/api/documento/${att.id}" target="_blank" rel="noopener">📎 ${esc(att.nome)}</a>`:'<span class="muto">—</span>'}${t.documenti.length>1?`<small>${t.documenti.length} versioni</small>`:""}</td>
+      <td><button type="button" class="pulsante vuoto" data-esp="${esc(t.id)}">${t.documenti.length?"Storico e carica":"Carica"}</button></td></tr>
+      <tr class="det" id="det-${esc(t.id)}" hidden><td colspan="6"><div class="docs-tipo" data-tipo="${esc(t.id)}">
+        ${t.buchi.length?`<div class="doc-riga fo-buco">⚠︎ ${mens?"Mesi senza documento: "+t.buchi.map(esc).join(", "):"Periodi senza copertura: "+t.buchi.map(b=>dt(b.da)+" → "+dt(b.a)).join("; ")}</div>`:""}
+        ${t.documenti.length?t.documenti.map(d=>riga(d,mens)).join(""):'<div class="muto doc-riga">Nessun documento archiviato.</div>'}
+        <div class="carica-doc"><label>File<input type="file" class="cf"></label>
+          ${mens?`<label>Mese di riferimento<input type="month" class="cp"></label>`:`<label>Emesso il<input type="date" class="ce"></label><label>Valido fino al<input type="date" class="cv"></label>`}
+          <label>Nota<input type="text" class="cn" maxlength="200" size="26"></label><button type="button" class="pulsante" data-fcarica="${esc(t.id)}">Carica</button></div></div></td></tr>`; }).join("")+`</tbody></table>
+    <p class="muto">I documenti a scadenza valgono per tutte le fatture del fornitore finché sono validi; quelli mensili si collegano alla singola fattura dal suo dettaglio.</p>`;
+}
+function tabCt(){
+  const j=SCH, ct=j.contratti||{}, cl=ct.elenco||[], OR=j.ordini||[];
+  if(!ct.disponibile){ $("#fo-tc").innerHTML=`<p class="muto">${esc(ct.motivo||"Fonte dei contratti non collegata.")}</p>`; return; }
+  const AB={indicato:["verde","indicato"],probabile:["giallo","probabile"],nessuno:["rosso","senza contratto"]};
+  const ord=(o,sub)=>{ const [cc,tx]=AB[o.contratto.tipo]; return `<tr class="${sub?"sub":""}"><td>${sub?"↳ ":""}ordine <strong>${esc(o.numero)}</strong></td><td>${etich(cc,tx)}</td><td>${esc(o.commesse.join(", ")||"—")}</td><td class="n">${nf0.format(o.fatturato)} €</td><td>${o.fatture} fatt. · ultima ${dt(o.ultimo)}</td><td>${o.pdf?linkF(o.pdf,"PDF ordine"):""}</td></tr>`; };
+  const righe=cl.map(c=>{ const [cc,tx]=SC_CT[c.stato], p=c.file.find(x=>x.principale), mie=OR.filter(o=>o.contratto.contratti.includes(c.id));
+    return `<tr class="forte"><td><strong>Contratto ${esc(c.id)}</strong> ${etich(cc,tx)}${c.valido?"":" "+etich("","non valido/scaduto")}</td><td>${esc(c.tipo||"—")}</td><td>${esc(c.commessa||"—")}</td><td>${c.data?dt(c.data):"—"}</td>
+      <td>${esc(c.ordine&&c.ordine!=="-"?"ordine "+c.ordine:"")}</td><td>${p?linkF(p.path,p.nome):""}${c.file.length>1?` <small>+${c.file.length-1} file</small>`:""}</td></tr>`+mie.map(o=>ord(o,true)).join(""); }).join("");
+  const senza=OR.filter(o=>o.contratto.tipo==="nessuno");
+  $("#fo-tc").innerHTML=(cl.length?`<table class="ft"><thead><tr><th>Contratto / ordini collegati</th><th>Tipo · abbinamento</th><th>Commessa</th><th>Data · fatturato</th><th>Ordine · fatture</th><th>File</th></tr></thead><tbody>${righe}</tbody></table>`:'<p class="muto">Nessun contratto trovato per questo fornitore nel registro e nelle cartelle.</p>')+
+    `<h3 class="sez">Ordini senza contratto ${senza.length?etich("rosso",String(senza.length)):""}</h3>`+(senza.length?`<table class="ft"><thead><tr><th>Ordine</th><th>Abbinamento</th><th>Commessa</th><th class="n">Fatturato</th><th>Fatture</th><th>PDF</th></tr></thead><tbody>${senza.map(o=>ord(o,false)).join("")}</tbody></table>`:'<p class="muto">Tutti gli ordini fatturati hanno un contratto, indicato o probabile.</p>')+
+    ((ct.ordini_non_fatturati||[]).length?`<p class="muto">Contratti con un ordine che non risulta nelle fatture: ${ct.ordini_non_fatturati.map(esc).join(", ")}</p>`:"")+
+    `<p class="muto">«Indicato»: il numero d'ordine è scritto nel registro dei contratti. «Probabile»: stessa commessa (le varianti contano come la madre). Gli ordini sono quelli citati nelle fatture dal 2024.</p>`;
+}
+function tabFat(){
+  const F=SCH.fatture, TXT={indicato:["verde","indicato"],probabile:["giallo","probabile"],nessuno:["","nessuno"]};
+  $("#fo-tc").innerHTML=F.length?`<table class="ft"><thead><tr><th>Documenti</th><th>Fattura</th><th>Data</th><th>Scadenza</th><th class="n">Da pagare</th><th>Commesse</th><th>Contratto di riferimento</th></tr></thead><tbody>`+F.map(f=>{ const c=f.contratto, [cc,tx]=c?TXT[c.tipo]:["",""];
+    return `<tr class="frow" data-fatt="${f.id}"><td>${f.soggetta?sem2(f.semaforo):'<span class="muto">non soggetta</span>'}</td><td><strong>${esc(f.numero)}</strong></td><td>${dt(f.data)}</td><td>${dt(f.scadenza)}</td><td class="n">${nf2.format(f.da_pagare)} €</td><td>${esc(f.commesse.join(", ")||"—")}</td>
+      <td>${c?etich(cc,tx)+(c.contratti.length?" "+esc(c.contratti.join(", ")):"")+(c.ordini.length?`<small>ordine ${esc(c.ordini.join(", "))}</small>`:""):'<span class="muto">—</span>'}</td></tr>`; }).join("")+`</tbody></table><p class="muto">Clic su una fattura per il dettaglio, la conferma del capo e i documenti mensili.</p>`:'<p class="muto">Nessuna fattura aperta per questo fornitore.</p>';
+}
+function tabImp(){
+  const j=SCH, rg=j.regime||{}, ex=rg.extra||[], reg=j.registro||[];
+  $("#fo-tc").innerHTML=`<div class="pannello"><p class="muto">${rg.soggetto===1?"Aggiunto a mano: è sempre soggetto al controllo.":rg.soggetto===0?"Escluso dal controllo.":"Soggetto al controllo perché ha fatture in reverse charge o un contratto valido."}</p>
+    <label><input type="checkbox" id="fr-polizza" ${ex.includes("polizza")?"checked":""}> Richiedi anche la polizza RCT/RCO</label>
+    <div class="comandi" style="margin-top:.5rem"><input type="text" id="fr-nota" placeholder="Nota (facoltativa)" maxlength="200" size="40" value="${esc(rg.nota||"")}">
+      <button type="button" class="pulsante vuoto" data-freg="${rg.soggetto===0?"1":"keep"}">${rg.soggetto===0?"Sottoponi al controllo":"Salva"}</button>
+      ${rg.soggetto===0?"":`<button type="button" class="pulsante vuoto" data-freg="0">Non è un subappaltatore: escludi</button>`}</div></div>
+    <h3 class="sez">Registro delle operazioni (${reg.length})</h3>${reg.length?`<ul class="storia">${reg.map(x=>`<li>${esc(x.quando.replace("T"," ").slice(0,16))} · ${esc(x.chi)}: ${esc(x.azione)}${x.dettaglio?" · "+esc(x.dettaglio):""}</li>`).join("")}</ul>`:'<p class="muto">Nessuna operazione.</p>'}`;
+}
+
 async function elencoContratti(){
-  $("#fo-i").hidden=false; PIVA=null; $("#fo-t").textContent="Contratti di subappalto e affidamento"; $("#fo-c").innerHTML='<p class="muto">Carico…</p>';
+  $("#fo-i").hidden=false; PIVA=null; SCH=null; $("#fo-t").textContent="Contratti di subappalto e affidamento"; $("#fo-c").innerHTML='<p class="muto">Carico…</p>';
   const j=await (await fetch("/api/contratti")).json();
   if(!j.disponibile){ $("#fo-c").innerHTML=`<p class="muto">${esc(j.motivo||"Fonte dei contratti non disponibile.")}</p>`; return; }
-  window.CONTR=j.contratti; const SC={firmato:["verde","firmato"],bozza:["giallo","solo bozza"],senza_file:["rosso","file mancante"]};
+  window.CONTR=j.contratti;
   $("#fo-s").textContent=`${j.contratti.length} contratti · ${j.contratti.filter(c=>c.stato==="firmato").length} firmati · ${j.contratti.filter(c=>c.stato==="bozza").length} solo bozza · ${j.contratti.filter(c=>c.stato==="senza_file").length} senza file · ${j.contratti.filter(c=>!c.in_registro).length} non nel registro`;
-  $("#fo-c").innerHTML=`<div class="comandi"><label>Stato <select id="ct-st"><option value="">tutti</option><option value="firmato">firmati</option><option value="bozza">solo bozza</option><option value="senza_file">file mancante</option><option value="nr">non nel registro</option></select></label>
+  $("#fo-c").innerHTML=`<div class="barra"><label>Stato <select id="ct-st"><option value="">tutti</option><option value="firmato">firmati</option><option value="bozza">solo bozza</option><option value="senza_file">file mancante</option><option value="nr">non nel registro</option></select></label>
     <label>Anno <select id="ct-an"><option value="">tutti</option>${[...new Set(j.contratti.map(c=>c.anno))].sort().reverse().map(a=>`<option>${a}</option>`).join("")}</select></label>
-    <label>Cerca <input id="ct-q" size="24" placeholder="impresa, commessa, ordine…"></label></div><div class="scorre" id="ct-t"></div>`;
+    <label>Cerca <input id="ct-q" size="26" placeholder="impresa, commessa, ordine…"></label></div><div id="ct-t"></div>`;
   tabContratti();
 }
 function tabContratti(){
-  const st=$("#ct-st").value, an=$("#ct-an").value, q=$("#ct-q").value.toLowerCase(), SC={firmato:["verde","firmato"],bozza:["giallo","solo bozza"],senza_file:["rosso","file mancante"]};
+  const st=$("#ct-st").value, an=$("#ct-an").value, q=$("#ct-q").value.toLowerCase();
   const L=window.CONTR.filter(c=>(!st||(st==="nr"?!c.in_registro:c.stato===st))&&(!an||String(c.anno)===an)&&(!q||[c.azienda,c.commessa,c.ordine,c.id,c.compilatore].join(" ").toLowerCase().includes(q)));
-  $("#ct-t").innerHTML=`<table class="fo-tab"><thead><tr><th>N.</th><th>Stato</th><th>Impresa</th><th>Commessa</th><th>Ordine</th><th>Data</th><th>Compilatore</th><th>File</th></tr></thead><tbody>`+
-    L.map(c=>{ const [cc,tx]=SC[c.stato], p=c.file.find(x=>x.principale); return `<tr><td>${esc(c.id)}</td><td><span class="etichetta ${cc}">${tx}</span>${c.in_registro?"":' <span class="etichetta" title="La cartella esiste ma il contratto non è nel registro">non nel registro</span>'}</td><td class="w">${esc(c.azienda||"—")}</td><td>${esc(c.commessa||"—")}</td><td>${esc(c.ordine&&c.ordine!=="-"?c.ordine:"—")}</td><td>${dt(c.data)}</td><td>${esc(c.compilatore||"—")}</td>
-      <td>${p?`<a href="/api/contratto?f=${encodeURIComponent(p.path)}" target="_blank" rel="noopener">📎 ${esc(p.nome)}</a>`:'<span class="muto">—</span>'}</td></tr>`; }).join("")+`</tbody></table><p class="muto">${L.length} contratti. Fonte: Registro contratti + cartelle sul disco esterno.</p>`;
+  $("#ct-t").innerHTML=`<table class="ft"><thead><tr><th>N.</th><th>Stato</th><th>Impresa</th><th>Commessa</th><th>Ordine</th><th>Data</th><th>Compilatore</th><th>File</th></tr></thead><tbody>`+
+    L.map(c=>{ const [cc,tx]=SC_CT[c.stato], p=c.file.find(x=>x.principale); return `<tr><td><strong>${esc(c.id)}</strong></td><td>${etich(cc,tx)}${c.in_registro?"":" "+etich("","non nel registro")}</td><td class="w">${esc(c.azienda||"—")}</td><td>${esc(c.commessa||"—")}</td><td>${esc(c.ordine&&c.ordine!=="-"?c.ordine:"—")}</td><td>${dt(c.data)}</td><td>${esc(c.compilatore||"—")}</td>
+      <td class="w">${p?linkF(p.path,p.nome):'<span class="muto">—</span>'}</td></tr>`; }).join("")+`</tbody></table><p class="muto">${L.length} contratti. Fonte: Registro contratti e cartelle sul disco esterno.</p>`;
 }
-document.addEventListener("input",e=>{ if(["ct-st","ct-an","ct-q"].includes(e.target.id)) tabContratti(); });
-document.addEventListener("click",e=>{ if(e.target.id==="fo-contratti") elencoContratti(); });
-async function schedaForn(piva){
-  PIVA=piva; $("#fo-i").hidden=false; $("#fo-c").innerHTML='<p class="muto">Carico…</p>';
-  const j=await (await fetch("/api/fornitore-documenti/"+encodeURIComponent(piva))).json(); if(j.errore){ $("#fo-c").textContent=j.errore; return; }
-  $("#fo-t").textContent=j.fornitore||piva; $("#fo-s").textContent="P.IVA "+piva+(j.fatture.length?` · ${j.fatture.length} fatture aperte`:"");
-  let h="";
-  h+=j.tipi.filter(t=>t.richiesto||t.documenti.length||t.quartaevo).map(t=>{
-    const mens=t.periodicita==="mensile", [c,tx]=ST_DOC[t.stato]||["",t.stato];
-    const riga=d=>{ const [rc,rt]=RUOLO[d.ruolo]||["",d.ruolo];
-      return `<div class="doc-riga"><a href="/api/documento/${d.id}" target="_blank" rel="noopener">📎 ${esc(d.nome)}</a> <span class="etichetta ${rc} fo-ruolo">${esc(rt)}</span>
-       <span class="muto">${mens?"mese "+esc(d.periodo||"—"):(d.da?dt(d.da):"?")+" → "+dt(d.a||d.valido_fino)} · caricato da ${esc(d.chi)} il ${dt((d.quando||"").slice(0,10))}${d.nota?" · «"+esc(d.nota)+"»":""}${d.stato==="non_valido"?" · motivo: "+esc(d.motivo||""):""}</span>
-       ${d.stato==="valido"?`<button type="button" class="pulsante vuoto" data-fstato="non_valido" data-doc="${d.id}">Segna non valido</button>`:`<button type="button" class="pulsante vuoto" data-fstato="valido" data-doc="${d.id}">Ripristina</button>`}
-       <button type="button" class="pulsante vuoto" data-fstato="eliminato" data-doc="${d.id}">Elimina</button></div>`; };
-    const q=t.quartaevo;
-    return `<div class="docs-tipo" data-tipo="${esc(t.id)}"><h4>${esc(t.nome)} <span class="etichetta ${c}">${esc(tx)}</span> <span class="muto" style="font-weight:400">${esc(t.nota)}${t.richiesto?"":" · non richiesto"}</span></h4>
-      ${q?`<div class="doc-riga muto">Quartaevo: ${q.ok?"conforme":"non conforme"}${q.valido_fino?" · scade il "+dt(q.valido_fino):""}</div>`:""}
-      ${t.buchi.length?`<div class="doc-riga fo-buco">⚠︎ ${mens?"Mesi senza documento: "+t.buchi.map(esc).join(", "):"Periodi senza copertura: "+t.buchi.map(b=>dt(b.da)+" → "+dt(b.a)).join("; ")}</div>`:""}
-      ${t.documenti.length?t.documenti.map(riga).join(""):'<div class="muto doc-riga">Nessun documento archiviato.</div>'}
-      <div class="carica-doc"><label>File<input type="file" class="cf"></label>
-        ${mens?`<label>Mese di riferimento<input type="month" class="cp"></label>`:`<label>Emesso il<input type="date" class="ce"></label><label>Valido fino al<input type="date" class="cv"></label>`}
-        <label>Nota<input type="text" class="cn" maxlength="200" size="22"></label>
-        <button type="button" class="pulsante" data-fcarica="${esc(t.id)}">Carica</button></div></div>`; }).join("");
-  const hDoc=h; h="";
-  const ct=j.contratti||{};
-  const SC={firmato:["verde","firmato"],bozza:["giallo","solo bozza"],senza_file:["rosso","file mancante"]};
-  h+=`<div class="docs-tipo"><h4>Contratti di subappalto / affidamento ${ct.disponibile?"":'<span class="etichetta rosso">non disponibile</span>'}</h4>`+
-    (!ct.disponibile?`<div class="muto doc-riga">${esc(ct.motivo||"Fonte dei contratti non collegata.")}</div>`:
-     ct.elenco.length?ct.elenco.map(c=>{ const [cc,tx]=SC[c.stato]; return `<div class="doc-riga"><strong>${esc(c.id)}</strong> <span class="etichetta ${cc}">${tx}</span>
-       <span class="muto">${esc(c.tipo||"—")} · commessa ${esc(c.commessa||"—")}${c.ordine&&c.ordine!=="-"?" · ordine "+esc(c.ordine):""}${c.data?" · "+dt(c.data):""}${c.compilatore?" · "+esc(c.compilatore):""}</span>
-       ${c.file.filter(x=>x.principale).map(x=>`<a href="/api/contratto?f=${encodeURIComponent(x.path)}" target="_blank" rel="noopener">📎 ${esc(x.nome)}</a>`).join("")}
-       ${c.file.length>1?`<details><summary class="muto">altri ${c.file.length-1} file</summary>${c.file.filter(x=>!x.principale).map(x=>`<div><a href="/api/contratto?f=${encodeURIComponent(x.path)}" target="_blank" rel="noopener">${esc(x.nome)}</a>${x.firmato?" · firmato":x.bozza?" · bozza":""}</div>`).join("")}</details>`:""}</div>`; }).join(""):
-     '<div class="muto doc-riga">Nessun contratto trovato per questo fornitore nel registro e nelle cartelle.</div>')+`</div>`;
-  const OR=j.ordini||[], AB={indicato:["verde","contratto indicato"],probabile:["giallo","probabile (stessa commessa)"],nessuno:["rosso","nessun contratto"]};
-  if(ct.disponibile&&(OR.length||j.ordini_errore)) h+=`<div class="docs-tipo"><h4>Ordini di Mago e contratti <span class="muto" style="font-weight:400">ordini citati nelle fatture dal 2024</span></h4>`+
-    (OR.length?`<div class="scorre"><table class="fo-tab"><thead><tr><th>Ordine</th><th>Commessa</th><th>Fatturato</th><th>Fatture</th><th>Ultima</th><th>Contratto</th><th>PDF ordine</th></tr></thead><tbody>`+
-      OR.map(o=>{ const [cc,tx]=AB[o.contratto.tipo]; return `<tr><td>${esc(o.numero)}</td><td>${esc(o.commesse.join(", ")||"—")}</td><td>${nf0.format(o.fatturato)} €</td><td>${o.fatture}</td><td>${dt(o.ultimo)}</td>
-        <td><span class="etichetta ${cc}">${tx}</span> ${o.contratto.contratti.map(esc).join(", ")}</td><td>${o.pdf?`<a href="/api/contratto?f=${encodeURIComponent(o.pdf)}" target="_blank" rel="noopener">📎 apri</a>`:'<span class="muto">—</span>'}</td></tr>`; }).join("")+`</tbody></table></div>`
-      :`<div class="muto doc-riga">Ordini non leggibili da Mago (${esc(j.ordini_errore||"")}).</div>`)+
-    ((ct.ordini_non_fatturati||[]).length?`<div class="doc-riga muto">Contratti con un ordine che non risulta nelle fatture: ${ct.ordini_non_fatturati.map(esc).join(", ")}</div>`:"")+`</div>`;
-  h+=hDoc;
-  const rg=j.regime||{}, ex=rg.extra||[];
-  h+=`<details><summary>Impostazioni del fornitore</summary><p class="muto" style="margin:.4rem 0">${rg.soggetto===1?"Aggiunto a mano: è sempre soggetto al controllo.":rg.soggetto===0?"Escluso dal controllo.":"È soggetto al controllo perché ha fatture in reverse charge."}</p>
-    <label><input type="checkbox" id="fr-polizza" ${ex.includes("polizza")?"checked":""}> Richiedi anche la polizza RCT/RCO</label>
-    <div class="comandi" style="margin-top:.4rem"><input type="text" id="fr-nota" placeholder="Nota (facoltativa)" maxlength="200" size="30" value="${esc(rg.nota||"")}">
-      <button type="button" class="pulsante vuoto" data-freg="${rg.soggetto===0?"1":"keep"}">${rg.soggetto===0?"Sottoponi al controllo":"Salva"}</button>
-      ${rg.soggetto===0?"":`<button type="button" class="pulsante vuoto" data-freg="0">Non è un subappaltatore: escludi</button>`}</div></details>`;
-  const reg=j.registro||[];
-  h+=`<details><summary>Registro delle operazioni (${reg.length})</summary>${reg.length?`<ul class="storia">${reg.map(x=>`<li>${esc(x.quando.replace("T"," ").slice(0,16))} · ${esc(x.chi)}: ${esc(x.azione)}${x.dettaglio?" · "+esc(x.dettaglio):""}</li>`).join("")}</ul>`:'<p class="muto">Nessuna operazione.</p>'}</details>`;
-  window.FORN_NOME=j.fornitore; window.FORN_SOGG=j.regime&&j.regime.soggetto!=null?!!j.regime.soggetto:null; $("#fo-c").innerHTML=h;
-}
-$("#b-forn").addEventListener("click",async()=>{ $("#dlg-forn").showModal(); await elencoForn(); });
+
+$("#b-forn").addEventListener("click",async()=>{ TAB="doc"; $("#dlg-forn").showModal(); await elencoForn(); });
 async function regForn(corpo){
   const rs=await fetch("/api/documenti/regime",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({...corpo,identita:chi()||"Amministrazione"})}), j=await rs.json();
   if(!rs.ok){ alert(j.errore||"Errore"); return false; } await carica(); return true; }
 let tCerca=null;
-$("#dlg-forn").addEventListener("input",e=>{ if(e.target.id!=="fo-q") return; clearTimeout(tCerca); const q=e.target.value.trim();
+$("#dlg-forn").addEventListener("input",e=>{
+  if(e.target.id==="fo-fq") return tabElenco();
+  if(["ct-st","ct-an","ct-q"].includes(e.target.id)) return tabContratti();
+  if(e.target.id!=="fo-q") return; clearTimeout(tCerca); const q=e.target.value.trim();
   tCerca=setTimeout(async()=>{ const o=$("#fo-ris"); if(q.length<3){ o.textContent=""; return; }
     const L=await (await fetch("/api/fornitori-cerca?q="+encodeURIComponent(q))).json();
     o.innerHTML=Array.isArray(L)&&L.length?L.map(x=>`<div class="doc-riga"><strong>${esc(x.nome)}</strong> <span class="muto">P.IVA ${esc(x.piva)}</span> <button type="button" class="pulsante vuoto" data-aggiungi="${esc(x.piva)}" data-nome="${esc(x.nome)}">Aggiungi come subappaltatore</button></div>`).join(""):"Nessun fornitore trovato in Mago."; },350); });
+$("#dlg-forn").addEventListener("change",e=>{ if(e.target.id==="fo-prob") tabElenco(); });
 $("#fo-x").addEventListener("click",()=>$("#dlg-forn").close());
-$("#fo-i").addEventListener("click",elencoForn);
+$("#fo-i").addEventListener("click",()=>{ if(SCH&&PIVA&&false) return; elencoForn(); });
 $("#dlg-forn").addEventListener("click",async e=>{
-  const r=e.target.closest("tr[data-piva]"); if(r) return schedaForn(r.dataset.piva);
+  if(e.target.id==="fo-contratti") return elencoContratti();
+  if(e.target.id==="fo-nuovo"){ const a=$("#fo-agg"); a.hidden=!a.hidden; if(!a.hidden) $("#fo-q").focus(); return; }
+  const ft=e.target.closest("[data-ftab]"); if(ft){ TAB=ft.dataset.ftab; disegnaScheda(); return; }
+  const ex=e.target.closest("[data-esp]"); if(ex){ const r=$("#det-"+ex.dataset.esp); r.hidden=!r.hidden; return; }
+  const fa=e.target.closest("tr[data-fatt]"); if(fa) return apri(+fa.dataset.fatt);
+  const r=e.target.closest("tr[data-piva]"); if(r) return schedaForn(r.dataset.piva,"doc");
   const bc=e.target.closest("[data-fcarica]");
   if(bc){ const box=bc.closest(".docs-tipo"), file=box.querySelector(".cf").files[0]; if(!file) return alert("Scegli il file da caricare");
     const q=new URLSearchParams({piva:PIVA,fornitore:window.FORN_NOME||"",tipo:bc.dataset.fcarica,nome:file.name,nota:box.querySelector(".cn").value});
@@ -408,7 +464,7 @@ $("#dlg-forn").addEventListener("click",async e=>{
     bc.disabled=true; const rs=await fetch("/api/documenti/carica?"+q,{method:"POST",headers:{"Content-Type":"application/octet-stream"},body:file}), j=await rs.json();
     if(!rs.ok) alert(j.errore||"Errore"); await carica(); return schedaForn(PIVA); }
   const ag=e.target.closest("[data-aggiungi]");
-  if(ag){ if(await regForn({piva:ag.dataset.aggiungi,nome:ag.dataset.nome,soggetto:true})) return schedaForn(ag.dataset.aggiungi); return; }
+  if(ag){ if(await regForn({piva:ag.dataset.aggiungi,nome:ag.dataset.nome,soggetto:true})) return schedaForn(ag.dataset.aggiungi,"doc"); return; }
   const fr=e.target.closest("[data-freg]");
   if(fr){ const k=fr.dataset.freg; const soggetto=k==="0"?false:k==="1"?true:(window.FORN_SOGG===undefined?null:window.FORN_SOGG);
     if(k==="0"&&!confirm("Escludere questo fornitore dal controllo dei documenti?")) return;
