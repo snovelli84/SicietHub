@@ -7,6 +7,10 @@ API:    GET  /api/fatture                  ultima estrazione + soglia
         GET  /api/impostazioni             POST /api/impostazioni (soglia; ogni modifica è registrata)
         POST /api/decisione                {fattura_id, commessa, esito, motivo, nota, identita}
         POST /api/amministrazione          {fattura_id, azione, nota, identita}
+        Documenti dei subappaltatori (solo Amministrazione e Direzione):
+        GET  /api/documenti/<fattura_id>   documenti del fornitore, stato di ogni tipo, registro   GET /api/documento/<id>  il file
+        POST /api/documenti/carica?fattura_id=&tipo=&nome=&periodo=&emesso_il=&valido_fino=&nota=   (corpo = il file)
+        POST /api/documenti/collega | /stato | /regime
         GET  /api/storico/<fattura_id>     GET /api/mail (registro delle mail)
 Modalità prova: l'identità la sceglie l'utente (nessun login). Con gli accessi AD l'identità verrà dal login."""
 import argparse
@@ -18,10 +22,11 @@ import unicodedata
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import quote, urlparse, unquote
+from urllib.parse import parse_qs, quote, urlparse, unquote
 
 from pagamenti import aziende
 from pagamenti import decisioni as DEC
+from pagamenti import documenti as DOC
 
 RADICE = Path(__file__).resolve().parent
 DATI, WEB = RADICE / "data", RADICE / "web"
@@ -104,6 +109,19 @@ def identita_hub(richiesta, valide):
 
 def solo_mie(richiesta):
     return richiesta.headers.get("X-Hub-Solo-Mie") == "1" and richiesta.client_address[0] == "127.0.0.1"
+
+
+def puo_documenti(richiesta):
+    """Documenti dei subappaltatori: solo Amministrazione e Direzione (con l'HUB per gruppo o per nome; in prova, senza HUB, chi apre l'app)."""
+    if solo_mie(richiesta):
+        return False
+    nome = chi_hub(richiesta)
+    if not nome:
+        return richiesta.headers.get("X-Hub-Utente") is None
+    cfg = DEC.A["documenti_subappalto"]
+    gruppi = set(unquote(richiesta.headers.get("X-Hub-Gruppi") or "").split(","))
+    parole = lambda x: sorted(unicodedata.normalize("NFKD", x).encode("ascii", "ignore").decode().lower().split())
+    return bool(gruppi & set(cfg["gruppi"])) or any(parole(n) == parole(nome) for n in cfg["nomi"])
 
 
 def vista_capo(fatture, mie):
@@ -197,6 +215,11 @@ class Gestore(BaseHTTPRequestHandler):
                         q["decisione"] = {k: x[k] for k in ("esito", "motivo", "nota", "chi", "quando")} if x else None
                     f["stato"] = DEC.stato(f, dec, amm, float(imp["soglia_euro"]))
                     f["amministrazione"] = {k: amm[f["id"]][k] for k in ("azione", "nota", "chi", "quando")} if f["id"] in amm else None
+                if puo_documenti(self):
+                    val = DOC.valuta_tutte(d["fatture"], {f["id"]: f["stato"] for f in d["fatture"]})
+                    for f in d["fatture"]:
+                        f["documenti"] = val.get(f["id"])
+                    d["documenti_abilitato"] = True
                 d["autorizzazioni"] = dict(modalita_prova=DEC.A["modalita_prova"], motivi=DEC.A["motivi_non_autorizzo"],
                                            invio_mail=DEC.A["invio_mail"], mail_amministrazione=DEC.A["mail_amministrazione"],
                                            identita=[DEC.SENZA_CAPO] + sorted({r for f in d["fatture"] for r in f["responsabili"]} - {DEC.SENZA_CAPO}))
@@ -212,6 +235,28 @@ class Gestore(BaseHTTPRequestHandler):
                     d["autorizzazioni"].pop("mail_amministrazione", None)
                     d["solo_mie"] = True
                 return self._invia(200, d)
+            m = re.fullmatch(r"/api/(documenti|documento)/(\d{1,10})", u.path)
+            if m:
+                if not puo_documenti(self):
+                    return self._invia(403, {"errore": "riservato ad Amministrazione e Direzione"})
+                if m[1] == "documento":
+                    a = DOC.contenuto(int(m[2]))
+                    if not a:
+                        return self._invia(404, {"errore": "documento non trovato"})
+                    modo = "inline" if a["estensione"] in (".pdf", ".png", ".jpg", ".jpeg") else "attachment"
+                    nome = re.sub(r"[^\w.\- ]", "_", a["nome"])[:120] or "documento"
+                    return self._invia(200, a["contenuto"], TIPI_FILE.get(a["estensione"], "application/octet-stream"),
+                                       {"Content-Disposition": f"{modo}; filename*=UTF-8''{quote(nome)}"})
+                f = self._fattura_per_documenti(int(m[2]))
+                if not f:
+                    return self._invia(404, {"errore": "fattura non trovata (forse già pagata)"})
+                piva = f.get("fornitore_piva") or ""
+                coll = DOC.collegamenti(piva or None).get(f["id"], set())
+                docs = [dict(DOC._pubblico(x, coll)) for x in DOC.documenti_fornitore(piva)] if piva else []
+                reg = DOC.regimi()
+                return self._invia(200, dict(fattura_id=f["id"], piva=piva, soggetta=DOC.soggetta(f, reg), valutazione=self._valuta(f),
+                                             documenti=docs, regime=reg.get(piva), tipi=DOC.CFG["tipi_documento"],
+                                             registro=DOC.registro(piva=piva or None, n=40) if piva else []))
             if u.path == "/api/impostazioni":
                 return self._invia(200, dict(impostazioni=impostazioni(), registro=registro()))
             if u.path == "/api/mail":
@@ -264,6 +309,61 @@ class Gestore(BaseHTTPRequestHandler):
             raise PermissionError("identità non valida")
         return f, ident
 
+    def _fattura_per_documenti(self, fid):
+        fatt = DEC.applica_riassegnazioni((_json(aziende.percorso(F_FATT)) or {}).get("fatture", []))
+        return next((x for x in fatt if x["id"] == fid), None)
+
+    def _valuta(self, f):
+        dec, amm = DEC.attive(), DEC.ultime_azioni_amm()
+        st = DEC.stato(f, dec, amm, float(impostazioni()["soglia_euro"]))
+        return DOC.valuta_tutte([f], {f["id"]: st}).get(f["id"])
+
+    def _chi_documenti(self, d=None):
+        return chi_hub(self) or str((d or {}).get("identita") or "Amministrazione")[:60]
+
+    def _post_documenti(self, p):
+        """-> True se la richiesta era dei documenti (e ha già risposto)."""
+        if not p.startswith("/api/documenti/"):
+            return False
+        try:
+            if not puo_documenti(self):
+                raise PermissionError("riservato ad Amministrazione e Direzione")
+            post = self.client_address[0]
+            if p == "/api/documenti/carica":
+                q = parse_qs(urlparse(self.path).query)
+                g = lambda k: (q.get(k) or [""])[0]
+                n = int(self.headers.get("Content-Length") or 0)
+                if n <= 0 or n > DOC.MAX_BYTE:
+                    raise ValueError("file vuoto o più grande di 25 MB")
+                corpo = self.rfile.read(n)
+                f = self._fattura_per_documenti(int(g("fattura_id") or 0))
+                if not f:
+                    raise ValueError("fattura non trovata (forse già pagata)")
+                did = DOC.carica(f, g("tipo"), unquote(g("nome")) or "documento", corpo, g("periodo") or None, g("emesso_il") or None,
+                                 g("valido_fino") or None, g("nota"), self._chi_documenti(), post)
+                return self._invia(200, {"ok": True, "id": did}) or True
+            d = self._corpo()
+            if p == "/api/documenti/regime":
+                f = self._fattura_per_documenti(int(d.get("fattura_id") or 0))
+                if not f or not f.get("fornitore_piva"):
+                    raise ValueError("fattura o partita IVA non trovata")
+                sog = d.get("soggetto")
+                DOC.imposta_regime(f["fornitore_piva"], None if sog is None else bool(sog), d.get("extra") or [], d.get("nota"), self._chi_documenti(d), post)
+            elif p == "/api/documenti/collega":
+                f = self._fattura_per_documenti(int(d.get("fattura_id") or 0))
+                if not f:
+                    raise ValueError("fattura non trovata")
+                DOC.collega(f, int(d.get("doc_id") or 0), bool(d.get("collega")), self._chi_documenti(d), post)
+            elif p == "/api/documenti/stato":
+                DOC.imposta_stato(int(d.get("doc_id") or 0), d.get("stato"), d.get("motivo"), self._chi_documenti(d), post)
+            else:
+                return self._invia(404, {"errore": "pagina non trovata"}) or True
+            return self._invia(200, {"ok": True}) or True
+        except PermissionError as e:
+            return self._invia(403, {"errore": str(e)}) or True
+        except (ValueError, TypeError, json.JSONDecodeError) as e:
+            return self._invia(400, {"errore": str(e)}) or True
+
     def _puo_riassegnare(self):
         """Con l'HUB: solo chi è nell'elenco di Direzione o in un gruppo ammesso. Senza HUB: None (vale l'identità scelta: Amministrazione)."""
         nome = chi_hub(self)
@@ -298,6 +398,8 @@ class Gestore(BaseHTTPRequestHandler):
                 return self._invia(400, {"errore": str(e)})
         if solo_mie(self) and p != "/api/decisione":
             return self._invia(403, {"errore": "non disponibile"})
+        if self._post_documenti(p):
+            return
         if p in ("/api/decisione", "/api/amministrazione"):
             try:
                 d = self._corpo()

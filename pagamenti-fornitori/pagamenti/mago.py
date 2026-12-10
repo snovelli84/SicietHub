@@ -40,7 +40,11 @@ Q = {
     "ordini": ("SELECT DISTINCT r.PurchaseDocId, r.PurchaseOrdId, r.PurchaseOrdNo FROM MA_PurchaseDocDetail r "
                "JOIN MA_PurchaseDoc h ON h.PurchaseDocId = r.PurchaseDocId JOIN MA_PyblsRcvbls p ON p.PymtSchedId = h.PymtSchedId "
                "WHERE p.Settled = '0' AND p.CustSuppType = ? AND r.PurchaseOrdId IS NOT NULL AND r.PurchaseOrdId <> 0"),
-    "fornitori": "SELECT CustSupp, CompanyName FROM MA_CustSupp WHERE CustSuppType = ?",
+    "fornitori": "SELECT CustSupp, CompanyName, TaxIdNumber FROM MA_CustSupp WHERE CustSuppType = ?",
+    # documenti di acquisto con righe in reverse charge (subappalto): riconoscono i fornitori soggetti al controllo dei documenti
+    "rc": ("SELECT DISTINCT h.PurchaseDocId FROM MA_PurchaseDoc h JOIN MA_PyblsRcvbls p ON p.PymtSchedId = h.PymtSchedId "
+           "JOIN MA_PurchaseDocDetail d ON d.PurchaseDocId = h.PurchaseDocId "
+           "WHERE p.Settled = '0' AND p.CustSuppType = ? AND d.TaxCode IN (" + ",".join("'%s'" % c for c in CFG["subappalto"]["codici_iva_reverse_charge"]) + ")"),
     "commesse": "SELECT Job, Description FROM MA_Jobs",
     "allegati": f"SELECT AttachmentID, PrimaryKeyValue, Name, ExtensionType, Size FROM {VISTA}",
     # al momento della richiesta
@@ -99,7 +103,7 @@ def leggi(conn):
     forn = M["tipo_fornitore"]
     return dict(partite=_sel(conn, "partite", (forn,)), documenti=_sel(conn, "documenti", (forn,)),
                 righe_commesse=_sel(conn, "righe_commesse", (forn,)), ordini=_sel(conn, "ordini", (forn,)),
-                fornitori=_sel(conn, "fornitori", (forn,)), commesse=_sel(conn, "commesse"), allegati=_sel(conn, "allegati"))
+                fornitori=_sel(conn, "fornitori", (forn,)), rc=_sel(conn, "rc", (forn,)), commesse=_sel(conn, "commesse"), allegati=_sel(conn, "allegati"))
 
 
 def costruisci(raw, capi, oggi=None):
@@ -109,7 +113,9 @@ def costruisci(raw, capi, oggi=None):
     pag = {int(k): v for k, v in M["pagamenti"].items()}
     tipi = {int(k): v for k, v in M["tipi_documento"].items()}
     senza_capo = CFG["responsabile_senza_capo"]
-    nomi = {_s(c): _s(n) for c, n in raw["fornitori"]}
+    nomi = {_s(r[0]): _s(r[1]) for r in raw["fornitori"]}
+    piva = {_s(r[0]): re.sub(r"\W", "", _s(r[2])).upper() if len(r) > 2 else "" for r in raw["fornitori"]}
+    in_rc = {int(r[0]) for r in raw.get("rc", [])}
     descr_comm = {_s(j): _s(d) for j, d in raw["commesse"]}
 
     allegati = {}
@@ -184,7 +190,8 @@ def costruisci(raw, capi, oggi=None):
         fatture.append(dict(
             id=int(pid), documento_id=doc["id"] if doc else None, tipo=doc["tipo"] if doc else ("Nota di credito" if p["nc"] else "Partita"),
             numero=doc["numero"] if doc else p["doc"], numero_fornitore=p["doc"], data=doc["data"] if doc else p["data_doc"],
-            fornitore_codice=p["fornitore"], fornitore=nomi.get(p["fornitore"], p["fornitore"]),
+            fornitore_codice=p["fornitore"], fornitore=nomi.get(p["fornitore"], p["fornitore"]), fornitore_piva=piva.get(p["fornitore"], ""),
+            reverse_charge=bool(doc and doc["id"] in in_rc),
             imponibile=round(doc["imponibile"], 2) if doc else None, totale=round(doc["totale"] if doc else p["totale"], 2),
             da_pagare=residuo, scadenza=scad if scad and scad < "9999" else None, giorni_alla_scadenza=giorni,
             scaduta=giorni is not None and giorni < 0, bloccata_mago=p["bloccata"], pagamento=p["pagamento"],

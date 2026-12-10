@@ -10,7 +10,12 @@
 <style>
 table{border-collapse:collapse;width:100%;font-size:.87rem}
 th,td{padding:.35rem .5rem;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}
-#tab td:nth-child(3),#tab td:nth-child(8),#tab td:nth-child(11){white-space:normal;min-width:9rem;max-width:24rem}
+#tab td.w{white-space:normal;min-width:9rem;max-width:24rem}
+.sem{display:inline-flex;align-items:center;gap:.35rem;font-size:.82rem;white-space:nowrap}.sem i{width:.8rem;height:.8rem;border-radius:50%;display:inline-block;border:1px solid rgba(0,0,0,.25)}
+.sem.verde i{background:#2e9d57}.sem.arancione i{background:#f08c00}.sem.rosso i{background:#d33}.sem.grigio i{background:#9aa4b2}
+.docs-tipo{border:1px solid var(--line);border-radius:8px;padding:.6rem .8rem;margin:.5rem 0}.docs-tipo h4{margin:0 0 .3rem;font-size:.95rem}
+.doc-riga{display:flex;flex-wrap:wrap;gap:.4rem .8rem;align-items:center;margin:.25rem 0;font-size:.86rem}.doc-riga .muto{font-size:.8rem}
+.carica-doc{display:flex;flex-wrap:wrap;gap:.5rem;align-items:end;margin-top:.5rem}.carica-doc label{display:grid;gap:.15rem;font-size:.8rem;color:var(--muted)}
 th{position:sticky;top:0;background:var(--card);cursor:pointer;z-index:1}
 td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
 td.lungo{white-space:normal;min-width:16rem}
@@ -41,6 +46,7 @@ dl.dati{display:grid;grid-template-columns:max-content 1fr;gap:.25rem .9rem;marg
     <label>Scadenza <select id="f-scad"><option value="finestra" selected>prossime (mese in corso / 15 gg)</option><option value="">tutte</option><option value="scadute">scadute</option><option value="15">entro 15 giorni</option><option value="30">entro 30 giorni</option><option value="60">entro 60 giorni</option><option value="sospette">scadenza sospetta</option></select></label>
     <label>Stato <select id="f-stato"><option value="">tutti</option><option value="libere">non bloccate</option><option value="bloccate">bloccate in Mago</option><option value="pdf">con PDF</option></select></label>
     <label>Esito <select id="f-esito"><option value="non_confermate" selected>non ancora confermate</option><option value="">tutti</option><option value="da_valutare">da valutare</option><option value="parziale">autorizzate in parte</option><option value="autorizzata">autorizzate</option><option value="da_bloccare">non autorizzate da bloccare</option><option value="bloccata_in_mago">bloccate in Mago</option><option value="risolta">risolte</option></select></label>
+    <label id="l-doc" hidden>Documenti <select id="f-doc"><option value="">tutti</option><option value="soggette">soggette al controllo</option><option value="rosso">bloccate (rosso)</option><option value="arancione">incomplete (arancione)</option><option value="verde">in regola (verde)</option></select></label>
     <label><input type="checkbox" id="f-soglia" checked> solo sopra soglia</label>
     <label>Cerca <input id="f-q" placeholder="fornitore, numero, commessa…" size="26"></label>
   </div>
@@ -65,9 +71,13 @@ const tagEsito=st=>{const [c,t]=ESITO[st]||["",st]; return `<span class="etichet
 const chi=()=>$("#chi").value;
 const puoCambiare=()=>!!(D&&D.riassegna&&D.riassegna.abilitato&&(D.riassegna.hub||chi()==="Amministrazione"));
 const leggiLS=k=>{try{return localStorage.getItem(k)||"";}catch(e){return "";}}, scriviLS=(k,v)=>{try{localStorage.setItem(k,v);}catch(e){}};
-const COLS=[["esito","Esito"],["scadenza","Scadenza"],["fornitore","Fornitore"],["numero_fornitore","N. fornitore"],["numero","Protocollo"],["data","Data"],["commessa","Commessa"],["responsabile","Responsabile"],["imponibile","Imponibile"],["da_pagare","Da pagare"],["pagamento","Pagamento"],["allegati","PDF"],["stato","Stato"]];
+const COLS0=[["esito","Esito"],["scadenza","Scadenza"],["fornitore","Fornitore"],["numero_fornitore","N. fornitore"],["numero","Protocollo"],["data","Data"],["commessa","Commessa"],["responsabile","Responsabile"],["imponibile","Imponibile"],["da_pagare","Da pagare"],["pagamento","Pagamento"],["allegati","PDF"],["stato","Stato"]];
+const COLS=()=>D&&D.documenti_abilitato?[COLS0[0],["semaforo","Documenti"],...COLS0.slice(1)]:COLS0;
+const ORD_SEM={rosso:0,arancione:1,verde:2};
+const semaforo=f=>{ const v=f.documenti; if(!v) return `<span class="sem grigio" title="Fattura non soggetta al controllo dei documenti"><i></i>—</span>`;
+  const t={verde:"in regola",arancione:"incompleta",rosso:"bloccata"}[v.semaforo]; return `<span class="sem ${v.semaforo}" title="${esc(v.motivi.join(" · ")||"documenti e conferma del capo in regola")}"><i></i>${t}</span>`; };
 const ORD_ES={da_bloccare:0,da_valutare:1,parziale:2,bloccata_in_mago:3,autorizzata:4,risolta:5,sotto_soglia:6};
-const val=(f,k)=>k==="esito"?ORD_ES[f.stato]:k==="commessa"?f.commesse.map(c=>c.commessa).join(", "):k==="responsabile"?f.responsabili.join(", "):k==="allegati"?f.allegati.length:k==="stato"?(f.bloccata_mago?2:f.scaduta?1:0):f[k];
+const val=(f,k)=>k==="semaforo"?(f.documenti?ORD_SEM[f.documenti.semaforo]:3):k==="esito"?ORD_ES[f.stato]:k==="commessa"?f.commesse.map(c=>c.commessa).join(", "):k==="responsabile"?f.responsabili.join(", "):k==="allegati"?f.allegati.length:k==="stato"?(f.bloccata_mago?2:f.scaduta?1:0):f[k];
 async function carica(){
   const r=await fetch("/api/fatture"), j=await r.json();
   if(!r.ok){ $("#tab").innerHTML=`<p class="rosso-t" style="padding:1rem">${esc(j.errore||"Errore")}</p>`; return; }
@@ -83,6 +93,7 @@ async function carica(){
     for(const e of [$("#kpi"),$("#b-mail"),$("#soglia").closest(".comandi"),$("#f-resp").closest("label"),$("#chi").closest("label"),document.querySelector("nav.azienda")])if(e)e.style.display="none";
     $("#f-resp").value="";
   }
+  $("#l-doc").hidden=!D.documenti_abilitato;
   disegna();
 }
 function aggiornaChi(ridisegna=true){
@@ -97,7 +108,7 @@ function inRitardo(){ const resp=$("#f-resp").value, soglia=$("#f-soglia").check
   return D.fatture.filter(f=>f.scaduta&&!f.scadenza_sospetta&&(f.stato==="da_valutare"||f.stato==="parziale")&&(!resp||f.responsabili.includes(resp))&&Math.abs(f.da_pagare)>=soglia); }
 function filtrate(){
   const es=$("#f-esito").value, resp=$("#f-resp").value, sc=$("#f-scad").value, st=$("#f-stato").value, q=$("#f-q").value.toLowerCase(), soglia=$("#f-soglia").checked?(+D.impostazioni.soglia_euro||0):-Infinity;
-  return D.fatture.filter(f=>(!es||(es==="non_confermate"?(f.stato==="da_valutare"||f.stato==="parziale"):f.stato===es))&&(!resp||f.responsabili.includes(resp))&&Math.abs(f.da_pagare)>=soglia
+  return D.fatture.filter(f=>(!es||(es==="non_confermate"?(f.stato==="da_valutare"||f.stato==="parziale"):f.stato===es))&&(!resp||f.responsabili.includes(resp))&&Math.abs(f.da_pagare)>=soglia&&(!$("#f-doc").value||($("#f-doc").value==="soggette"?!!f.documenti:f.documenti&&f.documenti.semaforo===$("#f-doc").value))
     &&(!sc||(sc==="finestra"?(!f.scadenza_sospetta&&f.giorni_alla_scadenza!=null&&f.giorni_alla_scadenza>=0&&f.scadenza<=limiteFinestra()):sc==="scadute"?f.scaduta&&!f.scadenza_sospetta:sc==="sospette"?f.scadenza_sospetta:(f.giorni_alla_scadenza!=null&&f.giorni_alla_scadenza>=0&&f.giorni_alla_scadenza<=+sc)))
     &&(!st||(st==="bloccate"?f.bloccata_mago:st==="libere"?!f.bloccata_mago:f.allegati.length>0))
     &&(!q||[f.fornitore,f.numero,f.numero_fornitore,...f.commesse.map(c=>c.commessa+" "+c.descrizione)].join(" ").toLowerCase().includes(q)));
@@ -117,13 +128,13 @@ function disegna(){
   $("#ritardo").innerHTML=rit.length&&!filtroRit?`<div class="riquadro" style="border-left:4px solid #d33"><strong>${nf0.format(rit.length)} scadut${rit.length===1?"a":"e"} ancora da confermare</strong> (${eur0(somma(rit))}) · <a href="#" id="mostra-ritardo">mostrale</a></div>`:"";
   const mr=$("#mostra-ritardo"); if(mr) mr.onclick=e=>{ e.preventDefault(); $("#f-scad").value="scadute"; $("#f-esito").value="non_confermate"; disegna(); };
   $("#kpi").innerHTML=[["Fatture in elenco",nf0.format(L.length),eur0(somma(L))],["Da valutare",nf0.format(dv.length),eur0(somma(dv))],["Non autorizzate da bloccare",nf0.format(db.length),eur0(somma(db))],["Scadute",nf0.format(sc.length),eur0(somma(sc))],["Scadono entro 15 giorni",nf0.format(p15.length),eur0(somma(p15))],
-    ["Scadenze sospette",nf0.format(L.filter(f=>f.scadenza_sospetta).length),"da correggere in Mago"],["Bloccate in Mago",nf0.format(L.filter(f=>f.bloccata_mago).length),""],["Con PDF",nf0.format(L.filter(f=>f.allegati.length).length),"di cortesia o del Digital Hub"]]
+    ["Scadenze sospette",nf0.format(L.filter(f=>f.scadenza_sospetta).length),"da correggere in Mago"],["Bloccate in Mago",nf0.format(L.filter(f=>f.bloccata_mago).length),""],...(D.documenti_abilitato?[["Subappalti da completare",nf0.format(L.filter(f=>f.documenti&&f.documenti.semaforo!=="verde").length),`${L.filter(f=>f.documenti&&f.documenti.semaforo==="rosso").length} bloccate · ${L.filter(f=>f.documenti&&f.documenti.semaforo==="arancione").length} incomplete`]]:[]),["Con PDF",nf0.format(L.filter(f=>f.allegati.length).length),"di cortesia o del Digital Hub"]]
     .map(([e,v,s])=>`<div class="riquadro"><div class="et">${e}</div><div class="val">${v}</div><div class="muto">${s}</div></div>`).join("");
   $("#t-titolo").textContent=`Fatture da pagare · ${L.length}${$("#f-soglia").checked?` sopra ${eur0(D.impostazioni.soglia_euro)}`:""}`;
-  $("#tab").innerHTML=`<table><thead><tr>${COLS.map(([k,n])=>`<th data-k="${k}" class="${["imponibile","da_pagare","allegati"].includes(k)?"n":""}">${n}${ord.k===k?(ord.dir>0?" ▲":" ▼"):""}</th>`).join("")}</tr></thead><tbody>${
-    L.map(f=>`<tr class="riga" data-id="${f.id}"><td>${tagEsito(f.stato)}</td><td>${dt(f.scadenza)}</td><td>${esc(f.fornitore)}</td><td>${esc(f.numero_fornitore)}</td><td>${esc(f.numero)}</td><td>${dt(f.data)}</td>
-      <td>${f.commesse.map(c=>esc(c.commessa||"—")).join(", ")}</td><td>${f.responsabili.map(esc).join(", ")}</td><td class="n">${eur(f.imponibile)}</td><td class="n">${eur(f.da_pagare)}</td>
-      <td>${esc(f.pagamento)}</td><td class="n">${f.allegati.length?"📎 "+f.allegati.length:""}</td><td>${stato(f)}</td></tr>`).join("")||`<tr><td colspan="${COLS.length}">Nessuna fattura con questi filtri.</td></tr>`}</tbody></table>`;
+  $("#tab").innerHTML=`<table><thead><tr>${COLS().map(([k,n])=>`<th data-k="${k}" class="${["imponibile","da_pagare","allegati"].includes(k)?"n":""}">${n}${ord.k===k?(ord.dir>0?" ▲":" ▼"):""}</th>`).join("")}</tr></thead><tbody>${
+    L.map(f=>`<tr class="riga" data-id="${f.id}"><td>${tagEsito(f.stato)}</td>${D.documenti_abilitato?`<td>${semaforo(f)}</td>`:""}<td>${dt(f.scadenza)}</td><td class="w">${esc(f.fornitore)}</td><td>${esc(f.numero_fornitore)}</td><td>${esc(f.numero)}</td><td>${dt(f.data)}</td>
+      <td>${f.commesse.map(c=>esc(c.commessa||"—")).join(", ")}</td><td class="w">${f.responsabili.map(esc).join(", ")}</td><td class="n">${eur(f.imponibile)}</td><td class="n">${eur(f.da_pagare)}</td>
+      <td class="w">${esc(f.pagamento)}</td><td class="n">${f.allegati.length?"📎 "+f.allegati.length:""}</td><td>${stato(f)}</td></tr>`).join("")||`<tr><td colspan="${COLS().length}">Nessuna fattura con questi filtri.</td></tr>`}</tbody></table>`;
 }
 async function apri(id){
   const f=D.fatture.find(x=>x.id===id); if(!f) return;
@@ -137,11 +148,12 @@ async function apri(id){
     <div class="riquadro"><h2>Commesse e responsabili</h2><div class="scorre" style="max-height:none"><table><thead><tr><th>Commessa</th><th>Descrizione</th><th>Responsabile</th><th class="n">Imponibile</th><th class="n">Quota</th>${puoCambiare()?"<th></th>":""}</tr></thead><tbody>${
       f.commesse.map(c=>`<tr><td>${esc(c.commessa||"—")}${c.varianti.length>1||(c.varianti[0]&&c.varianti[0]!==c.commessa)?`<br><span class="muto">${esc(c.varianti.join(", "))}</span>`:""}</td><td class="lungo">${esc(c.descrizione||(c.commessa?"":"spese generali / senza commessa"))}</td><td>${esc(c.responsabile)}${c.riassegnata?` <span class="etichetta" title="In Mago il capo è ${esc(c.responsabile_mago)}">riassegnata</span>`:""}</td><td class="n">${eur(c.imponibile)}</td><td class="n">${nf0.format(c.quota*100)} %</td>${puoCambiare()?`<td>${c.commessa?`<button class="pulsante vuoto" data-cambia="${esc(c.commessa)}" data-resp="${esc(c.responsabile)}" data-mago="${esc(c.responsabile_mago||c.responsabile)}">Cambia capo</button>`:""}</td>`:""}</tr>`).join("")}</tbody></table></div></div></div>
     <div class="riquadro"><h2>Autorizzazione al pagamento ${tagEsito(f.stato)}</h2><div id="d-aut"></div></div>
+    ${D.documenti_abilitato?`<div class="riquadro" style="grid-column:1/-1"><h2>Documenti del subappaltatore ${semaforo(f)}</h2><div id="d-doc" class="muto">Carico…</div></div>`:""}
     <div class="riquadro"><h2>Documenti</h2><p style="display:flex;gap:.5rem;flex-wrap:wrap;margin:0">${f.allegati.map(bott).join("")||'<span class="muto">Nessun allegato archiviato in Mago per questa fattura.</span>'}</p>
       ${f.ordini.length?`<p class="muto" style="margin:.7rem 0 .3rem">Ordini a fornitore collegati:</p><p style="display:flex;gap:.5rem;flex-wrap:wrap;margin:0">${f.ordini.map(o=>`<span class="etichetta">ordine ${esc(o.numero)}</span> ${o.allegati.map(bott).join(" ")}`).join(" ")}</p>`:""}</div>
     ${pdf?`<div class="riquadro"><h2>Anteprima: ${esc(pdf.nome)}</h2><iframe class="anteprima" src="/api/allegato/${pdf.id}" title="Anteprima PDF"></iframe></div>`:""}
     <div class="riquadro"><h2>Righe della fattura</h2><div id="d-righe" class="muto">${f.documento_id?"Carico le righe da Mago…":"Nessun documento di acquisto collegato a questa partita."}</div></div>`;
-  APERTA=f.id; sezioneAutorizzazione(f);
+  APERTA=f.id; sezioneAutorizzazione(f); if(D.documenti_abilitato) caricaDoc(f.id);
   if(!$("#dlg").open) $("#dlg").showModal();
   if(!f.documento_id) return;
   const r=await fetch("/api/fattura/"+f.documento_id), j=await r.json();
@@ -173,6 +185,76 @@ function sezioneAutorizzazione(f){
       ...s.mail.map(m=>[m.quando,`Mail a ${m.destinatario}: «${m.oggetto}» (${m.esito_invio})`])].sort((a,b)=>b[0].localeCompare(a[0]));
     const el=$("#d-storia"); if(el) el.innerHTML=ev.length?`<ul class="storia">${ev.map(([q,t])=>`<li>${esc(q.replace("T"," ").slice(0,16))} · ${esc(t)}</li>`).join("")}</ul>`:"Nessun evento."; });
 }
+
+const ST_DOC={ok:["verde","in regola"],manca:["giallo","manca"],scaduto:["rosso","scaduto"],non_valido:["rosso","non valido"]};
+async function caricaDoc(id){
+  const box=$("#d-doc"); if(!box) return;
+  const r=await fetch("/api/documenti/"+id), j=await r.json();
+  if(!$("#d-doc")||APERTA!==id) return;
+  if(!r.ok){ box.textContent=j.errore||"Errore"; return; }
+  const f=D.fatture.find(x=>x.id===id), reg=j.regime||{}, extra=reg.extra||[]; window.REGIME=j.regime;
+  const byId=Object.fromEntries(j.documenti.map(d=>[d.id,d]));
+  let h="";
+  if(!j.soggetta){
+    h=`<p class="muto">Questa fattura non risulta di subappalto (nessuna riga in reverse charge${reg.soggetto===0?", o esclusa a mano":""}): i documenti non sono richiesti.</p>
+       ${f.fornitore_piva?`<button type="button" class="pulsante vuoto" data-regime="1">Sottoponi questo fornitore al controllo</button>`:'<p class="muto">Manca la partita IVA del fornitore in Mago.</p>'}`;
+  } else {
+    const v=j.valutazione;
+    h=`<p style="margin:.2rem 0 .6rem">${semaforo(f)} ${v&&v.motivi.length?`<span class="muto">· ${esc(v.motivi.join(" · "))}</span>`:'<span class="muto">· documenti in regola e conferma del capo commessa</span>'}</p>`;
+    h+=(v?v.tipi:[]).map(t=>{
+      const tc=j.tipi.find(x=>x.id===t.id), mens=t.periodicita==="mensile", [c,tx]=ST_DOC[t.stato]||["",t.stato];
+      const mie=j.documenti.filter(d=>d.tipo===t.id);
+      const riga=d=>{ const coll=d.collegato; return `<div class="doc-riga"><a href="/api/documento/${d.id}" target="_blank" rel="noopener">📎 ${esc(d.nome)}</a>
+        <span class="muto">${mens?"mese "+esc(d.periodo||"—"):"valido fino al "+dt(d.valido_fino)}${d.emesso_il?" · emesso il "+dt(d.emesso_il):""} · caricato da ${esc(d.chi)} il ${dt((d.quando||"").slice(0,10))}${d.nota?" · «"+esc(d.nota)+"»":""}</span>
+        ${d.stato==="non_valido"?`<span class="etichetta rosso" title="${esc(d.motivo||"")}">non valido: ${esc(d.motivo||"")}</span>`:""}
+        ${mens?`<button type="button" class="pulsante vuoto" data-coll="${d.id}" data-si="${coll?0:1}">${coll?"Scollega da questa fattura":"Collega a questa fattura"}</button>`:""}
+        ${d.stato==="valido"?`<button type="button" class="pulsante vuoto" data-doc-stato="non_valido" data-doc="${d.id}">Segna non valido</button>`:`<button type="button" class="pulsante vuoto" data-doc-stato="valido" data-doc="${d.id}">Ripristina</button>`}
+        <button type="button" class="pulsante vuoto" data-doc-stato="eliminato" data-doc="${d.id}">Elimina</button></div>`; };
+      const mese=(f.data||"").slice(0,7);
+      const dipende=tc&&tc.richiesto==="dipende";
+      return `<div class="docs-tipo" data-tipo="${esc(t.id)}"><h4>${esc(t.nome)} <span class="etichetta ${c}">${esc(tx)}</span> <span class="muto" style="font-weight:400">${esc(t.nota)}</span></h4>
+        <div class="muto" style="font-size:.82rem">${esc(t.descrizione)}</div>
+        ${mie.length?mie.map(riga).join(""):'<div class="muto doc-riga">Nessun documento archiviato per questo fornitore.</div>'}
+        <div class="carica-doc"><label>File<input type="file" class="cf"></label>
+          ${mens?`<label>Mese di riferimento<input type="month" class="cp" value="${esc(mese)}"></label>`:`<label>Emesso il<input type="date" class="ce"></label><label>Valido fino al${tc&&(tc.durata_giorni||tc.durata_mesi)?" (se vuoto: automatico)":""}<input type="date" class="cv"></label>`}
+          <label>Nota<input type="text" class="cn" maxlength="200" size="22"></label>
+          <button type="button" class="pulsante" data-carica="${esc(t.id)}">Carica</button></div></div>`; }).join("");
+    h+=`<details><summary>Impostazioni del fornitore</summary><p class="muto" style="margin:.4rem 0">Il fornitore è soggetto al controllo perché ha fatture in reverse charge. Se non fa subappalto (solo materiali o servizi) puoi escluderlo.</p>
+      <label><input type="checkbox" id="r-polizza" ${extra.includes("polizza")?"checked":""}> Richiedi anche la polizza RCT/RCO per questo fornitore</label><br>
+      <label><input type="checkbox" id="r-escludi"> Escludi questo fornitore dal controllo (non è subappalto)</label>
+      <div class="comandi" style="margin-top:.4rem"><input type="text" id="r-nota" placeholder="Nota (facoltativa)" maxlength="200" size="30" value="${esc(reg.nota||"")}"><button type="button" class="pulsante vuoto" data-regime="2">Salva</button></div></details>`;
+  }
+  const reg2=j.registro||[];
+  h+=`<details><summary>Registro delle operazioni sui documenti (${reg2.length})</summary>${reg2.length?`<ul class="storia">${reg2.map(x=>`<li>${esc(x.quando.replace("T"," ").slice(0,16))} · ${esc(x.chi)}: ${esc(x.azione)}${x.dettaglio?" · "+esc(x.dettaglio):""}</li>`).join("")}</ul>`:'<p class="muto">Nessuna operazione.</p>'}</details>`;
+  box.classList.remove("muto"); box.innerHTML=h;
+}
+async function postDoc(url,corpo){
+  const r=await fetch(url,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({...corpo,identita:chi()||"Amministrazione"})}), j=await r.json();
+  if(!r.ok){ alert(j.errore||"Errore"); return false; }
+  const id=APERTA; await carica(); aggiornaTitolo(); caricaDoc(id); return true;
+}
+document.addEventListener("click",async e=>{
+  const bc=e.target.closest("[data-carica]");
+  if(bc){ const box=bc.closest(".docs-tipo"), file=box.querySelector(".cf").files[0];
+    if(!file) return alert("Scegli il file da caricare");
+    const q=new URLSearchParams({fattura_id:APERTA,tipo:bc.dataset.carica,nome:file.name,nota:box.querySelector(".cn").value});
+    const cp=box.querySelector(".cp"), ce=box.querySelector(".ce"), cv=box.querySelector(".cv");
+    if(cp) q.set("periodo",cp.value); if(ce&&ce.value) q.set("emesso_il",ce.value); if(cv&&cv.value) q.set("valido_fino",cv.value);
+    bc.disabled=true; const id=APERTA;
+    const r=await fetch("/api/documenti/carica?"+q,{method:"POST",headers:{"Content-Type":"application/octet-stream"},body:file}), j=await r.json();
+    if(!r.ok){ alert(j.errore||"Errore"); await carica(); if(APERTA===id) caricaDoc(id); return; }
+    await carica(); if(APERTA===id){ aggiornaTitolo(); caricaDoc(id); } return; }
+  const cl=e.target.closest("[data-coll]");
+  if(cl) return postDoc("/api/documenti/collega",{fattura_id:APERTA,doc_id:+cl.dataset.coll,collega:cl.dataset.si==="1"});
+  const ds=e.target.closest("[data-doc-stato]");
+  if(ds){ let motivo=""; if(ds.dataset.docStato!=="valido"){ motivo=prompt(ds.dataset.docStato==="eliminato"?"Perché lo elimini? (resta nel registro)":"Perché non è valido?")||""; if(!motivo.trim()) return; }
+    return postDoc("/api/documenti/stato",{doc_id:+ds.dataset.doc,stato:ds.dataset.docStato,motivo}); }
+  const rg=e.target.closest("[data-regime]");
+  if(rg){ const corpo={fattura_id:APERTA};
+    if(rg.dataset.regime==="1") corpo.soggetto=true; else { corpo.soggetto=$("#r-escludi").checked?false:(window.REGIME&&window.REGIME.soggetto===1?true:null); corpo.extra=$("#r-polizza").checked?["polizza"]:[]; corpo.nota=$("#r-nota").value; }
+    return postDoc("/api/documenti/regime",corpo); }
+});
+function aggiornaTitolo(){ const f=D.fatture.find(x=>x.id===APERTA), h=document.querySelector("#d-c .riquadro:has(#d-doc) h2"); if(h&&f) h.innerHTML=`Documenti del subappaltatore ${semaforo(f)}`; }
 let inCorso=false;
 async function invia(url,corpo){
   if(inCorso) return false;                                  // evita i doppi clic
@@ -211,7 +293,7 @@ $("#b-mail").addEventListener("click",async()=>{ const L=await (await fetch("/ap
   $("#m-c").innerHTML=L.length?L.map(m=>`<div class="quota"><strong>${esc(m.oggetto)}</strong><br><span class="muto">${esc(m.quando.replace("T"," ").slice(0,16))} · a ${esc(m.destinatario)} · ${esc(m.esito_invio)}</span><pre class="corpo-mail">${esc(m.corpo)}</pre></div>`).join(""):'<p class="muto">Nessuna mail.</p>';
   $("#dlg-mail").showModal(); });
 $("#dlg").addEventListener("close",()=>{ $("#d-c").innerHTML=""; APERTA=null; });
-["#f-esito","#f-resp","#f-scad","#f-stato","#f-soglia"].forEach(id=>$(id).addEventListener("change",disegna)); $("#f-q").addEventListener("input",disegna);
+["#f-esito","#f-resp","#f-scad","#f-stato","#f-soglia","#f-doc"].forEach(id=>$(id).addEventListener("change",disegna)); $("#f-q").addEventListener("input",disegna);
 $("#salva-soglia").addEventListener("click",async()=>{
   const v=Number($("#soglia").value); const r=await fetch("/api/impostazioni",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({soglia_euro:v})}), j=await r.json();
   $("#esito").textContent=r.ok?"soglia salvata":(j.errore||"errore"); if(r.ok){ D.impostazioni=j.impostazioni; disegna(); }
