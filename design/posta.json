@@ -21,6 +21,11 @@
       "da": "hr@siciet.it",
       "nome": "SICIET HR",
       "prefisso": "[HR]"
+    },
+    "backup": {
+      "da": "notifiche.commesse@siciet.it",
+      "nome": "SICIET Backup",
+      "prefisso": "[Backup]"
     }
   },
   "domini_ammessi": [
