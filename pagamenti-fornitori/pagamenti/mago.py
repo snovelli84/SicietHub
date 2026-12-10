@@ -224,8 +224,30 @@ def estrai():
         soglia = float(CFG["impostazioni"]["soglia_euro"])
     n = decisioni.solleciti(dati["fatture"], soglia)
     print(f"Avvisi ai capi registrati: {n}")
+    avvisa_documenti(dati["fatture"])
     from pagamenti import posta_invio
     print(f"Mail spedite: {posta_invio.spedisci()}")
+
+
+def avvisa_documenti(fatture):
+    """Una mail riepilogativa all'Amministrazione con i documenti dei subappaltatori in scadenza o scaduti (una volta per documento)."""
+    from pagamenti import decisioni, documenti
+    righe = documenti.avvisi_scadenza(fatture)
+    if not righe:
+        return
+    eur = lambda v: f"{v:,.0f} €".replace(",", ".")
+    scaduti = [r for r in righe if r[3] < 0]
+    in_scad = [r for r in righe if r[3] >= 0]
+    corpo = ["Documenti dei subappaltatori da rinnovare (fornitori con fatture ancora da pagare):", ""]
+    for titolo, gruppo in (("SCADUTI", scaduti), ("IN SCADENZA", in_scad)):
+        if gruppo:
+            corpo.append(titolo)
+            corpo += [f"- {n}: {t} {'scaduto il' if g < 0 else 'scade il'} {s[8:10]}/{s[5:7]}/{s[:4]}"
+                      f" ({'da ' + str(-g) + ' gg' if g < 0 else 'tra ' + str(g) + ' gg'}) · {k} fatt. aperte, {eur(imp)}" for n, t, s, g, k, imp in gruppo]
+            corpo.append("")
+    corpo += ["Apri SICIET Pagamenti Fornitori, scegli la fattura del fornitore e carica il documento aggiornato:", decisioni.A.get("indirizzo_pagina", "")]
+    ogg = f"Documenti subappaltatori: {len(scaduti)} scaduti, {len(in_scad)} in scadenza" if scaduti else f"Documenti subappaltatori: {len(in_scad)} in scadenza"
+    decisioni.registra_mail(f"{documenti.CFG['avvisi_a']} (indirizzo da AD)", ogg, "\n".join(corpo), "avviso_documenti")
 
 
 def estrai_tutte():

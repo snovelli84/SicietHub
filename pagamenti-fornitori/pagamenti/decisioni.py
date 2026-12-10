@@ -138,6 +138,11 @@ def _registra_mail(c, destinatario, oggetto, corpo, tipo, fattura_id):
               (_ora(), destinatario, oggetto, corpo, tipo, fattura_id, inviata, esito))
 
 
+def registra_mail(destinatario, oggetto, corpo, tipo, fattura_id=None):
+    with BLOCCO, _conn() as c:
+        _registra_mail(c, destinatario, oggetto, corpo, tipo, fattura_id)
+
+
 def azione_amministrazione(fattura_id, azione, nota, chi, postazione):
     if chi != SENZA_CAPO:
         raise PermissionError("riservato all'Amministrazione")

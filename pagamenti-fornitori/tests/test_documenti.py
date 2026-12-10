@@ -111,3 +111,33 @@ class Documenti(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Avvisi(unittest.TestCase):
+    def setUp(self):
+        tmp = Path(tempfile.mkdtemp())
+        DOC.DB, DOC.CARTELLA = tmp / "documenti.db", tmp / "documenti"
+
+    def test_avviso_una_volta_per_documento_e_tipo(self):
+        f = fattura()
+        f["da_pagare"] = 1000.0
+        DOC.carica(f, "durc", "d.pdf", b"%PDF-1", None, "2026-08-20", None, "", "t", "p")      # scade 2026-12-18
+        DOC.carica(f, "durf", "f.pdf", b"%PDF-2", None, "2026-11-20", None, "", "t", "p")      # scade 2027-03-20: lontano
+        r = DOC.avvisi_scadenza([f], "2026-12-10")
+        self.assertEqual([(x[1], x[3]) for x in r], [("DURC e comunicazione INAIL", 8)])
+        self.assertEqual(DOC.avvisi_scadenza([f], "2026-12-11"), [])                           # già segnalato
+        r2 = DOC.avvisi_scadenza([f], "2026-12-20")                                            # ora è scaduto: nuovo avviso
+        self.assertEqual([(x[1], x[3]) for x in r2], [("DURC e comunicazione INAIL", -2)])
+
+    def test_un_documento_nuovo_spegne_l_avviso(self):
+        f = fattura()
+        f["da_pagare"] = 1.0
+        DOC.carica(f, "durc", "d.pdf", b"%PDF-1", None, "2026-08-20", None, "", "t", "p")
+        DOC.carica(f, "durc", "n.pdf", b"%PDF-9", None, "2026-12-05", None, "", "t", "p")      # rinnovato
+        self.assertEqual(DOC.avvisi_scadenza([f], "2026-12-10"), [])
+
+    def test_non_soggetti_non_avvisano(self):
+        f = fattura(rc=False)
+        f["da_pagare"] = 1.0
+        DOC.carica(fattura(), "durc", "d.pdf", b"%PDF-1", None, "2026-08-20", None, "", "t", "p")
+        self.assertEqual(DOC.avvisi_scadenza([f], "2026-12-10"), [])

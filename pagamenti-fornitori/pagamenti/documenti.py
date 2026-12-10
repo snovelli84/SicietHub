@@ -34,6 +34,7 @@ CREATE TABLE IF NOT EXISTS documenti (id INTEGER PRIMARY KEY, piva TEXT NOT NULL
 CREATE INDEX IF NOT EXISTS i_doc ON documenti (piva, tipo, stato);
 CREATE TABLE IF NOT EXISTS doc_fatture (fattura_id INTEGER NOT NULL, doc_id INTEGER NOT NULL, chi TEXT, quando TEXT, PRIMARY KEY (fattura_id, doc_id));
 CREATE TABLE IF NOT EXISTS regime (piva TEXT PRIMARY KEY, soggetto INTEGER, extra TEXT, nota TEXT, chi TEXT NOT NULL, quando TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS avvisi (doc_id INTEGER NOT NULL, tipo TEXT NOT NULL, quando TEXT NOT NULL, PRIMARY KEY (doc_id, tipo));
 CREATE TABLE IF NOT EXISTS registro (id INTEGER PRIMARY KEY, quando TEXT NOT NULL, chi TEXT NOT NULL, postazione TEXT, azione TEXT NOT NULL,
   piva TEXT, fattura_id INTEGER, doc_id INTEGER, dettaglio TEXT);
 """
@@ -321,3 +322,37 @@ def valuta_tutte(fatture, stati, oggi=None):
         if v is not None:
             out[f["id"]] = v
     return out
+
+
+def avvisi_scadenza(fatture, oggi=None):
+    """Documenti a scadenza dei fornitori con fatture aperte soggette al controllo che stanno per scadere (entro `avvisi_giorni_prima`)
+    o sono scaduti, senza un documento valido più recente dello stesso tipo. Ogni documento è segnalato una volta per tipo di avviso
+    («in scadenza», «scaduto»). -> [(fornitore, tipo, valido_fino, giorni, n_fatture, importo)] da spedire all'Amministrazione."""
+    oggi_d = date.fromisoformat(oggi) if oggi else date.today()
+    reg = regimi()
+    per_piva = {}
+    for f in fatture:
+        if soggetta(f, reg):
+            p = per_piva.setdefault(f["fornitore_piva"], dict(nome=f["fornitore"], n=0, importo=0.0))
+            p["n"] += 1
+            p["importo"] += f.get("da_pagare") or 0.0
+    out = []
+    docs = tutti_documenti()
+    with BLOCCO, _conn() as c:
+        for piva, p in per_piva.items():
+            for t in richiesti(piva, reg):
+                if t["periodicita"] != "scadenza":
+                    continue
+                mie = [d for d in docs if d["piva"] == piva and d["tipo"] == t["id"] and d["stato"] == "valido" and d["valido_fino"]]
+                if not mie:
+                    continue
+                ultimo = max(mie, key=lambda d: d["valido_fino"])           # il più lungo: se anche questo scade, serve il rinnovo
+                giorni = (date.fromisoformat(ultimo["valido_fino"]) - oggi_d).days
+                if giorni > CFG["avvisi_giorni_prima"]:
+                    continue
+                genere = "scaduto" if giorni < 0 else "in_scadenza"
+                if c.execute("SELECT 1 FROM avvisi WHERE doc_id = ? AND tipo = ?", (ultimo["id"], genere)).fetchone():
+                    continue
+                c.execute("INSERT INTO avvisi VALUES (?,?,?)", (ultimo["id"], genere, _ora()))
+                out.append((p["nome"], t["nome"], ultimo["valido_fino"], giorni, p["n"], p["importo"]))
+    return sorted(out, key=lambda r: r[3])
