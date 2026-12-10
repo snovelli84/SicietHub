@@ -280,7 +280,7 @@ def dettaglio(documento_id):
             return None
         docid, dtipo, docno, docdata, supp, job, pid, imp, iva, tot = t[0]
         righe = _sel(conn, "righe", (int(documento_id),))
-        nomi = {_s(c): _s(n) for c, n in _sel(conn, "fornitori", (M["tipo_fornitore"],))}
+        nomi = {_s(r[0]): _s(r[1]) for r in _sel(conn, "fornitori", (M["tipo_fornitore"],))}
     finally:
         conn.close()
     tipi = {int(k): v for k, v in M["tipi_documento"].items()}
