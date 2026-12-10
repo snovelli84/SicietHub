@@ -40,6 +40,13 @@ PONTE = """
 """
 
 
+def firma_e_orari(page, attivita, ini, fin):
+    page.fill("[name=attivita]", attivita); page.fill("[name=ora_inizio]", ini); page.fill("[name=ora_fine]", fin)
+    page.fill("[name=firmatario]", "Mario Rossi")
+    b = page.locator("#firma").bounding_box()
+    page.mouse.move(b["x"] + 30, b["y"] + 30); page.mouse.down(); page.mouse.move(b["x"] + 120, b["y"] + 70, steps=5); page.mouse.move(b["x"] + 200, b["y"] + 40, steps=5); page.mouse.up()
+
+
 def sql(q, p):
     cur = nube.execute(q, [bytes(x) if isinstance(x, list) else x for x in p])
     nube.commit()
@@ -188,8 +195,7 @@ with sync_playwright() as pw:
     page.wait_for_selector("[data-k]", timeout=8000)
     assert "Nodo Aione" in page.inner_text("#odl-btn")
     page.click("[data-k]")
-    page.fill("[name=attivita]", "Prova dalla pagina vera")
-    page.fill("[name=ore]", "4")
+    firma_e_orari(page, "Prova dalla pagina vera", "08:00", "12:00")
     jpg = os.path.join(d, "f.jpg")
     page.evaluate("() => 1")
     Path(jpg).write_bytes(base64.b64decode("/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////wgALCAABAAEBAREA/8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQABPxA="))
@@ -209,7 +215,7 @@ with sync_playwright() as pw:
     page.context.set_offline(True)
     page.evaluate("() => { document.querySelector('#altro').click() }")
     page.click("[data-k]")
-    page.fill("[name=attivita]", "Scritto senza rete")
+    firma_e_orari(page, "Scritto senza rete", "13:00", "14:30")
     page.click("#invia")
     page.wait_for_selector("#v-fatto:not([hidden])")
     assert "attesa" in page.inner_text("#coda-t"), page.inner_text("#coda-t")

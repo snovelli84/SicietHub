@@ -37,6 +37,7 @@
 const GIRI = 100000;
 const MAX_FOTO = 1_200_000;          // byte per foto
 const MAX_TESTO = 4000;
+const ESITI = ["Guasto risolto", "Necessita ulteriore intervento", "Rimane da rimontare la macchina"];
 const DURATA_GETTONE = 30 * 24 * 3600;   // 30 giorni: il tecnico non deve riscrivere la password ogni giorno
 const TENTATIVI = 8, FINESTRA = 15 * 60;
 const STATI = ["In corso", "Sospeso", "Completato"];
@@ -149,9 +150,17 @@ async function nuovoRapporto(env, u, req){
   if(!odl || !u.commesseLista.includes(odl.commessa)) throw new Errore(400, "Intervento non disponibile: aggiorna l'elenco.");
   const ore = d.ore === "" || d.ore == null ? null : Number(d.ore);
   if(ore !== null && !(ore >= 0 && ore <= 500)) throw new Errore(400, "Ore non valide.");
+  const esito = d.esito ? testo(d.esito, 40) : "";
+  if(esito && !ESITI.includes(esito)) throw new Errore(400, "Esito non valido.");
+  const orario = v => { v = testo(v, 5); if(v && !/^([01]\d|2[0-3]):[0-5]\d$/.test(v)) throw new Errore(400, "Orario non valido."); return v; };
+  const firma = String(d.firma || "");
+  if(firma && (!firma.startsWith("data:image/png;base64,") || firma.length > 150000)) throw new Errore(400, "Firma non valida.");
+  const num = v => { const n = Number(v); return v === "" || v == null || !isFinite(n) ? null : n; };
   const dati = {
     odl_chiave: testo(d.odl_chiave, 80), data, stato, ore, attivita, caposquadra: testo(d.caposquadra, 60), secondo_tecnico: testo(d.secondo_tecnico, 60),
-    materiali: testoLungo(d.materiali, 2000), note: testoLungo(d.note, 2000), inviato: testo(d.inviato, 30)
+    materiali: testoLungo(d.materiali, 2000), note: testoLungo(d.note, 2000), inviato: testo(d.inviato, 30),
+    esito, ora_inizio: orario(d.ora_inizio), ora_fine: orario(d.ora_fine), mezzo: testo(d.mezzo, 60), n_operatori: num(d.n_operatori),
+    misto: d.misto ? 1 : 0, firmatario: testo(d.firmatario, 80), firma, lat: num(d.lat), lon: num(d.lon)
   };
   await env.DB.prepare("INSERT OR IGNORE INTO rapporti (uid, login, nome, dati, ricevuto) VALUES (?,?,?,?,?)").bind(uid, u.login, u.nome, JSON.stringify(dati), ora()).run();
   return json(env, 200, { ok: true });
@@ -182,7 +191,8 @@ async function sostituisciOdl(env, req){
     if(!chiave || !commessa) continue;
     ist.push(env.DB.prepare("INSERT OR REPLACE INTO odl (chiave, commessa, dati) VALUES (?,?,?)").bind(chiave, commessa, JSON.stringify({
       chiave, commessa, odl: testo(o.odl, 20), oda: testo(o.oda, 20), comune: testo(o.comune), impianto: testo(o.impianto), intervento: testo(o.intervento, 400),
-      priorita: testo(o.priorita, 20), stato: testo(o.stato, 20), caposquadra: testo(o.caposquadra, 60), secondo_tecnico: testo(o.secondo_tecnico, 60), entro: testo(o.entro, 10)
+      priorita: testo(o.priorita, 20), stato: testo(o.stato, 20), caposquadra: testo(o.caposquadra, 60), secondo_tecnico: testo(o.secondo_tecnico, 60), entro: testo(o.entro, 10),
+      coordinate: testo(o.coordinate, 40), misto: o.misto ? 1 : 0, scadenza: testo(o.scadenza, 16), livello: testo(o.livello, 12)
     })));
   }
   ist.push(env.DB.prepare("INSERT OR REPLACE INTO meta (k, v) VALUES ('commesse', ?)").bind(JSON.stringify((d.commesse || []).map(c => ({ codice: testo(c.codice, 20), nome: testo(c.nome) })))));

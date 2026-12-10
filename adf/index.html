@@ -37,6 +37,11 @@ body.scuro .btn,.btn.v{background:none;color:var(--brand);border:1px solid var(-
 .foto img{width:100%;height:100%;object-fit:cover}
 .foto button{position:absolute;top:2px;right:2px;border:0;background:rgba(0,0,0,.6);color:#fff;border-radius:50%;width:1.7rem;height:1.7rem}
 .err{color:var(--crit);min-height:1.3rem}
+.esiti{display:grid;gap:.5rem}.esiti label{border:2px solid var(--line);border-radius:12px;padding:.8rem;cursor:pointer;font-weight:600;background:var(--card)}
+.esiti input{position:absolute;opacity:0}.esiti label:has(input:checked){border-color:var(--brand);background:var(--neutro);color:var(--brand)}
+.check{display:flex;gap:.6rem;align-items:center;padding:.4rem 0}.check input{width:1.3rem;height:1.3rem}
+#firma{width:100%;height:11rem;border:2px dashed var(--line);border-radius:10px;background:#fff;touch-action:none}
+a.mappa{display:flex;align-items:center;justify-content:center;gap:.4rem;margin-top:.5rem;padding:.7rem;border-radius:12px;border:1px solid var(--brand);color:var(--brand);font-weight:600;text-decoration:none;background:var(--card)}
 .coda{background:var(--att-bg);color:var(--att);padding:.6rem .9rem;border-radius:10px;margin:.5rem 0;display:flex;justify-content:space-between;align-items:center;gap:.5rem}
 .fatto{background:var(--ok-bg);color:var(--ok);padding:1rem;border-radius:12px;font-weight:600;margin:.8rem 0}
 .tag{display:inline-block;padding:.05rem .5rem;border-radius:999px;background:var(--neutro);font-size:.8rem}
@@ -72,16 +77,23 @@ h2{margin:.4rem 0}
   <button class="btn v" id="indietro" style="min-height:2.6rem">‹ Interventi</button>
   <div class="card" id="testa" style="margin-top:.6rem"></div>
   <form id="f" autocomplete="off">
-    <div class="campo"><span>Com'è andato l'intervento?</span>
-      <div class="stati"><label><input type="radio" name="stato" value="In corso">In corso</label><label><input type="radio" name="stato" value="Sospeso">Sospeso</label><label><input type="radio" name="stato" value="Completato" checked>Finito</label></div></div>
     <div class="due"><label class="campo"><span>Giorno</span><input type="date" name="data" required></label>
-      <label class="campo"><span>Ore di lavoro (totali)</span><input type="number" name="ore" inputmode="decimal" step="0.5" min="0" max="500" placeholder="es. 8"></label></div>
-    <div class="due"><label class="campo"><span>Caposquadra</span><input name="caposquadra"></label><label class="campo"><span>Secondo tecnico</span><input name="secondo_tecnico"></label></div>
+      <label class="campo"><span>Mezzo utilizzato</span><input name="mezzo" placeholder="es. Furgone"></label></div>
+    <div class="due"><label class="campo"><span>Ora inizio</span><input type="time" name="ora_inizio" required></label>
+      <label class="campo"><span>Ora fine</span><input type="time" name="ora_fine" required></label></div>
+    <div class="due"><label class="campo"><span>Operatore (caposquadra)</span><input name="caposquadra"></label><label class="campo"><span>Secondo operatore</span><input name="secondo_tecnico"></label></div>
+    <label class="campo"><span>N. operatori</span><input type="number" name="n_operatori" inputmode="numeric" min="1" max="20" value="2"></label>
     <label class="campo"><span>Attività svolte *</span><textarea name="attivita" rows="5" required placeholder="Cosa avete fatto, in ordine"></textarea></label>
     <label class="campo"><span>Materiali usati</span><textarea name="materiali" rows="3" placeholder="Es. 2 connettori M8, 20 m guaina…"></textarea></label>
     <label class="campo"><span>Problemi, cose da sapere</span><textarea name="note" rows="3" placeholder="Es. manca un accesso, serve tornare…"></textarea></label>
     <div class="campo"><span>Foto</span><div class="foto" id="anteprime"></div>
       <label class="btn v g" style="display:flex;align-items:center;justify-content:center">📷 Aggiungi foto<input type="file" id="file" accept="image/*,.pdf" multiple hidden></label></div>
+    <div class="campo"><span>Esito dell'intervento</span>
+      <div class="esiti"><label><input type="radio" name="esito" value="Guasto risolto" checked>Guasto risolto</label><label><input type="radio" name="esito" value="Necessita ulteriore intervento">Necessita ulteriore intervento</label><label><input type="radio" name="esito" value="Rimane da rimontare la macchina">Rimane da rimontare la macchina</label></div></div>
+    <label class="check"><input type="checkbox" name="misto" value="1"> Intervento misto (intervengono anche altre aziende)</label>
+    <div class="campo"><span>Posizione</span><button type="button" class="btn v" id="gps" style="min-height:2.6rem">📍 Segna la mia posizione</button><small class="sub" id="gps-t"></small></div>
+    <div class="campo"><span>Firma dell'operatore *</span><canvas id="firma" width="600" height="220"></canvas>
+      <div style="display:flex;gap:.5rem;align-items:center"><input name="firmatario" placeholder="Cognome e nome leggibile" style="flex:1;padding:.7rem;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink)" required><button type="button" class="btn v" id="firma-via" style="min-height:2.6rem">Cancella firma</button></div></div>
     <div class="err" id="err"></div>
     <button class="btn g" id="invia">Invia all'ufficio</button>
   </form>

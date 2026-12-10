@@ -82,12 +82,13 @@ function scegli(c){
   $("#tit").innerHTML = `<b>${esc(c)}</b> <small class="sub">${esc(x.nome)}</small>`; $("#cambia").hidden = DATI.commesse.length < 2;
   disegna(); vista("elenco");
 }
+const dh = s => s ? s.slice(8, 10) + "/" + s.slice(5, 7) + " " + s.slice(11, 16) : "";
 function disegna(){
   const q = $("#cerca").value.toLowerCase();
   const v = DATI.odl.filter(o => o.commessa === COM && (!q || [o.odl, o.oda, o.comune, o.impianto, o.intervento].join(" ").toLowerCase().includes(q)));
   $("#agg").textContent = DATI.aggiornato ? "Elenco aggiornato il " + new Date(DATI.aggiornato).toLocaleString("it-IT", { dateStyle: "short", timeStyle: "short" }) : "";
   $("#odl-btn").innerHTML = v.map(o => `<button class="card c" data-k="${esc(o.chiave)}"><b class="n">${esc(o.comune)} – ${esc(o.impianto)}</b><div>${esc(o.intervento)}</div>
-    <div class="sub">ODL ${esc(o.odl)} · ODA ${esc(o.oda)} · ${esc(o.stato)}${o.priorita && o.priorita !== "Standard" ? ` · <span class="tag u">${esc(o.priorita)}</span>` : ""}</div></button>`).join("") || '<p class="sub">Nessun intervento aperto.</p>';
+    <div class="sub">ODL ${esc(o.odl)} · ODA ${esc(o.oda)} · ${esc(o.stato)}${o.priorita && o.priorita !== "Standard" ? ` · <span class="tag u">${esc(o.priorita)}</span>` : ""}${o.scadenza && o.livello !== "chiuso" ? ` · <span class="tag ${o.livello === "scaduto" || o.livello === "urgente" ? "u" : ""}">${o.livello === "scaduto" ? "SCADUTO" : "entro"} ${esc(dh(o.scadenza))}</span>` : ""}${o.misto ? ' · <span class="tag">misto</span>' : ""}</div></button>`).join("") || '<p class="sub">Nessun intervento aperto.</p>';
 }
 $("#com-btn").onclick = e => { const b = e.target.closest("[data-c]"); if(b) scegli(b.dataset.c); };
 $("#cambia").onclick = listaCommesse;
@@ -99,8 +100,11 @@ function apri(chiave){
   O = DATI.odl.find(o => o.chiave === chiave); FOTO = []; anteprime(); $("#err").textContent = ""; $("#invia").disabled = false;
   const f = $("#f"); f.reset();
   f.data.value = new Date().toISOString().slice(0, 10); f.caposquadra.value = O.caposquadra; f.secondo_tecnico.value = O.secondo_tecnico;
-  if(O.stato === "In corso" || O.stato === "Sospeso") f.stato.value = O.stato;
-  $("#testa").innerHTML = `<b style="font-size:1.1rem">${esc(O.comune)} – ${esc(O.impianto)}</b><div>${esc(O.intervento)}</div><div class="sub">ODL ${esc(O.odl)} · ODA ${esc(O.oda)}${O.entro ? " · entro il " + dt(O.entro) : ""}</div>`;
+  f.ora_inizio.value = ""; f.ora_fine.value = new Date().toTimeString().slice(0, 5); f.misto.checked = !!O.misto;
+  LAT = LON = null; $("#gps-t").textContent = ""; firmaVia();
+  if(O.stato === "In corso") f.esito.value = "Necessita ulteriore intervento"; else if(O.stato === "Sospeso") f.esito.value = "Rimane da rimontare la macchina";
+  $("#testa").innerHTML = `<b style="font-size:1.1rem">${esc(O.comune)} – ${esc(O.impianto)}</b><div>${esc(O.intervento)}</div><div class="sub">ODL ${esc(O.odl)} · ODA ${esc(O.oda)}${O.entro ? " · entro il " + dt(O.entro) : ""}${O.priorita && O.priorita !== "Standard" ? " · " + esc(O.priorita) : ""}${O.scadenza && O.livello !== "chiuso" ? " · scade " + esc(dh(O.scadenza)) : ""}</div>
+    <a class="mappa" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(O.coordinate || (O.impianto + " " + O.comune))}">📍 Apri la mappa e naviga</a>`;
   vista("form");
 }
 $("#indietro").onclick = () => vista("elenco");
@@ -136,6 +140,8 @@ $("#anteprime").onclick = e => { const b = e.target.closest("[data-x]"); if(b){ 
 $("#f").onsubmit = async e => {
   e.preventDefault(); $("#invia").disabled = true;
   const f = e.target, d = Object.fromEntries(new FormData(f)); d.inviato = new Date().toISOString();
+  if(!firmato){ $("#err").textContent = "Serve la firma dell'operatore."; $("#invia").disabled = false; return; }
+  d.firma = $("#firma").toDataURL("image/png"); d.misto = f.misto.checked ? 1 : 0; if(LAT != null){ d.lat = LAT; d.lon = LON; }
   await salva({ uid: uuid(), odl_chiave: O.chiave, dati: d, foto: FOTO.map(x => ({ fid: x.fid, nome: x.nome, blob: x.blob })), fotoInviate: [], rapportoInviato: false, creato: Date.now() });
   $("#fatto-txt").textContent = navigator.onLine ? "Rapporto salvato: parte subito all'ufficio." : "Rapporto salvato sul telefono: parte da solo appena c'è la rete.";
   vista("fatto"); inviaCoda();
@@ -168,3 +174,23 @@ window.addEventListener("online", () => inviaCoda());
 setInterval(() => inviaCoda(), 60000);
 if("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
 aggiornaCoda(); avvia();
+
+
+/* ---------- posizione e firma ---------- */
+let LAT = null, LON = null, firmato = false;
+$("#gps").onclick = () => {
+  if(!navigator.geolocation) { $("#gps-t").textContent = "Il telefono non permette di leggere la posizione."; return; }
+  $("#gps-t").textContent = "Cerco la posizione…";
+  navigator.geolocation.getCurrentPosition(p => { LAT = +p.coords.latitude.toFixed(5); LON = +p.coords.longitude.toFixed(5); $("#gps-t").textContent = `Posizione segnata: ${LAT}, ${LON}`; },
+    () => { $("#gps-t").textContent = "Non riesco a leggere la posizione (controlla i permessi del telefono)."; }, { enableHighAccuracy: true, timeout: 15000 });
+};
+const cv = $("#firma"), cx = cv.getContext("2d");
+function firmaVia(){ cx.clearRect(0, 0, cv.width, cv.height); cx.fillStyle = "#fff"; cx.fillRect(0, 0, cv.width, cv.height); firmato = false; }
+cx.lineWidth = 3; cx.lineCap = "round"; cx.strokeStyle = "#111";
+let disegnando = false;
+const pt = e => { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left) * cv.width / r.width, (e.clientY - r.top) * cv.height / r.height]; };
+cv.addEventListener("pointerdown", e => { disegnando = true; cv.setPointerCapture(e.pointerId); const [x, y] = pt(e); cx.beginPath(); cx.moveTo(x, y); e.preventDefault(); });
+cv.addEventListener("pointermove", e => { if(!disegnando) return; const [x, y] = pt(e); cx.lineTo(x, y); cx.stroke(); firmato = true; e.preventDefault(); });
+["pointerup", "pointercancel"].forEach(t => cv.addEventListener(t, () => { disegnando = false; }));
+$("#firma-via").onclick = firmaVia;
+firmaVia();
