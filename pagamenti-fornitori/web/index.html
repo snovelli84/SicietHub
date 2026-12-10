@@ -74,7 +74,7 @@ const leggiLS=k=>{try{return localStorage.getItem(k)||"";}catch(e){return "";}},
 const COLS0=[["esito","Esito"],["scadenza","Scadenza"],["fornitore","Fornitore"],["numero_fornitore","N. fornitore"],["numero","Protocollo"],["data","Data"],["commessa","Commessa"],["responsabile","Responsabile"],["imponibile","Imponibile"],["da_pagare","Da pagare"],["pagamento","Pagamento"],["allegati","PDF"],["stato","Stato"]];
 const COLS=()=>D&&D.documenti_abilitato?[COLS0[0],["semaforo","Documenti"],...COLS0.slice(1)]:COLS0;
 const ORD_SEM={rosso:0,arancione:1,verde:2};
-const semaforo=f=>{ const v=f.documenti; if(!v) return `<span class="sem grigio" title="Fattura non soggetta al controllo dei documenti"><i></i>—</span>`;
+const semaforo=f=>{ const v=f.documenti; if(!v) return "";
   const t={verde:"in regola",arancione:"incompleta",rosso:"bloccata"}[v.semaforo]; return `<span class="sem ${v.semaforo}" title="${esc(v.motivi.join(" · ")||"documenti e conferma del capo in regola")}"><i></i>${t}</span>`; };
 const ORD_ES={da_bloccare:0,da_valutare:1,parziale:2,bloccata_in_mago:3,autorizzata:4,risolta:5,sotto_soglia:6};
 const val=(f,k)=>k==="semaforo"?(f.documenti?ORD_SEM[f.documenti.semaforo]:3):k==="esito"?ORD_ES[f.stato]:k==="commessa"?f.commesse.map(c=>c.commessa).join(", "):k==="responsabile"?f.responsabili.join(", "):k==="allegati"?f.allegati.length:k==="stato"?(f.bloccata_mago?2:f.scaduta?1:0):f[k];
