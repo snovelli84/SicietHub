@@ -13,6 +13,8 @@ th,td{padding:.35rem .5rem;border-bottom:1px solid var(--line);text-align:left;w
 #tab td.w{white-space:normal;min-width:9rem;max-width:24rem}
 .sem{display:inline-flex;align-items:center;gap:.35rem;font-size:.82rem;white-space:nowrap}.sem i{width:.8rem;height:.8rem;border-radius:50%;display:inline-block;border:1px solid rgba(0,0,0,.25)}
 .sem.verde i{background:#2e9d57}.sem.arancione i{background:#f08c00}.sem.rosso i{background:#d33}.sem.grigio i{background:#9aa4b2}
+.fo-tab td,.fo-tab th{white-space:nowrap}.fo-tab tr.riga{cursor:pointer}.fo-tab .dc{font-size:.8rem}.fo-tab .dc small{display:block;color:var(--muted)}
+.fo-ruolo{font-size:.74rem}.fo-buco{color:#b32}
 .docs-tipo{border:1px solid var(--line);border-radius:8px;padding:.6rem .8rem;margin:.5rem 0}.docs-tipo h4{margin:0 0 .3rem;font-size:.95rem}
 .doc-riga{display:flex;flex-wrap:wrap;gap:.4rem .8rem;align-items:center;margin:.25rem 0;font-size:.86rem}.doc-riga .muto{font-size:.8rem}
 .carica-doc{display:flex;flex-wrap:wrap;gap:.5rem;align-items:end;margin-top:.5rem}.carica-doc label{display:grid;gap:.15rem;font-size:.8rem;color:var(--muted)}
@@ -38,6 +40,7 @@ dl.dati{display:grid;grid-template-columns:max-content 1fr;gap:.25rem .9rem;marg
 <header><div class="top"><h1><span class="lockup"><img alt="" src="/design/logo/mark.png"><span class="rule" aria-hidden="true"></span><img class="scritta" alt="" src="/design/logo/pagamenti.svg"></span><span class="sr">SICIET Pagamenti Fornitori</span></h1><span class="agg" id="agg"></span>
   <label class="comandi">Chi sei <select id="chi"><option value="">— scegli —</option></select></label>
   <button type="button" class="pulsante vuoto" id="b-mail" hidden>Registro mail</button>
+  <button type="button" class="pulsante vuoto" id="b-forn" hidden>Documenti fornitori</button>
   <span class="comandi" style="margin-left:auto"><label>Soglia di autorizzazione <input type="number" id="soglia" min="0" step="50" style="width:7rem"> €</label><button type="button" class="pulsante vuoto" id="salva-soglia">Salva</button><span class="muto" id="esito"></span></span></div></header>
 <div class="fascia-prova" id="fascia" hidden>⚠︎ <strong>Modalità prova, senza login:</strong> l'identità si sceglie in alto e non è protetta. Le mail non vengono spedite: si vedono nel «Registro mail». Con gli accessi AD l'identità verrà dal login.</div>
 <main>
@@ -56,6 +59,7 @@ dl.dati{display:grid;grid-template-columns:max-content 1fr;gap:.25rem .9rem;marg
     <p class="muto">Fatture e note di credito fornitori non ancora pagate (Mago, aggiornamento ogni 30 minuti). Importi «da pagare» IVA compresa, al netto dei pagamenti parziali. Responsabile = capo della commessa (dati di SICIET Commesse); spese generali, commesse interne, in economia o di ex capi: Amministrazione. Clic su una riga per il dettaglio, le righe e il PDF.</p></div>
 </main>
 <footer class="nota" style="text-align:center;padding:0 1rem 1.5rem">SICIET Pagamenti Fornitori · versione 1.1 (03/12/2026)</footer>
+<dialog id="dlg-forn"><div class="testa"><div><h3 id="fo-t">Documenti dei fornitori</h3><div class="muto" id="fo-s"></div></div><span><button type="button" class="pulsante vuoto" id="fo-i" hidden>← Elenco</button> <button type="button" class="pulsante" id="fo-x">Chiudi ✕</button></span></div><div class="corpo" id="fo-c"></div></dialog>
 <dialog id="dlg-mail"><div class="testa"><div><h3>Registro mail</h3><div class="muto" id="m-s"></div></div><button type="button" class="pulsante" id="m-x">Chiudi ✕</button></div><div class="corpo" id="m-c"></div></dialog>
 <dialog id="dlg"><div class="testa"><div><h3 id="d-t"></h3><div class="muto" id="d-s"></div></div><button type="button" class="pulsante" id="d-x">Chiudi ✕</button></div><div class="corpo" id="d-c"></div></dialog>
 <script>
@@ -93,7 +97,7 @@ async function carica(){
     for(const e of [$("#kpi"),$("#b-mail"),$("#soglia").closest(".comandi"),$("#f-resp").closest("label"),$("#chi").closest("label"),document.querySelector("nav.azienda")])if(e)e.style.display="none";
     $("#f-resp").value="";
   }
-  $("#l-doc").hidden=!D.documenti_abilitato;
+  $("#l-doc").hidden=!D.documenti_abilitato; $("#b-forn").hidden=!D.documenti_abilitato;
   disegna();
 }
 function aggiornaChi(ridisegna=true){
@@ -286,6 +290,66 @@ document.addEventListener("click",e=>{
   const tr=e.target.closest("tr.riga"); if(tr) apri(+tr.dataset.id);
 });
 $("#d-x").addEventListener("click",()=>$("#dlg").close());
+
+// ---- documenti per fornitore e storico (solo Amministrazione e Direzione) ----
+let FORN=null, PIVA=null;
+const stClasse={ok:"verde",manca:"giallo",scaduto:"rosso",non_valido:"rosso"};
+const RUOLO={attuale:["verde","attuale"],sostituito:["","sostituito"],scaduto:["rosso","scaduto"],non_valido:["rosso","non valido"],valido:["verde","valido"]};
+async function elencoForn(){
+  $("#fo-i").hidden=true; PIVA=null; $("#fo-t").textContent="Documenti dei fornitori"; $("#fo-c").innerHTML='<p class="muto">Carico…</p>';
+  const j=await (await fetch("/api/fornitori-documenti")).json(); if(j.errore){ $("#fo-c").textContent=j.errore; return; }
+  FORN=j; const sc=j.tipi.filter(t=>t.periodicita!=="mensile"), me=j.tipi.filter(t=>t.periodicita==="mensile");
+  $("#fo-s").textContent=`${j.fornitori.length} subappaltatori · in ordine di urgenza`;
+  const cella=(x,t)=>{ if(!x||x.stato==="nr") return '<span class="muto">—</span>';
+    const g=x.valido_fino?` · ${dt(x.valido_fino)}`:""; return `<span class="etichetta ${stClasse[x.stato]||""}">${esc(({ok:"ok",manca:"manca",scaduto:"scaduto",non_valido:"non valido"})[x.stato]||x.stato)}</span>${x.valido_fino?`<small>fino al ${dt(x.valido_fino)}</small>`:""}${x.fonte==="Quartaevo"?"<small>da Quartaevo</small>":""}`; };
+  $("#fo-c").innerHTML=`<div class="scorre"><table class="fo-tab"><thead><tr><th>Documenti</th><th>Fornitore</th><th>Fatture aperte</th><th>Prossima scadenza doc.</th>${sc.map(t=>`<th>${esc(t.nome.split(" e ")[0])}</th>`).join("")}${me.map(t=>`<th>${esc(t.nome.split(" ")[0])} · ultimo mese</th>`).join("")}</tr></thead><tbody>`+
+   j.fornitori.map(r=>`<tr class="riga" data-piva="${esc(r.piva)}"><td><span class="sem ${r.semaforo}"><i></i>${{verde:"in regola",arancione:"incompleti",rosso:"scaduti"}[r.semaforo]}</span></td><td class="w">${esc(r.fornitore)}</td>
+     <td>${r.n_fatture?`${r.n_fatture} · ${nf0.format(r.aperto)} €`:'<span class="muto">—</span>'}</td><td>${r.prima_scadenza?`${dt(r.prima_scadenza)} <span class="muto">(${r.giorni<0?"scaduto":"tra "+r.giorni+" gg"})</span>`:'<span class="muto">—</span>'}</td>
+     ${sc.map(t=>`<td class="dc">${cella(r.tipi[t.id],t)}</td>`).join("")}${me.map(t=>`<td>${r.tipi[t.id]&&r.tipi[t.id].ultimo?esc(r.tipi[t.id].ultimo):'<span class="muto">—</span>'}</td>`).join("")}</tr>`).join("")+`</tbody></table></div>
+   <p class="muto">Clic su un fornitore per vedere lo storico dei documenti e caricarne di nuovi. I documenti letti da Quartaevo sono indicati; quelli mensili (LUL, F24/Uniemens) si collegano alla singola fattura.</p>`;
+}
+async function schedaForn(piva){
+  PIVA=piva; $("#fo-i").hidden=false; $("#fo-c").innerHTML='<p class="muto">Carico…</p>';
+  const j=await (await fetch("/api/fornitore-documenti/"+encodeURIComponent(piva))).json(); if(j.errore){ $("#fo-c").textContent=j.errore; return; }
+  $("#fo-t").textContent=j.fornitore||piva; $("#fo-s").textContent="P.IVA "+piva+(j.fatture.length?` · ${j.fatture.length} fatture aperte`:"");
+  let h="";
+  h+=j.tipi.filter(t=>t.richiesto||t.documenti.length||t.quartaevo).map(t=>{
+    const mens=t.periodicita==="mensile", [c,tx]=ST_DOC[t.stato]||["",t.stato];
+    const riga=d=>{ const [rc,rt]=RUOLO[d.ruolo]||["",d.ruolo];
+      return `<div class="doc-riga"><a href="/api/documento/${d.id}" target="_blank" rel="noopener">📎 ${esc(d.nome)}</a> <span class="etichetta ${rc} fo-ruolo">${esc(rt)}</span>
+       <span class="muto">${mens?"mese "+esc(d.periodo||"—"):(d.da?dt(d.da):"?")+" → "+dt(d.a||d.valido_fino)} · caricato da ${esc(d.chi)} il ${dt((d.quando||"").slice(0,10))}${d.nota?" · «"+esc(d.nota)+"»":""}${d.stato==="non_valido"?" · motivo: "+esc(d.motivo||""):""}</span>
+       ${d.stato==="valido"?`<button type="button" class="pulsante vuoto" data-fstato="non_valido" data-doc="${d.id}">Segna non valido</button>`:`<button type="button" class="pulsante vuoto" data-fstato="valido" data-doc="${d.id}">Ripristina</button>`}
+       <button type="button" class="pulsante vuoto" data-fstato="eliminato" data-doc="${d.id}">Elimina</button></div>`; };
+    const q=t.quartaevo;
+    return `<div class="docs-tipo" data-tipo="${esc(t.id)}"><h4>${esc(t.nome)} <span class="etichetta ${c}">${esc(tx)}</span> <span class="muto" style="font-weight:400">${esc(t.nota)}${t.richiesto?"":" · non richiesto"}</span></h4>
+      ${q?`<div class="doc-riga muto">Quartaevo: ${q.ok?"conforme":"non conforme"}${q.valido_fino?" · scade il "+dt(q.valido_fino):""}</div>`:""}
+      ${t.buchi.length?`<div class="doc-riga fo-buco">⚠︎ ${mens?"Mesi senza documento: "+t.buchi.map(esc).join(", "):"Periodi senza copertura: "+t.buchi.map(b=>dt(b.da)+" → "+dt(b.a)).join("; ")}</div>`:""}
+      ${t.documenti.length?t.documenti.map(riga).join(""):'<div class="muto doc-riga">Nessun documento archiviato.</div>'}
+      <div class="carica-doc"><label>File<input type="file" class="cf"></label>
+        ${mens?`<label>Mese di riferimento<input type="month" class="cp"></label>`:`<label>Emesso il<input type="date" class="ce"></label><label>Valido fino al<input type="date" class="cv"></label>`}
+        <label>Nota<input type="text" class="cn" maxlength="200" size="22"></label>
+        <button type="button" class="pulsante" data-fcarica="${esc(t.id)}">Carica</button></div></div>`; }).join("");
+  const reg=j.registro||[];
+  h+=`<details><summary>Registro delle operazioni (${reg.length})</summary>${reg.length?`<ul class="storia">${reg.map(x=>`<li>${esc(x.quando.replace("T"," ").slice(0,16))} · ${esc(x.chi)}: ${esc(x.azione)}${x.dettaglio?" · "+esc(x.dettaglio):""}</li>`).join("")}</ul>`:'<p class="muto">Nessuna operazione.</p>'}</details>`;
+  window.FORN_NOME=j.fornitore; $("#fo-c").innerHTML=h;
+}
+$("#b-forn").addEventListener("click",async()=>{ $("#dlg-forn").showModal(); await elencoForn(); });
+$("#fo-x").addEventListener("click",()=>$("#dlg-forn").close());
+$("#fo-i").addEventListener("click",elencoForn);
+$("#dlg-forn").addEventListener("click",async e=>{
+  const r=e.target.closest("tr[data-piva]"); if(r) return schedaForn(r.dataset.piva);
+  const bc=e.target.closest("[data-fcarica]");
+  if(bc){ const box=bc.closest(".docs-tipo"), file=box.querySelector(".cf").files[0]; if(!file) return alert("Scegli il file da caricare");
+    const q=new URLSearchParams({piva:PIVA,fornitore:window.FORN_NOME||"",tipo:bc.dataset.fcarica,nome:file.name,nota:box.querySelector(".cn").value});
+    const cp=box.querySelector(".cp"), ce=box.querySelector(".ce"), cv=box.querySelector(".cv");
+    if(cp) q.set("periodo",cp.value); if(ce&&ce.value) q.set("emesso_il",ce.value); if(cv&&cv.value) q.set("valido_fino",cv.value);
+    bc.disabled=true; const rs=await fetch("/api/documenti/carica?"+q,{method:"POST",headers:{"Content-Type":"application/octet-stream"},body:file}), j=await rs.json();
+    if(!rs.ok) alert(j.errore||"Errore"); await carica(); return schedaForn(PIVA); }
+  const ds=e.target.closest("[data-fstato]");
+  if(ds){ let motivo=""; if(ds.dataset.fstato!=="valido"){ motivo=prompt(ds.dataset.fstato==="eliminato"?"Perché lo elimini? (resta nel registro)":"Perché non è valido?")||""; if(!motivo.trim()) return; }
+    const rs=await fetch("/api/documenti/stato",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({doc_id:+ds.dataset.doc,stato:ds.dataset.fstato,motivo,identita:chi()||"Amministrazione"})}), j=await rs.json();
+    if(!rs.ok) alert(j.errore||"Errore"); await carica(); return schedaForn(PIVA); }
+});
 $("#m-x").addEventListener("click",()=>$("#dlg-mail").close());
 $("#chi").addEventListener("change",()=>aggiornaChi());
 $("#b-mail").addEventListener("click",async()=>{ const L=await (await fetch("/api/mail")).json();

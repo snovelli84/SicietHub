@@ -189,9 +189,9 @@ def carica(f, tipo, nome, contenuto, periodo, emesso_il, valido_fino, nota, chi,
     with BLOCCO, _conn() as c:
         dup = c.execute("SELECT id FROM documenti WHERE piva = ? AND tipo = ? AND sha256 = ? AND stato <> 'eliminato'", (piva, tipo, sha)).fetchone()
         if dup:
-            if collega:
+            if collega and f.get("id"):
                 c.execute("INSERT OR IGNORE INTO doc_fatture VALUES (?,?,?,?)", (f["id"], dup["id"], chi, _ora()))
-            raise ValueError(f"questo file è già archiviato (documento n. {dup['id']}): l'ho collegato alla fattura" if collega else "file già archiviato")
+            raise ValueError(f"questo file è già archiviato (documento n. {dup['id']}): l'ho collegato alla fattura" if collega and f.get("id") else "file già archiviato")
         cur = c.execute("INSERT INTO documenti (piva, fornitore, tipo, periodo, emesso_il, valido_fino, nome, estensione, dimensione, file, sha256, nota, chi, postazione, quando) "
                         "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                         (piva, f.get("fornitore"), tipo, periodo, emesso_il, valido_fino, Path(nome).name[:150], ext, len(contenuto), "", sha,
@@ -202,7 +202,7 @@ def carica(f, tipo, nome, contenuto, periodo, emesso_il, valido_fino, nota, chi,
         rel = f"{piva}/{did}_{sicuro}{ext}"
         (_cartella() / rel).write_bytes(contenuto)
         c.execute("UPDATE documenti SET file = ? WHERE id = ?", (rel, did))
-        if collega:
+        if collega and f.get("id"):
             c.execute("INSERT OR IGNORE INTO doc_fatture VALUES (?,?,?,?)", (f["id"], did, chi, _ora()))
         _log(c, chi, post, "carica", piva=piva, fattura=f["id"], doc=did, dettaglio=f"{tipo} {Path(nome).name}")
     return did
@@ -260,6 +260,24 @@ def registro(piva=None, fattura=None, n=100):
 
 
 # ---- valutazione e semaforo ----------------------------------------------------------------------
+def _stato_scadenza(mio, q, oggi):
+    """Stato attuale di un documento a scadenza: documenti caricati (`mio`) e, in mancanza, quello letto da Quartaevo (`q`)."""
+    buoni = [d for d in mio if d["stato"] == "valido" and (d["valido_fino"] or "") >= oggi]
+    if buoni:
+        return "ok", "valido fino al " + max(d["valido_fino"] for d in buoni)
+    if q and q["ok"] and (q["valido_fino"] is None or q["valido_fino"] >= oggi):
+        return "ok", "da Quartaevo, " + (f"valido fino al {q['valido_fino']}" if q["valido_fino"] else "scadenza non indicata")
+    if q and not q["ok"] and not mio:
+        return "non_valido", "da Quartaevo: requisito non conforme"
+    if q and q["ok"] and not mio:
+        return "scaduto", f"da Quartaevo: scaduto il {q['valido_fino']}"
+    if any(d["stato"] == "non_valido" for d in mio) and not any(d["stato"] == "valido" for d in mio):
+        return "non_valido", "segnato non valido"
+    if mio:
+        return "scaduto", "scaduto il " + max((d["valido_fino"] or "") for d in mio)
+    return "manca", "non presente"
+
+
 def valuta(f, stato_capo, reg, docs, coll, oggi=None, qte=None):
     """-> None se la fattura non è soggetta; altrimenti dict(semaforo, motivi, tipi[...]).
     `docs`: documenti del fornitore; `coll`: {doc_id} collegati a questa fattura; `qte`: {tipo: info} letta da Quartaevo per questo fornitore; `stato_capo`: stato complessivo di DEC.stato."""
@@ -283,21 +301,7 @@ def valuta(f, stato_capo, reg, docs, coll, oggi=None, qte=None):
             disponibili = [d["id"] for d in mio if d["id"] not in coll and d["stato"] == "valido" and d["periodo"] == mese]
         else:
             buoni = [d for d in mio if d["stato"] == "valido" and (d["valido_fino"] or "") >= oggi]
-            q = (qte or {}).get(t["id"])
-            if buoni:
-                st, nota = "ok", "valido fino al " + max(d["valido_fino"] for d in buoni)
-            elif q and q["ok"] and (q["valido_fino"] is None or q["valido_fino"] >= oggi):
-                st, nota = "ok", "da Quartaevo, " + (f"valido fino al {q['valido_fino']}" if q["valido_fino"] else "scadenza non indicata")
-            elif q and not q["ok"] and not mio:
-                st, nota = "non_valido", "da Quartaevo: requisito non conforme"
-            elif q and q["ok"] and not mio:
-                st, nota = "scaduto", f"da Quartaevo: scaduto il {q['valido_fino']}"
-            elif any(d["stato"] == "non_valido" for d in mio) and not any(d["stato"] == "valido" for d in mio):
-                st, nota = "non_valido", "segnato non valido"
-            elif mio:
-                st, nota = "scaduto", "scaduto il " + max((d["valido_fino"] or "") for d in mio)
-            else:
-                st, nota = "manca", "non presente"
+            st, nota = _stato_scadenza(mio, (qte or {}).get(t["id"]), oggi)
             disponibili = []
         if st in ("scaduto", "non_valido"):
             rosso = True
@@ -365,3 +369,121 @@ def avvisi_scadenza(fatture, oggi=None):
                 c.execute("INSERT INTO avvisi VALUES (?,?,?)", (ultimo["id"], genere, _ora()))
                 out.append((p["nome"], t["nome"], ultimo["valido_fino"], giorni, p["n"], p["importo"]))
     return sorted(out, key=lambda r: r[3])
+
+
+# ---- vista per fornitore e storico ---------------------------------------------------------------
+def _copertura(d):
+    """(da, a) del periodo coperto da un documento a scadenza: emissione (o scadenza meno la durata) -> scadenza."""
+    t, fine, inizio = TIPI[d["tipo"]], d["valido_fino"], d["emesso_il"]
+    if not inizio and fine:
+        if t.get("durata_giorni"):
+            inizio = (date.fromisoformat(fine) - timedelta(days=t["durata_giorni"])).isoformat()
+        elif t.get("durata_mesi"):
+            inizio = aggiungi_mesi(date.fromisoformat(fine), -t["durata_mesi"]).isoformat()
+    return inizio, fine
+
+
+def _mesi(da, a):
+    y, m = int(da[:4]), int(da[5:7])
+    while f"{y:04d}-{m:02d}" <= a:
+        yield f"{y:04d}-{m:02d}"
+        y, m = (y + 1, 1) if m == 12 else (y, m + 1)
+
+
+def scheda_fornitori(fatture, quartaevo=None, oggi=None):
+    """Elenco dei fornitori soggetti al controllo (con fatture aperte soggette o documenti archiviati), con lo stato di ogni documento a scadenza."""
+    oggi = oggi or date.today().isoformat()
+    reg, per_piva = regimi(), {}
+    for d in tutti_documenti():
+        per_piva.setdefault(d["piva"], []).append(d)
+    forn = {}
+    for f in fatture:
+        piva = f.get("fornitore_piva") or ""
+        if piva and soggetta(f, reg):
+            x = forn.setdefault(piva, dict(piva=piva, fornitore=f["fornitore"], n_fatture=0, aperto=0.0, prossima=None))
+            x["n_fatture"] += 1
+            x["aperto"] = round(x["aperto"] + (f.get("da_pagare") or 0), 2)
+            if f.get("scadenza") and (x["prossima"] is None or f["scadenza"] < x["prossima"]):
+                x["prossima"] = f["scadenza"]
+    for piva, docs in per_piva.items():
+        if piva not in forn and not (reg.get(piva) or {}).get("soggetto") == 0:
+            forn[piva] = dict(piva=piva, fornitore=docs[0]["fornitore"], n_fatture=0, aperto=0.0, prossima=None)
+    out = []
+    for piva, x in forn.items():
+        req = {t["id"] for t in richiesti(piva, reg)}
+        docs, qte = per_piva.get(piva, []), (quartaevo or {}).get(piva) or {}
+        tipi, rosso, arancio, scad = {}, False, False, []
+        for t in CFG["tipi_documento"]:
+            mio = [d for d in docs if d["tipo"] == t["id"]]
+            if t["periodicita"] == "mensile":
+                ps = sorted(d["periodo"] for d in mio if d["stato"] == "valido" and d["periodo"])
+                tipi[t["id"]] = dict(richiesto=t["id"] in req, ultimo=ps[-1] if ps else None, n=len(ps))
+                continue
+            q = qte.get(t["id"])
+            if not mio and not q:
+                st, nota = ("manca", "non presente") if t["id"] in req else ("nr", "")
+            else:
+                st, nota = _stato_scadenza(mio, q, oggi)
+            fine = max([d["valido_fino"] for d in mio if d["stato"] == "valido" and d["valido_fino"]] + ([q["valido_fino"]] if q and q["ok"] and q["valido_fino"] else []), default=None)
+            tipi[t["id"]] = dict(richiesto=t["id"] in req, stato=st, nota=nota, valido_fino=fine, fonte="Quartaevo" if (q and not [d for d in mio if d["stato"] == "valido"]) else "caricato" if mio else None)
+            if t["id"] in req:
+                rosso |= st in ("scaduto", "non_valido")
+                arancio |= st == "manca"
+                if st == "ok" and fine:
+                    scad.append(fine)
+        prima = min(scad) if scad else None
+        out.append(dict(x, tipi=tipi, semaforo="rosso" if rosso else "arancione" if arancio else "verde", prima_scadenza=prima,
+                        giorni=(date.fromisoformat(prima) - date.fromisoformat(oggi)).days if prima else None))
+    return sorted(out, key=lambda r: ({"rosso": 0, "arancione": 1, "verde": 2}[r["semaforo"]], r["giorni"] if r["giorni"] is not None else 99999, r["fornitore"] or ""))
+
+
+def storico_fornitore(piva, quartaevo=None, oggi=None):
+    """Scheda del fornitore: per ogni tipo, i documenti (tutti, anche i vecchi) con il periodo coperto, i buchi e lo stato attuale."""
+    oggi = oggi or date.today().isoformat()
+    reg = regimi()
+    docs = documenti_fornitore(piva)
+    qte = (quartaevo or {}).get(piva) or {}
+    req = {t["id"] for t in richiesti(piva, reg)}
+    tipi = []
+    for t in CFG["tipi_documento"]:
+        mio = [d for d in docs if d["tipo"] == t["id"]]
+        q = qte.get(t["id"])
+        mens = t["periodicita"] == "mensile"
+        voci, buchi = [], []
+        if mens:
+            for d in sorted(mio, key=lambda d: (d["periodo"] or "", d["id"]), reverse=True):
+                voci.append(dict({k: d[k] for k in ("id", "periodo", "nome", "stato", "motivo", "chi", "quando", "nota")}, ruolo="valido" if d["stato"] == "valido" else "non_valido"))
+            ok = sorted({d["periodo"] for d in mio if d["stato"] == "valido" and d["periodo"]})
+            if len(ok) > 1:
+                buchi = [m for m in _mesi(ok[0], ok[-1]) if m not in ok]
+            st, nota = ("ok", f"ultimo mese: {ok[-1]}") if ok else (("manca", "nessun documento") if t["id"] in req else ("nr", ""))
+        else:
+            attuale = max((d["valido_fino"] for d in mio if d["stato"] == "valido" and (d["valido_fino"] or "") >= oggi), default=None)
+            cop = []
+            for d in sorted(mio, key=lambda d: (d["valido_fino"] or "", d["id"]), reverse=True):
+                da, a = _copertura(d)
+                if d["stato"] == "non_valido":
+                    ruolo = "non_valido"
+                elif (d["valido_fino"] or "") < oggi:
+                    ruolo = "scaduto"
+                elif d["valido_fino"] == attuale:
+                    ruolo = "attuale"
+                else:
+                    ruolo = "sostituito"
+                voci.append(dict({k: d[k] for k in ("id", "nome", "emesso_il", "valido_fino", "stato", "motivo", "chi", "quando", "nota")}, da=da, a=a, ruolo=ruolo))
+                if d["stato"] == "valido" and da and a:
+                    cop.append((da, a))
+            cop.sort()
+            fine = None
+            for da, a in cop:
+                if fine and da > (date.fromisoformat(fine) + timedelta(days=1)).isoformat():
+                    buchi.append(dict(da=(date.fromisoformat(fine) + timedelta(days=1)).isoformat(), a=(date.fromisoformat(da) - timedelta(days=1)).isoformat()))
+                fine = max(fine or a, a)
+            if not mio and not q:
+                st, nota = ("manca", "non presente") if t["id"] in req else ("nr", "")
+            else:
+                st, nota = _stato_scadenza(mio, q, oggi)
+        tipi.append(dict(id=t["id"], nome=t["nome"], descrizione=t["descrizione"], periodicita=t["periodicita"], richiesto=t["id"] in req,
+                         stato=st, nota=nota, quartaevo=q, documenti=voci, buchi=buchi))
+    nome = docs[0]["fornitore"] if docs else None
+    return dict(piva=piva, fornitore=nome, regime=reg.get(piva), tipi=tipi, registro=registro(piva=piva, n=200))

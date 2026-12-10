@@ -241,6 +241,19 @@ class Gestore(BaseHTTPRequestHandler):
                     d["autorizzazioni"].pop("mail_amministrazione", None)
                     d["solo_mie"] = True
                 return self._invia(200, d)
+            if u.path == "/api/fornitori-documenti" or u.path.startswith("/api/fornitore-documenti/"):
+                if not puo_documenti(self):
+                    return self._invia(403, {"errore": "riservato ad Amministrazione e Direzione"})
+                if u.path == "/api/fornitori-documenti":
+                    fatt = DEC.applica_riassegnazioni((_json(aziende.percorso(F_FATT)) or {}).get("fatture", []))
+                    return self._invia(200, dict(fornitori=DOC.scheda_fornitori(fatt, dati_quartaevo()), tipi=DOC.CFG["tipi_documento"]))
+                piva = re.sub(r"\W", "", unquote(u.path.rsplit("/", 1)[1])).upper()
+                s = DOC.storico_fornitore(piva, dati_quartaevo())
+                fatt = DEC.applica_riassegnazioni((_json(aziende.percorso(F_FATT)) or {}).get("fatture", []))
+                mie = [x for x in fatt if x.get("fornitore_piva") == piva]
+                s["fornitore"] = s["fornitore"] or (mie[0]["fornitore"] if mie else piva)
+                s["fatture"] = [dict(id=x["id"], numero=x["numero"], data=x["data"], scadenza=x["scadenza"], da_pagare=x["da_pagare"]) for x in mie]
+                return self._invia(200, s)
             m = re.fullmatch(r"/api/(documenti|documento)/(\d{1,10})", u.path)
             if m:
                 if not puo_documenti(self):
@@ -342,7 +355,11 @@ class Gestore(BaseHTTPRequestHandler):
                 if n <= 0 or n > DOC.MAX_BYTE:
                     raise ValueError("file vuoto o più grande di 25 MB")
                 corpo = self.rfile.read(n)
-                f = self._fattura_per_documenti(int(g("fattura_id") or 0))
+                if g("piva"):                                       # dalla scheda del fornitore: nessuna fattura da collegare
+                    piva = re.sub(r"\W", "", g("piva")).upper()
+                    f = dict(id=0, fornitore_piva=piva, fornitore=unquote(g("fornitore")) or None)
+                else:
+                    f = self._fattura_per_documenti(int(g("fattura_id") or 0))
                 if not f:
                     raise ValueError("fattura non trovata (forse già pagata)")
                 did = DOC.carica(f, g("tipo"), unquote(g("nome")) or "documento", corpo, g("periodo") or None, g("emesso_il") or None,

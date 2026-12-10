@@ -141,3 +141,22 @@ class Avvisi(unittest.TestCase):
         f["da_pagare"] = 1.0
         DOC.carica(fattura(), "durc", "d.pdf", b"%PDF-1", None, "2026-08-20", None, "", "t", "p")
         self.assertEqual(DOC.avvisi_scadenza([f], "2026-12-10"), [])
+
+
+class TestStorico(unittest.TestCase):
+    def test_buchi_e_ruoli(self):
+        import tempfile
+        from pagamenti import documenti as D
+        with tempfile.TemporaryDirectory() as t:
+            D.DB = Path(t) / "d.db"; D.CARTELLA = Path(t) / "doc"
+            f = dict(id=0, fornitore_piva="123", fornitore="X")
+            D.carica(f, "durc", "a.pdf", b"1", None, "2026-01-10", "2026-05-10", "", "t", "p", collega=False)
+            D.carica(f, "durc", "b.pdf", b"2", None, "2026-06-20", "2026-10-18", "", "t", "p", collega=False)
+            s = D.storico_fornitore("123", oggi="2026-07-01")
+            durc = next(x for x in s["tipi"] if x["id"] == "durc")
+            self.assertEqual(durc["stato"], "ok")
+            self.assertEqual(durc["buchi"], [dict(da="2026-05-11", a="2026-06-19")])
+            self.assertEqual([d["ruolo"] for d in durc["documenti"]], ["attuale", "scaduto"])
+            e = D.scheda_fornitori([dict(id=1, fornitore_piva="123", fornitore="X", reverse_charge=True, da_pagare=10, scadenza="2026-08-01")], oggi="2026-07-01")
+            self.assertEqual(e[0]["tipi"]["durc"]["stato"], "ok")
+            self.assertEqual(e[0]["tipi"]["durf"]["stato"], "manca")
