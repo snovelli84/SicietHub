@@ -14,7 +14,8 @@ from urllib.parse import quote
 import archivio
 import scadenze
 
-STATO = {"ultima": None, "esito": "mai eseguita", "ok": None, "rapporti": 0, "errori": []}
+STATO = {"ultima": None, "esito": "mai eseguita", "ok": None, "rapporti": 0, "richieste": 0, "errori": []}
+AVVISO_RICHIESTE = None          # la imposta il server: manda la mail per le richieste dei clienti appena arrivate
 _blocco = threading.Lock()
 
 
@@ -105,6 +106,28 @@ def importa_rapporto(sv, r, db=None):
     return tutte
 
 
+def importa_richieste(sv, db=None):
+    """Le richieste dei clienti (pagina esterna): ognuna diventa un ODL «Da confermare apertura». -> (uid da far cancellare, richieste nuove)."""
+    fatte, nuove = [], []
+    try:
+        elenco = sv.chiama("GET", "/mac/richieste").get("richieste", [])
+    except RuntimeError as e:
+        if " 404" in str(e):                       # il servizio in rete non è ancora stato aggiornato con le richieste dei clienti
+            return [], []
+        raise
+    for r in elenco:
+        try:
+            esito, o = archivio.richiesta_cliente(r["uid"], r["commessa"], r["richiesta"], r.get("ricevuto"), db)
+        except ValueError as e:
+            STATO["errori"].append(f"richiesta {r['uid'][:8]}: {e}")
+            continue
+        fatte.append(r["uid"])
+        if esito != "già importata":
+            nuove.append(dict(esito=esito, commessa=r["commessa"], richiesta=r["richiesta"], odl=o))
+    STATO["richieste"] += len([n for n in nuove if n["esito"] == "creato"])
+    return fatte, nuove
+
+
 def sincronizza(sv=None, db=None):
     """Un giro: su elenco ODL e utenti, giù i rapporti. Non solleva errori: l'esito resta in STATO."""
     with _blocco:
@@ -127,7 +150,15 @@ def sincronizza(sv=None, db=None):
                     STATO["errori"].append(f"rapporto di {r['nome']} del {r['rapporto'].get('data', '')}: {e}")
             if fatti:
                 sv.chiama("POST", "/mac/ok", {"uids": fatti})
-            STATO.update(ok=not STATO["errori"], rapporti=STATO["rapporti"] + len(fatti), esito=f"{len(fatti)} rapporti importati" + (f", {len(STATO['errori'])} problemi" if STATO["errori"] else ""))
+            fatte, nuove = importa_richieste(sv, db)
+            if fatte:
+                sv.chiama("POST", "/mac/richieste/ok", {"uids": fatte})
+            if nuove and AVVISO_RICHIESTE:
+                try:
+                    AVVISO_RICHIESTE(nuove)
+                except Exception as e:                   # noqa: BLE001 - la mail non deve fermare l'importazione
+                    STATO["errori"].append(f"mail richieste: {e}")
+            STATO.update(ok=not STATO["errori"], rapporti=STATO["rapporti"] + len(fatti), esito=f"{len(fatti)} rapporti importati, {len(fatte)} richieste clienti" + (f", {len(STATO['errori'])} problemi" if STATO["errori"] else ""))
         except Exception as e:                       # noqa: BLE001 - rete assente, servizio giù, chiave sbagliata…
             STATO.update(ok=False, esito=f"errore: {e}")
         STATO["ultima"] = time.strftime("%Y-%m-%d %H:%M:%S")

@@ -16,7 +16,8 @@ import scadenze
 
 QUI = Path(__file__).resolve().parent
 DATI = Path(os.environ.get("SICIET_INTERVENTI_DATI") or QUI / "dati-locali")
-STATI = ("Da eseguire", "In corso", "Sospeso", "Completato")
+DA_CONFERMARE = "Da confermare apertura"        # richiesta arrivata dal cliente (pagina esterna): l'ufficio la controlla e la conferma
+STATI = (DA_CONFERMARE, "Da eseguire", "In corso", "Sospeso", "Completato")
 COMMESSA = "S1941"
 COMMESSE_INIZIALI = (("S1941", "Acquedotto del Fiora – Lotto 1 Grosseto", "Manutenzione Straordinaria e Nuove Installazioni Telecontrollo Acquedotto del Fiora – Lotto 1 Grosseto"),
                      ("S1856", "", ""), ("S2057", "", ""))     # nomi e titoli delle altre si completano nella tabella commesse
@@ -74,6 +75,7 @@ def _db(percorso=None):
             commesse TEXT NOT NULL DEFAULT '[]', attivo INTEGER NOT NULL DEFAULT 1, versione INTEGER NOT NULL DEFAULT 1, creato_il TEXT NOT NULL DEFAULT '');
         CREATE TABLE IF NOT EXISTS rapporti_adf(uid TEXT PRIMARY KEY, rapporto_id INTEGER, importato_il TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS foto_adf(fid TEXT PRIMARY KEY);
+        CREATE TABLE IF NOT EXISTS richieste_cliente(uid TEXT PRIMARY KEY, odl_id INTEGER, esito TEXT NOT NULL DEFAULT '', importato_il TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS eventi(id INTEGER PRIMARY KEY AUTOINCREMENT, quando TEXT NOT NULL, chi TEXT NOT NULL, odl_id INTEGER, azione TEXT NOT NULL, dettaglio TEXT NOT NULL DEFAULT '');
         CREATE INDEX IF NOT EXISTS righe_odl ON righe(odl_id, ord);
         CREATE INDEX IF NOT EXISTS allegati_odl ON allegati(odl_id);
@@ -244,6 +246,53 @@ def crea(dati, chi, db=None):
         _evento(c, chi, cur.lastrowid, "intervento aperto", f"ODL {v['odl']}")
         nuovo = cur.lastrowid
     return leggi(nuovo, db)
+
+
+def richiesta_cliente(uid, commessa, r, ricevuto, db=None):
+    """Una richiesta arrivata dalla pagina esterna del cliente (es. Teatek per S2057): diventa un ODL «Da confermare apertura».
+    -> (esito, odl): «creato», «duplicato» (stesso ODL e ODA già presenti: non si crea niente) o «già importata»."""
+    with _db(db) as c:
+        gia = c.execute("SELECT odl_id, esito FROM richieste_cliente WHERE uid=?", (uid,)).fetchone()
+    if gia:
+        return "già importata", (leggi(gia[0], db) if gia[0] else None)
+    ricevuto_il = time.strftime(scadenze.FORMATO, time.localtime(int(ricevuto))) if ricevuto else time.strftime(scadenze.FORMATO)
+    fem = str(r.get("fem") or "")
+    note = f"Richiesta inviata dal cliente dalla pagina esterna il {ricevuto_il}."
+    dati = dict(odl=r.get("odl", ""), oda=r.get("oda", ""), data_richiesta=r.get("data", ""), priorita=fem if fem in scadenze.PRIORITA else "Standard",
+                comune=r.get("comune", ""), impianto=r.get("impianto", ""), coordinate=r.get("coordinate", ""), intervento=r.get("descrizione", ""),
+                commessa=commessa, stato=DA_CONFERMARE, ricevuto_il=ricevuto_il, note_tecniche=note)
+    chi = "Richiesta cliente (pagina esterna)"
+    try:
+        _pulisci("coordinate", dati["coordinate"])
+    except ValueError:                       # scritte in un altro formato (gradi, primi…): non si perdono, restano nelle note
+        dati["note_tecniche"] += f" Coordinate indicate dal cliente (formato non riconosciuto): {dati['coordinate']}"
+        dati["coordinate"] = ""
+    try:
+        o = crea(dati, chi, db)
+        esito = "creato"
+    except ValueError as e:
+        if "esiste già" not in str(e):
+            raise
+        with _db(db) as c:
+            x = c.execute("SELECT id FROM odl WHERE commessa=? AND odl=? AND oda=?", (commessa, dati["odl"], dati["oda"])).fetchone()
+            _evento(c, chi, x[0] if x else None, "richiesta duplicata", f"ODL {dati['odl']} / ODA {dati['oda']}: la richiesta del cliente non ha creato un nuovo intervento")
+        o, esito = (leggi(x[0], db) if x else None), "duplicato"
+    with _db(db) as c:
+        c.execute("INSERT INTO richieste_cliente(uid, odl_id, esito, importato_il) VALUES (?,?,?,?)", (uid, o["id"] if o else None, esito, _ora()))
+    return esito, o
+
+
+def conferma_apertura(odl_id, chi, db=None):
+    """L'ufficio ha controllato la richiesta del cliente: l'intervento diventa «Da eseguire» e si vede ai tecnici."""
+    with _db(db) as c:
+        o = c.execute("SELECT stato FROM odl WHERE id=?", (odl_id,)).fetchone()
+        if not o:
+            raise ValueError("intervento sconosciuto")
+        if o[0] != DA_CONFERMARE:
+            raise ValueError("l'apertura è già stata confermata")
+        c.execute("UPDATE odl SET stato='Da eseguire', aggiornato_il=?, aggiornato_da=? WHERE id=?", (_ora(), chi, odl_id))
+        _evento(c, chi, odl_id, "apertura confermata")
+    return leggi(odl_id, db)
 
 
 def modifica(odl_id, dati, chi, db=None):
@@ -431,7 +480,7 @@ def elenco_campo(commessa, db=None):
     cols = ("id", "pos", "odl", "oda", "comune", "impianto", "intervento", "priorita", "stato", "caposquadra", "secondo_tecnico", "data_fine_esecuzione", "n_consuntivo", "coordinate", "misto", "ricevuto_il")
     with _db(db) as c:
         out = []
-        for o in c.execute("SELECT * FROM odl WHERE commessa=? AND (stato<>'Completato' OR n_consuntivo IS NULL) ORDER BY "
+        for o in c.execute("SELECT * FROM odl WHERE commessa=? AND stato<>'Da confermare apertura' AND (stato<>'Completato' OR n_consuntivo IS NULL) ORDER BY "
                            "CASE priorita WHEN 'Emergenza' THEN 0 WHEN 'Urgente' THEN 1 ELSE 2 END, pos", (commessa,)):
             d = {k: o[k] for k in cols}
             d["n_rapporti"] = c.execute("SELECT count(*) FROM rapporti WHERE odl_id=?", (o["id"],)).fetchone()[0]

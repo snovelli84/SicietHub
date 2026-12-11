@@ -51,6 +51,32 @@ def avvisa_scadenze(invia=None):
     return n
 
 
+DESTINATARI_RICHIESTE = ["edoardo.baglioni@siciet.it", "giuseppe.pennisi@siciet.it", "matteo.corazzesi@siciet.it"]   # in design/posta.local.json: interventi_richieste_destinatari
+
+
+def avvisa_richieste(nuove, invia=None):
+    """Una mail per ogni richiesta arrivata dai clienti (pagina esterna): ODL «Da confermare apertura» da controllare."""
+    invia = invia or posta.invia
+    conf = posta.carica()
+    dest = conf.get("interventi_richieste_destinatari") or DESTINATARI_RICHIESTE
+    for n in nuove:
+        r, o = n["richiesta"], n["odl"]
+        dup = n["esito"] == "duplicato"
+        riga = [f"Commessa {n['commessa']}: richiesta di intervento arrivata dalla pagina del cliente.", "",
+                f"ODL: {r['odl']}    ODA: {r['oda']}", f"Data richiesta: {r['data']}    {r['fem']}", f"Comune: {r['comune']}", f"Impianto: {r['impianto']}",
+                f"Coordinate: {r['coordinate']}", "", "Descrizione:", r["descrizione"], ""]
+        if dup:
+            riga += ["ATTENZIONE: esiste già un intervento con questo ODL e questo ODA: non ne è stato creato un secondo. Controlla se è una richiesta ripetuta.", ""]
+        else:
+            riga += ["L'intervento è stato creato in stato «Da confermare apertura»: controlla i dati e conferma l'apertura in SICIET Interventi Fiora.",
+                     f"La scadenza {r['fem']} conta dall'arrivo della richiesta.", ""]
+        riga += ["https://hub.siciet.it:8450/"]
+        invia("commesse", dest, f"Fiora {n['commessa']}: richiesta {r['fem']} ODL {r['odl']}" + (" (già presente)" if dup else ""), "\n".join(riga), conf)
+
+
+adf_sync.AVVISO_RICHIESTE = avvisa_richieste
+
+
 def ciclo_scadenze(ogni=300):
     while True:
         try:

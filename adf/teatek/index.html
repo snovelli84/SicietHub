@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Richiesta di intervento – SICIET</title>
+<meta name="theme-color" content="#1f4e8c">
+<meta name="robots" content="noindex, nofollow">
+<link rel="icon" href="../icons/favicon-32.png" type="image/png" sizes="32x32">
+<style>
+:root{--brand:#1f4e8c;--bg:#f4f6f9;--card:#fff;--ink:#1b2430;--muted:#5a6676;--line:#dde3ea;--ok:#17794a;--ok-bg:#e3f4ea;--crit:#b3261e}
+@media (prefers-color-scheme:dark){:root{--brand:#7fb0ee;--bg:#10151c;--card:#1a212b;--ink:#e8edf3;--muted:#9aa7b8;--line:#2c3644;--ok:#5fd394;--ok-bg:#16301f;--crit:#ff8a80}}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:1.05rem/1.45 system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif}
+header{background:var(--card);border-bottom:1px solid var(--line);padding:.7rem 1rem;display:flex;align-items:center;gap:.7rem}
+header img{height:2.2rem;width:auto}header h1{margin:0;font-size:1.1rem;color:var(--brand)}header small{display:block;color:var(--muted);font-size:.85rem}
+main{max-width:40rem;margin:0 auto;padding:1rem}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:1rem 1.1rem}
+label.c{display:flex;flex-direction:column;gap:.25rem;margin:.9rem 0}label.c>span{font-size:.9rem;color:var(--muted)}label.c>span b{color:var(--crit)}
+input,select,textarea,button{font:inherit}
+input[type=text],input[type=date],select,textarea{padding:.7rem;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);width:100%;min-height:3rem}
+textarea{min-height:7rem;resize:vertical}
+.due{display:grid;grid-template-columns:1fr 1fr;gap:.8rem}@media (max-width:30rem){.due{grid-template-columns:1fr}}
+.fem{display:grid;grid-template-columns:repeat(5,1fr);gap:.4rem}.fem label{border:2px solid var(--line);border-radius:10px;padding:.7rem .2rem;text-align:center;cursor:pointer;font-weight:600;background:var(--card)}
+.fem input{position:absolute;opacity:0}.fem label:has(input:checked){border-color:var(--brand);color:var(--brand);background:color-mix(in srgb,var(--brand) 10%,var(--card))}
+.fem label:has(input:focus-visible){outline:2px solid var(--brand)}
+.btn{background:var(--brand);color:#fff;border:0;border-radius:12px;padding:.8rem 1.1rem;font-weight:600;cursor:pointer;min-height:3rem}.btn:disabled{opacity:.5}
+.btn.v{background:none;color:var(--brand);border:1px solid var(--brand)}.btn.g{width:100%;min-height:3.4rem;margin-top:.6rem}
+.riga{display:flex;gap:.5rem;align-items:stretch}.riga input{flex:1}
+.err{color:var(--crit);min-height:1.3rem}.aiuto{color:var(--muted);font-size:.88rem}
+.fatto{background:var(--ok-bg);border-color:var(--ok)}.fatto h2{margin:.2rem 0 .5rem;color:var(--ok)}
+dl{display:grid;grid-template-columns:auto 1fr;gap:.2rem .8rem;margin:.6rem 0}dt{color:var(--muted)}dd{margin:0}
+.trappola{position:absolute;left:-9999px;height:0;overflow:hidden}
+footer{max-width:40rem;margin:0 auto;padding:0 1rem 2rem;color:var(--muted);font-size:.85rem}
+</style>
+</head>
+<body>
+<header><img src="../icons/mark.png" alt="SICIET"><div><h1>Richiesta di intervento</h1><small>SICIET · per TEATEK</small></div></header>
+<main>
+<form id="f" class="card" novalidate autocomplete="off">
+  <div class="due">
+    <label class="c"><span>ODL <b>*</b></span><input type="text" name="odl" maxlength="40" required inputmode="numeric"></label>
+    <label class="c"><span>ODA <b>*</b></span><input type="text" name="oda" maxlength="40" required inputmode="numeric"></label>
+  </div>
+  <label class="c"><span>Data richiesta d'intervento <b>*</b></span><input type="date" name="data" required></label>
+  <div class="c"><span style="font-size:.9rem;color:var(--muted)">FEM <b style="color:var(--crit)">*</b></span>
+    <div class="fem" id="fem"></div></div>
+  <label class="c"><span>Comune <b>*</b></span><select name="comune" required><option value="">Scegli il Comune…</option></select></label>
+  <label class="c"><span>Impianto <b>*</b></span><input type="text" name="impianto" maxlength="200" required></label>
+  <label class="c"><span>Coordinate impianto <b>*</b></span>
+    <div class="riga"><input type="text" name="coordinate" maxlength="60" required inputmode="decimal" placeholder="42.43967, 11.21765"><button type="button" class="btn v" id="pos">Posizione</button></div>
+    <span class="aiuto">Latitudine e longitudine con il punto decimale, separate da una virgola. Da telefono puoi usare «Posizione» se sei sul posto.</span></label>
+  <label class="c"><span>Descrizione intervento <b>*</b></span><textarea name="descrizione" maxlength="2000" required></textarea></label>
+  <div class="trappola" aria-hidden="true"><label>Non compilare<input type="text" name="sito" tabindex="-1" autocomplete="off"></label></div>
+  <div class="err" id="err" role="alert"></div>
+  <button class="btn g" id="invia" type="submit">Invia la richiesta</button>
+</form>
+<section id="ok" class="card fatto" hidden>
+  <h2>Richiesta inviata</h2>
+  <p>La richiesta è arrivata a SICIET. L'ufficio tecnico la controllerà e confermerà l'apertura dell'intervento.</p>
+  <dl id="riep"></dl>
+  <button class="btn v g" id="nuova">Nuova richiesta</button>
+</section>
+</main>
+<footer>I dati inseriti servono solo alla gestione dell'intervento richiesto.</footer>
+<script>
+const API=(window.ADF_API||"https://siciet-adf.amministrazione-c44.workers.dev").replace(/\/$/,"");
+const COMMESSA="S2057";
+const FEM=["FEM1","FEM2","FEM3","FEM4","NSLA"];
+const COMUNI=["Castiglione della Pescaia","Follonica","Gavorrano","Grosseto","Magliano in Toscana","Massa Marittima","Monterotondo Marittimo","Roccastrada","Scarlino","Capalbio","Isola del Giglio","Monte Argentario","Orbetello"];
+const $=s=>document.querySelector(s), f=$("#f");
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+$("#fem").innerHTML=FEM.map(x=>`<label><input type="radio" name="fem" value="${x}" required>${x}</label>`).join("");
+f.comune.innerHTML+=COMUNI.map(x=>`<option>${esc(x)}</option>`).join("");
+const oggi=()=>{const d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")};
+f.data.value=oggi();
+let uid=(crypto.randomUUID?crypto.randomUUID():String(Date.now())+Math.random().toString(16).slice(2)).replace(/[^\w-]/g,"");
+$("#pos").onclick=()=>{
+  if(!navigator.geolocation){$("#err").textContent="Il dispositivo non fornisce la posizione: scrivi le coordinate a mano.";return}
+  $("#pos").disabled=true;
+  navigator.geolocation.getCurrentPosition(p=>{f.coordinate.value=p.coords.latitude.toFixed(5)+", "+p.coords.longitude.toFixed(5);$("#pos").disabled=false;$("#err").textContent=""},
+    ()=>{$("#pos").disabled=false;$("#err").textContent="Posizione non disponibile: scrivi le coordinate a mano."},{enableHighAccuracy:true,timeout:15000});
+};
+function controlla(d){
+  if(!d.odl.trim())return "Indica l'ODL.";
+  if(!d.oda.trim())return "Indica l'ODA.";
+  if(!d.data)return "Indica la data della richiesta di intervento.";
+  if(!d.fem)return "Scegli il FEM.";
+  if(!d.comune)return "Scegli il Comune.";
+  if(!d.impianto.trim())return "Indica l'impianto.";
+  if(!/^\s*-?\d{1,2}(\.\d+)?\s*,\s*-?\d{1,3}(\.\d+)?\s*$/.test(d.coordinate))return "Le coordinate vanno scritte come latitudine e longitudine con il punto decimale, per esempio 42.43967, 11.21765.";
+  if(!d.descrizione.trim())return "Descrivi l'intervento.";
+  return "";
+}
+f.onsubmit=async e=>{
+  e.preventDefault();
+  const d={uid,commessa:COMMESSA,odl:f.odl.value,oda:f.oda.value,data:f.data.value,fem:(f.querySelector("input[name=fem]:checked")||{}).value||"",comune:f.comune.value,
+           impianto:f.impianto.value,coordinate:f.coordinate.value.replace(/\s+/g," ").trim(),descrizione:f.descrizione.value,sito:f.sito.value};
+  const m=controlla(d);if(m){$("#err").textContent=m;return}
+  $("#err").textContent="";$("#invia").disabled=true;$("#invia").textContent="Invio…";
+  try{
+    const r=await fetch(API+"/richiesta",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(d)});
+    const j=await r.json().catch(()=>({}));
+    if(!r.ok)throw new Error(j.error||"Invio non riuscito: riprova tra poco.");
+    $("#riep").innerHTML=[["ODL",d.odl],["ODA",d.oda],["Data richiesta",d.data.split("-").reverse().join("/")],["FEM",d.fem],["Comune",d.comune],["Impianto",d.impianto]].map(([k,v])=>`<dt>${k}</dt><dd>${esc(v)}</dd>`).join("");
+    f.hidden=true;$("#ok").hidden=false;window.scrollTo(0,0);
+  }catch(x){$("#err").textContent=(x instanceof TypeError)?"Nessuna connessione: controlla la rete e riprova. I dati non sono andati persi.":x.message}
+  finally{$("#invia").disabled=false;$("#invia").textContent="Invia la richiesta"}
+};
+$("#nuova").onclick=()=>{f.reset();f.data.value=oggi();uid=(crypto.randomUUID?crypto.randomUUID():String(Date.now())+Math.random().toString(16).slice(2)).replace(/[^\w-]/g,"");$("#ok").hidden=true;f.hidden=false;window.scrollTo(0,0)};
+</script>
+</body>
+</html>

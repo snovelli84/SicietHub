@@ -102,8 +102,8 @@ const $=s=>document.querySelector(s);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const eur=n=>n==null?"":Number(n).toLocaleString("it-IT",{style:"currency",currency:"EUR"});
 const dt=d=>d?d.split("-").reverse().join("/"):"";
-const STATI=["Da eseguire","In corso","Sospeso","Completato"];
-const TAGSTATO={"Da eseguire":"",  "In corso":"att","Sospeso":"crit","Completato":"ok"};
+const STATI=["Da confermare apertura","Da eseguire","In corso","Sospeso","Completato"];
+const TAGSTATO={"Da confermare apertura":"crit","Da eseguire":"",  "In corso":"att","Sospeso":"crit","Completato":"ok"};
 let NUOVI={},COM="",COMMESSE=[],IO={ruolo:"ospite"},ODL=[],FILTRO="",CERCA="",APERTO=null,RIGHE=[],SALVATO=true;
 const puoi=()=>IO.ruolo!=="ospite";
 
@@ -130,7 +130,7 @@ let URG=false;
 function disegna(){
   const tot=ODL.reduce((s,o)=>s+(o.importo||0),0), sal=ODL.reduce((s,o)=>s+(o.importo_sal||0),0);
   const n=s=>ODL.filter(o=>o.stato===s).length;
-  $("#kpi").innerHTML=[["Interventi",ODL.length,""],["Da eseguire",n("Da eseguire"),""],["In corso / sospesi",n("In corso")+n("Sospeso"),""],["Completati",n("Completato"),""],
+  $("#kpi").innerHTML=[["Interventi",ODL.length,""],...(n("Da confermare apertura")?[["Da confermare",n("Da confermare apertura"),"crit"]]:[]),["Da eseguire",n("Da eseguire"),""],["In corso / sospesi",n("In corso")+n("Sospeso"),""],["Completati",n("Completato"),""],
     ["Consuntivato",eur(tot),"importo dei consuntivi"],["Contabilizzato su SAL",eur(sal),"differenza "+eur(sal-ODL.filter(o=>o.importo_sal!=null).reduce((s,o)=>s+(o.importo||0),0))]]
     .map(k=>`<div class="kpi"><div class="et">${k[0]}</div><div class="val">${k[1]}</div><div class="sub">${k[2]}</div></div>`).join("");
   const aperti=ODL.filter(o=>o.scad&&["urgente","scaduto"].includes(o.scad.livello)).length;
@@ -175,8 +175,10 @@ function scheda(tab,reg){
   const sezioni={dati:"Dati",campo:`Dal campo${NUOVI[o.id]?` (${NUOVI[o.id]} nuovi)`:""}`,cons:"Consuntivo",all:`Allegati (${o.allegati.length})`,reg:"Storia"};
   $("#scheda").innerHTML=`<div class="testata"><h2>ODL ${esc(o.odl)} <small class="muto">${esc(o.comune)} – ${esc(o.impianto)}</small></h2>
    <span><span class="tag ${TAGSTATO[o.stato]||""}">${esc(o.stato)}</span> ${o.emesso?`<span class="tag ok">Consuntivo n. ${o.n_consuntivo}</span>`:""} <button class="btn vuoto" data-chiudi>Chiudi</button></span></div>
+   ${o.stato==="Da confermare apertura"?`<div class="card" style="border-color:var(--crit);display:flex;gap:.8rem;align-items:center;justify-content:space-between;flex-wrap:wrap"><span><b>Richiesta arrivata dal cliente.</b> Controlla i dati e conferma l'apertura: solo dopo i tecnici vedranno l'intervento. La scadenza ${esc(o.priorita)} conta già dall'arrivo (${esc(o.ricevuto_il||"")}).</span>${puoi()?`<button class="btn" data-conferma>Conferma apertura</button>`:""}</div>`:""}
    <nav class="schede" role="tablist" id="sch-tab">${Object.entries(sezioni).map(([k,v])=>`<button role="tab" data-t="${k}" aria-selected="${k===tab}">${v}</button>`).join("")}</nav>
    <div id="sch-corpo"></div>`;
+  const cf=$("#scheda [data-conferma]");if(cf)cf.onclick=async()=>{try{APERTO=await jput("/api/odl/"+o.id,{stato:"Da eseguire"});await carica();await riapri(tab)}catch(x){alert(x.message)}};
   $("#sch-tab").onclick=e=>{const b=e.target.closest("[data-t]");if(b)scheda(b.dataset.t,reg)};
   const c=$("#sch-corpo");
   if(tab==="dati"){
