@@ -152,6 +152,29 @@ class Tools:
         resto = f"\n(altre {len(L) - len(righe)} non elencate)" if len(L) > len(righe) else ""
         return f"Filtri: {filtri}. {len(L)} fatture per {_eur(tot)} da pagare.\n" + ("\n".join(righe) if righe else "Nessuna fattura.") + resto
 
+    def fatture_in_scadenza(self, giorni: int = 7, __user__: dict = None) -> str:
+        """Fatture fornitori che scadono nei prossimi giorni a partire da oggi (7 = questa settimana, 30 = questo mese), con il totale; elenca a parte quelle già scadute. Usalo per «cosa scade questa settimana / nei prossimi giorni / entro fine mese».
+        :param giorni: numero di giorni da oggi (7 per «questa settimana», 14, 30 per «questo mese»).
+        """
+        try:
+            F, d = self._fatture(__user__)
+        except (PermissionError, RuntimeError) as e:
+            return self._err(e)
+        from datetime import date, timedelta
+        oggi = date.today()
+        g = max(1, int(giorni or 7))
+        prossime = sorted((f for f in F if not f.get("scaduta") and f.get("giorni_alla_scadenza") is not None and f["giorni_alla_scadenza"] <= g),
+                          key=lambda f: f["giorni_alla_scadenza"])
+        scadute = [f for f in F if f.get("scaduta")]
+        solo = " (solo le fatture delle tue commesse)" if d.get("solo_mie") else ""
+        out = [f"Oggi è {oggi.strftime('%d/%m/%Y')}. Dati Mago al {str(d.get('estratto_il', ''))[:16].replace('T', ' ')}{solo}.",
+               f"In scadenza da oggi al {(oggi + timedelta(days=g)).strftime('%d/%m/%Y')} ({g} giorni): {len(prossime)} fatture per {_eur(sum(f['da_pagare'] for f in prossime))}."]
+        out += [self._riga(f) for f in prossime[:40]] or ["Nessuna fattura in scadenza in questo periodo."]
+        if len(prossime) > 40:
+            out.append(f"(altre {len(prossime) - 40} non elencate)")
+        out.append(f"Già scadute e ancora da pagare: {len(scadute)} fatture per {_eur(sum(f['da_pagare'] for f in scadute))} (elenco con fatture_fornitori, scadenza «scadute»).")
+        return "\n".join(out)
+
     def scheda_fornitore(self, fornitore: str, __user__: dict = None) -> str:
         """Tutto su un fornitore: fatture aperte e scadenze; per Amministrazione e Direzione anche i documenti legali (DURC, DURF…) e i contratti di subappalto.
         :param fornitore: parte del nome del fornitore.
@@ -188,6 +211,37 @@ class Tools:
         elif (s.get("contratti") or {}).get("disponibile"):
             r.append("Contratti: nessuno nel registro.")
         return "\n".join(r)
+
+    def documenti_mancanti_fornitore(self, fornitore: str, __user__: dict = None) -> str:
+        """Documenti mancanti, scaduti o in scadenza di un fornitore subappaltatore (DURC, DURF, regolarità retributiva, DM10/F24/Uniemens, visura, polizza), con le sue fatture aperte: serve per preparare la mail di richiesta documenti (solo Amministrazione e Direzione).
+        :param fornitore: parte del nome del fornitore (es. Montesi).
+        """
+        try:
+            F, d = self._fatture(__user__)
+            L = self._filtra(F, fornitore)
+            nomi = sorted({f["fornitore"] for f in L})
+            if not nomi:
+                return f"Nessun fornitore con fatture aperte per «{fornitore}»."
+            if len(nomi) > 1:
+                return f"«{fornitore}» corrisponde a più fornitori: {'; '.join(nomi)}. Richiama lo strumento con il nome completo."
+            piva = next((f.get("fornitore_piva") for f in L if f.get("fornitore_piva")), "")
+            s = self._get(f"/api/fornitore-documenti/{piva}", __user__)
+        except (PermissionError, RuntimeError) as e:
+            return self._err(e)
+        da_chiedere, ok = [], []
+        for t in s["tipi"]:
+            if not t["richiesto"] and t["stato"] in ("nr", "ok"):
+                continue
+            if t["stato"] in ("ok", "nr"):
+                ok.append(t["nome"])
+            else:
+                da_chiedere.append(f"- {t['nome']}: {t['stato']}" + (f" ({t['nota']})" if t.get("nota") else "")
+                                   + (f"; valido fino al {_data(t['valido_fino'])}" if t.get("valido_fino") else ""))
+        fatt = "; ".join(f"fattura {f['numero']} del {_data(f['data'])} di {_eur(f['da_pagare'])}" for f in L[:8])
+        return (f"{nomi[0]} (P.IVA {piva}).\nDocumenti da richiedere o rinnovare:\n" + ("\n".join(da_chiedere) or "nessuno: i documenti sono in regola")
+                + (f"\nGià in regola: {', '.join(ok)}." if ok else "") + f"\nFatture aperte: {fatt}."
+                + "\nPer la mail: indirizzo del fornitore non disponibile (lascialo da compilare); firma «Ufficio Amministrazione SICIET»; non inventare nomi di persone; "
+                  "elenca solo i documenti qui sopra e ricorda che senza documenti in regola il pagamento resta sospeso.")
 
     def subappalti_da_controllare(self, __user__: dict = None) -> str:
         """Elenco dei subappaltatori con documenti scaduti o mancanti e senza contratto valido (solo Amministrazione e Direzione)."""

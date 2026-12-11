@@ -83,11 +83,12 @@ class Tools:
         return out
 
     # ------------------------------------------------------------------ strumenti per il modello
-    def consumi_e_costi(self, vettore: str = "", anno: str = "", per_mese: bool = False, __user__: dict = None) -> str:
+    def consumi_e_costi(self, vettore: str = "", anno: str = "", mese: str = "", per_mese: bool = False, __user__: dict = None) -> str:
         """
         Consumi e costi (imponibile) di energia elettrica, gas e carburanti, con il dettaglio per anno o per mese.
         :param vettore: elettrico, gas, gasolio, benzina, HVO, AdBlue; vuoto = tutti.
         :param anno: es. 2025; vuoto = tutti gli anni disponibili (dal 2021).
+        :param mese: un solo mese, per nome (ottobre) o numero (10); vuoto = tutti. Con il mese indicare anche l'anno.
         :param per_mese: True per il dettaglio mese per mese (utile con un anno indicato).
         """
         try:
@@ -95,6 +96,10 @@ class Tools:
         except (PermissionError, RuntimeError) as e:
             return self._err(e)
         M = self._mensili(V, vettore, anno)
+        if mese:
+            mm = str(mese).strip().lower()
+            num = int(mm) if mm.isdigit() else next((i + 1 for i, n in enumerate(MESI) if n.startswith(mm[:3])), 0)
+            M = [d for d in M if d["mese"] == num]
         if not M:
             return "Nessun dato per questi filtri. Vettori disponibili: " + ", ".join(sorted({d['vettore'] for d in self._mensili(V)})) + "."
         righe = []
@@ -109,7 +114,18 @@ class Tools:
                 for m in mesi:
                     ml = [d for d in L if d["mese"] == m]
                     righe.append(f"   {MESI[m - 1]}: {_num(sum(d['quantita'] or 0 for d in ml))} {L[0]['um']}, {_eur(sum(d['costo'] or 0 for d in ml))}")
-        return "Costi senza IVA, da fatture di SICIET Energia. Gli anni parziali hanno meno mesi.\n" + "\n".join(righe)
+        tot = ""
+        if len({d["vettore"] for d in M}) > 1:
+            sede = ("elettrico", "energia elettrica", "gas")
+            for a in sorted({d["anno"] for d in M}):
+                Ma = [d for d in M if d["anno"] == a]
+                cs = sum(d["costo"] or 0 for d in Ma if _n(d["vettore"]) in [_n(x) for x in sede])
+                cc = sum(d["costo"] or 0 for d in Ma) - cs
+                et = f"{a} " + (MESI[num - 1] if mese else "")
+                tot += (f"\nTOTALE {et.strip()} (già sommati, non rifare le somme): ENERGIA DELLE SEDI (elettricità + gas) {_eur(cs)}; "
+                        f"CARBURANTI E ADDITIVI (gasolio, benzina, HVO, AdBlue) {_eur(cc)}; complessivo {_eur(cs + cc)}. "
+                        "Per «energia» senza altre precisazioni riporta elettricità e gas e indica a parte i carburanti.")
+        return "Costi senza IVA, da fatture di SICIET Energia. Gli anni parziali hanno meno mesi.\n" + "\n".join(righe) + tot
 
     def confronto_anni(self, vettore: str, anno1: str, anno2: str, __user__: dict = None) -> str:
         """
@@ -133,10 +149,11 @@ class Tools:
         return (f"Confronto {vettore} sui {len(comuni)} mesi disponibili in entrambi gli anni ({', '.join(MESI[m - 1] for m in sorted(comuni))}): "
                 f"{anno1}: {_num(qa)} {um}, {_eur(ca)}; {anno2}: {_num(qb)} {um}, {_eur(cb)}. Variazione consumo {var(qa, qb)}, costo {var(ca, cb)}.")
 
-    def fotovoltaico(self, anno: str = "", __user__: dict = None) -> str:
+    def fotovoltaico(self, anno: str = "", per_mese: bool = False, __user__: dict = None) -> str:
         """
         Produzione dell'impianto fotovoltaico della sede, autoconsumo, immissione in rete e quota dei consumi coperta dal fotovoltaico.
         :param anno: es. 2025; vuoto = tutti gli anni.
+        :param per_mese: True per il dettaglio mese per mese (produzione, autoconsumo, immissione, prelievo).
         """
         try:
             V = self._dati(__user__)
@@ -152,6 +169,10 @@ class Tools:
             tot = sum(d.get("consumo_totale_kwh") or 0 for d in L)
             righe.append(f"{a} ({len(L)} mesi): produzione {_num(p)} kWh, autoconsumo {_num(ac)} kWh, immissione {_num(im)} kWh, prelievo dalla rete {_num(pr)} kWh"
                          + (f", copertura media dei consumi {_num(ac / tot * 100, 1)} %" if tot else "") + f", {L[0].get('kwp', 'n.d.')} kWp")
+            if per_mese:
+                for d in sorted(L, key=lambda d: d["mese"]):
+                    righe.append(f"   {MESI[d['mese'] - 1]}: produzione {_num(d.get('produzione_kwh') or 0)} kWh, autoconsumo {_num(d.get('autoconsumo_kwh') or 0)} kWh, "
+                                 f"immissione {_num(d.get('immissione_kwh') or 0)} kWh, prelievo dalla rete {_num(d.get('prelievo_kwh') or 0)} kWh")
         return "\n".join(righe)
 
     def acqua(self, anno: str = "", __user__: dict = None) -> str:

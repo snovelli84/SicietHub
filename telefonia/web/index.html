@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SICIET Telefonia</title>
+<style>
+:root{--bg:#f4f6f9;--card:#fff;--ink:#1c2733;--mut:#667587;--line:#e1e6ec;--acc:#1b5fa8;--ok:#1d7a46;--warn:#b86e00;--bad:#b3261e}
+@media (prefers-color-scheme:dark){:root{--bg:#12171d;--card:#1b222b;--ink:#e6ebf0;--mut:#93a1b0;--line:#2b3541;--acc:#6aa8e8;--ok:#52c283;--warn:#e0a040;--bad:#f07a72}}
+*{box-sizing:border-box}body{margin:0;font:15px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif;background:var(--bg);color:var(--ink)}
+header{padding:18px 24px 0}h1{margin:0;font-size:22px}header p{margin:2px 0 12px;color:var(--mut)}
+nav{display:flex;align-items:center;gap:4px;padding:0 24px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+nav button{background:none;border:0;padding:10px 16px;font:inherit;color:var(--mut);cursor:pointer;border-bottom:3px solid transparent}
+nav button.on{color:var(--ink);border-color:var(--acc);font-weight:600}
+main{padding:20px 24px;max-width:1900px}
+.kpi{display:flex;gap:14px;flex-wrap:wrap;margin-bottom:18px}.k{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 18px;min-width:190px}
+.k b{display:block;font-size:24px}.k span{color:var(--mut);font-size:13px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px 16px;margin-bottom:18px;overflow-x:auto}
+.card h2{font-size:16px;margin:0 0 4px}.card p.s{margin:0 0 10px;color:var(--mut);font-size:13px}
+table{border-collapse:collapse;width:100%}th,td{padding:7px 10px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}
+th{font-size:12px;color:var(--mut);text-transform:uppercase;letter-spacing:.03em;position:sticky;top:0;background:var(--card)}td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
+tr:hover td{background:color-mix(in srgb,var(--acc) 6%,transparent)}
+.tag{display:inline-block;padding:1px 8px;border-radius:99px;font-size:12px;border:1px solid var(--line)}
+.tag.bad{color:var(--bad);border-color:var(--bad)}.tag.warn{color:var(--warn);border-color:var(--warn)}.tag.ok{color:var(--ok);border-color:var(--ok)}
+input,select,button.b{font:inherit;padding:5px 9px;border:1px solid var(--line);border-radius:7px;background:var(--card);color:var(--ink)}
+button.b{background:var(--acc);color:#fff;border-color:var(--acc);cursor:pointer}button.b.g{background:none;color:var(--acc)}
+.bar{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px;align-items:center}.bar input[type=search]{min-width:260px}
+.mut{color:var(--mut)}.drop{border:2px dashed var(--line);border-radius:12px;padding:30px;text-align:center;color:var(--mut)}.drop.on{border-color:var(--acc)}
+dialog{border:1px solid var(--line);border-radius:14px;background:var(--card);color:var(--ink);width:min(1100px,96vw);max-height:90vh;padding:20px 24px}dialog::backdrop{background:rgba(0,0,0,.45)}.dh{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:8px}.dh h2{margin:0;font-size:20px}.sub{margin-top:18px}.sub h3{margin:0 0 4px;font-size:15px}
+.msg{margin:8px 0;padding:8px 12px;border-radius:8px;background:color-mix(in srgb,var(--ok) 14%,transparent)}.msg.e{background:color-mix(in srgb,var(--bad) 14%,transparent)}
+</style></head><body>
+<header><h1>SICIET Telefonia</h1><p>SIM, interni e costi di Vodafone e Iliad · riservato a Direzione e Amministrazione</p></header>
+<nav id="tab"></nav><main id="v">Caricamento…</main>
+<script>
+const $=s=>document.querySelector(s),eur=v=>v==null?"—":v.toLocaleString("it-IT",{style:"currency",currency:"EUR"});
+const dt=s=>s?s.slice(8,10)+"/"+s.slice(5,7)+"/"+s.slice(0,4):"";const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const fmtNum=n=>{n=String(n);return n.length===10?n.slice(0,3)+" "+n.slice(3):(n.length===11&&n[0]==="0"?n.slice(0,4)+" "+n.slice(4):n)};
+const TIPO={sim:"SIM",dati:"SIM dati",fisso:"Fisso"},OP=s=>(s.operatore==="vodafone"?"Vodafone":"Iliad")+(s.tipo==="fisso"?" · fisso":s.tipo==="dati"?" · dati":"");
+let D=null,K=null,ME={completo:false},MODO=(()=>{try{return localStorage.getItem("telmodo")||"direzione"}catch(e){return"direzione"}})(),vista="persone",filtro="",soloOp="",soloTipo="";
+const TAB=[["controlli","Da controllare"],["persone","Per persona"],["linee","Tutte le linee"],["costi","Costi per fattura"],["carica","Carica documenti"]];
+async function api(p,o){const r=await fetch(p,o),j=await r.json();if(!r.ok)throw new Error(j.error||r.status);return j}
+const TUTTO=()=>ME.completo&&MODO==="tutto";
+function modo(m){MODO=m;try{localStorage.setItem("telmodo",m)}catch(e){}vista=m==="tutto"?"controlli":"persone";carica()}
+async function carica(){try{ME=await api("/api/me");const v=TUTTO()?"?vista=tutto":"";D=await api("/api/schede"+v);K=TUTTO()?await api("/api/controlli"+v):{senza_assegnatario:[],ferme:[],in_elenco_non_fatturati:[]};disegna()}catch(e){$("#v").innerHTML='<div class="msg e">'+esc(e.message)+'</div>'}}
+function tabs(){const consenti=TUTTO()?TAB:TAB.filter(t=>["persone","linee"].includes(t[0]));if(!consenti.some(t=>t[0]===vista))vista="persone";
+ const sw=ME.completo?`<span style="margin-left:auto;padding:6px 0"><span class="mut">Vista:</span> <button class="b ${TUTTO()?"g":""}" onclick="modo('direzione')">Direzione</button> <button class="b ${TUTTO()?"":"g"}" onclick="modo('tutto')">Tutto</button></span>`:"";
+ $("#tab").innerHTML=consenti.map(([k,t])=>`<button class="${k===vista?"on":""}" onclick="vista='${k}';disegna()">${t}${k==="controlli"?" ("+(K.senza_assegnatario.length+K.ferme.length+K.in_elenco_non_fatturati.filter(r=>!r.spiegato).length)+")":""}</button>`).join("")+sw}
+function campoAss(s){if(!TUTTO())return esc(s.assegnatario||"");return `<input list="nomi" value="${esc(s.assegnatario||"")}" placeholder="assegna a…" size="26" onchange="assegna('${s.numero}',this.value,this)"> `}
+async function assegna(n,v,el){try{await api("/api/assegna",{method:"POST",body:JSON.stringify({numero:n,nome:v})});el.style.outline="2px solid var(--ok)";setTimeout(()=>carica(),600)}catch(e){alert(e.message)}}
+function disegna(){tabs();({controlli,persone,linee,costi,carica:caricaDoc}[vista])();}
+function controlli(){
+  const att=D.schede.filter(s=>s.attiva),tot=att.reduce((a,s)=>a+(s.costo_ultimo||0),0),ferme=K.ferme.reduce((a,s)=>a+(s.costo_ultimo||0),0);
+  $("#v").innerHTML=`<datalist id="nomi">${D.nomi.map(n=>`<option value="${esc(n)}">`).join("")}</datalist>
+  <div class="kpi"><div class="k"><b>${att.length}</b><span>linee attive (${att.filter(s=>s.tipo==="fisso").length} interni)</span></div>
+   <div class="k"><b>${K.senza_assegnatario.length}</b><span>linee senza assegnatario</span></div>
+   <div class="k"><b>${K.ferme.length}</b><span>SIM ferme · ${eur(ferme)} nell'ultimo periodo</span></div>
+   <div class="k"><b>${K.in_elenco_non_fatturati.filter(r=>!r.spiegato).length}</b><span>numeri in elenco da capire (altri ${K.in_elenco_non_fatturati.filter(r=>r.spiegato).length}: ICEM o TIM)</span></div></div>
+  <div class="card"><h2>Linee pagate senza assegnatario</h2><p class="s">SIM e numeri fissi (interni) che l'elenco Excel non abbina a nessuno. Scrivi il nome e premi Invio: l'assegnazione resta salvata anche quando si ricarica l'elenco.</p>
+   ${tab(K.senza_assegnatario,s=>[OP(s),fmtNum(s.numero),s.piano,eur(s.costo_ultimo),campoAss(s)],["Operatore","Numero","Piano","Costo periodo","Assegna a"])}</div>
+  <div class="card"><h2>SIM ferme</h2><p class="s">Nessuna chiamata, SMS o dato nell'ultimo periodo fatturato (solo Vodafone: Iliad non riporta il traffico). Alcune possono essere antifurti o telecontrolli: da verificare caso per caso.</p>
+   ${tab(K.ferme,s=>[s.operatore,fmtNum(s.numero),s.assegnatario||'<span class="tag bad">senza nome</span>',s.piano,eur(s.costo_ultimo),campoAss(s)],["Operatore","Numero","Assegnata a","Piano","Costo periodo","Cambia"])}</div>
+  <div class="card"><h2>Numeri nell'elenco ma non nelle fatture Vodafone/Iliad</h2><p class="s">Quelli di ICEM e i TIM hanno la fattura altrove (contabilità ICEM, fornitore TIM in Mago): non vanno cercati qui. Resta da chiarire solo chi è segnato «da capire».</p>
+   ${tab(K.in_elenco_non_fatturati,r=>[fmtNum(r.numero),esc(r.assegnatario),r.spiegato?'<span class="tag ok">'+esc(r.spiegato)+'</span>':'<span class="tag warn">da capire</span>'],["Numero","Assegnatario","Dove si paga"])}</div>`}
+function tab(L,f,h){if(!L.length)return '<p class="mut">Niente da segnalare.</p>';return `<table><tr>${h.map(x=>`<th>${x}</th>`).join("")}</tr>${L.map(r=>"<tr>"+f(r).map(c=>`<td>${c}</td>`).join("")+"</tr>").join("")}</table>`}
+function linee(){
+  let L=D.schede.filter(s=>s.attiva);if(soloOp)L=L.filter(s=>s.operatore===soloOp);if(soloTipo)L=L.filter(s=>s.tipo===soloTipo);
+  const q=filtro.toLowerCase();if(q)L=L.filter(s=>(s.numero+" "+(s.assegnatario||"")+" "+s.piano).toLowerCase().includes(q));
+  $("#v").innerHTML=`<datalist id="nomi">${D.nomi.map(n=>`<option value="${esc(n)}">`).join("")}</datalist><div class="bar">
+   <input type="search" placeholder="cerca numero, nome, piano" value="${esc(filtro)}" oninput="filtro=this.value;linee()" id="q">
+   <select onchange="soloOp=this.value;linee()"><option value="">Tutti gli operatori</option><option value="vodafone" ${soloOp==="vodafone"?"selected":""}>Vodafone</option><option value="iliad" ${soloOp==="iliad"?"selected":""}>Iliad</option></select>
+   <select onchange="soloTipo=this.value;linee()"><option value="">Tutti i tipi</option><option value="sim" ${soloTipo==="sim"?"selected":""}>SIM</option><option value="dati" ${soloTipo==="dati"?"selected":""}>SIM dati</option><option value="fisso" ${soloTipo==="fisso"?"selected":""}>Interni (rete fissa)</option></select>
+   <span class="mut">${L.length} linee</span></div><div class="card">${tab(L,s=>[s.operatore,TIPO[s.tipo],fmtNum(s.numero),esc(s.breve),campoAss(s),esc(s.piano),
+   `<span class="n">${eur(s.costo_ultimo)}</span>`,s.operatore==="vodafone"?s.minuti_ultimo+" min · "+s.chiamate_ultimo+" chiamate":'<span class="mut">n.d.</span>',s.operatore==="vodafone"&&s.tipo!=="fisso"?s.sms_ultimo+" SMS · "+s.dati_mb_ultimo.toLocaleString("it-IT")+" MB":"",
+   eur(s.costo_totale)+' <span class="mut">('+s.periodi+' per.)</span>',TUTTO()&&s.ferma?'<span class="tag warn">ferma</span>':""],["Operatore","Tipo","Numero","N. breve / interno","Assegnata a","Piano","Ultimo periodo","Chiamate","SMS e dati","Totale storico",""])}</div>`;
+  const q2=$("#q");if(q2){q2.focus();q2.setSelectionRange(q2.value.length,q2.value.length)}}
+const gb=mb=>(mb/1024).toLocaleString("it-IT",{maximumFractionDigits:1}),ore=m=>Math.floor(m/60)+" h "+String(m%60).padStart(2,"0")+" min";
+function persone(){
+  const per={};D.schede.filter(s=>s.assegnatario).forEach(s=>(per[s.assegnatario]=per[s.assegnatario]||[]).push(s));
+  const q=filtro.toLowerCase(),nomi=Object.keys(per).sort((x,y)=>x.localeCompare(y,"it")).filter(n=>!q||n.toLowerCase().includes(q));
+  $("#v").innerHTML=`<div class="bar"><input type="search" id="q" placeholder="cerca persona" value="${esc(filtro)}" oninput="filtro=this.value;persone()"><span class="mut">${nomi.length} persone con SIM assegnate · clicca un nome per il dettaglio</span></div>
+  <div class="card"><table><tr><th>Persona</th><th>Cellulare</th><th>N. breve</th><th>Telefono fisso</th><th>Interno</th><th>SIM dati</th></tr>
+  ${nomi.map(n=>{const L=per[n],cel=L.filter(s=>s.tipo==="sim"),fis=L.filter(s=>s.tipo==="fisso"),dat=L.filter(s=>s.tipo==="dati");
+   const op=s=>` <span class="tag">${s.operatore==="vodafone"?"Vodafone":"Iliad"}</span>`,imp=(L,f)=>L.length?L.map(f).join("<br>"):'<span class="mut">—</span>';
+   return `<tr style="cursor:pointer" onclick="scheda(${JSON.stringify(n).replace(/"/g,"&quot;")})"><td><b>${esc(n)}</b></td><td>${imp(cel,s=>fmtNum(s.numero)+op(s))}</td><td>${imp(cel,s=>esc(s.breve)||"—")}</td><td>${imp(fis,s=>fmtNum(s.numero))}</td><td>${imp(fis,s=>esc(s.breve)||"—")}</td><td>${imp(dat,s=>fmtNum(s.numero)+op(s))}</td></tr>`}).join("")}</table></div>
+  <dialog id="dlg"></dialog>`;
+  const q2=$("#q");if(q2){q2.focus();q2.setSelectionRange(q2.value.length,q2.value.length)}}
+function scheda(nome){
+  const L=D.schede.filter(s=>s.assegnatario===nome),tot=L.reduce((a,s)=>a+s.costo_totale,0);
+  $("#dlg").innerHTML=`<div class="dh"><div><h2>${esc(nome)}</h2><span class="mut">${L.length} ${L.length===1?"numero":"numeri"} · costo totale storico caricato ${eur(tot)}</span></div><button class="b g" onclick="$('#dlg').close()">Chiudi</button></div>
+  ${L.map(s=>`<div class="sub"><h3>${fmtNum(s.numero)} · ${OP(s)}${s.breve?" · n. breve/interno "+esc(s.breve):""} <span class="mut">${esc(s.piano)}</span></h3>
+  ${s.operatore==="vodafone"?`<p class="mut">Fattura bimestrale: i valori sono del periodo di due mesi; «al mese» è la media.</p>
+  <table><tr><th>Periodo fatturato</th><th class="n">Ore chiamate</th><th class="n">al mese</th><th class="n">Chiamate</th>${s.tipo==="fisso"?"":'<th class="n">SMS</th><th class="n">GB internet</th><th class="n">GB al mese</th>'}<th class="n">Costo</th></tr>
+  ${s.storico.map(x=>`<tr><td>${dt(x.dal)} → ${dt(x.al)}</td><td class="n">${ore(x.minuti)}</td><td class="n">${ore(Math.round(x.minuti/2))}</td><td class="n">${x.chiamate}</td>${s.tipo==="fisso"?"":`<td class="n">${x.sms}</td><td class="n">${gb(x.dati_mb)}</td><td class="n">${gb(x.dati_mb/2)}</td>`}<td class="n">${eur(x.costo)}</td></tr>`).join("")}
+  <tr><th>Totale</th><th class="n">${ore(s.storico.reduce((a,x)=>a+x.minuti,0))}</th><th></th><th class="n">${s.storico.reduce((a,x)=>a+x.chiamate,0)}</th>${s.tipo==="fisso"?"":`<th class="n">${s.storico.reduce((a,x)=>a+x.sms,0)}</th><th class="n">${gb(s.storico.reduce((a,x)=>a+x.dati_mb,0))}</th><th></th>`}<th class="n">${eur(s.costo_totale)}</th></tr></table>`
+  :`<p class="mut">Iliad non riporta il traffico: solo il canone mensile.</p><table><tr><th>Periodo</th><th class="n">Canone (senza IVA)</th></tr>${s.storico.map(x=>`<tr><td>${dt(x.dal)} → ${dt(x.al)}</td><td class="n">${eur(x.costo)}</td></tr>`).join("")}<tr><th>Totale</th><th class="n">${eur(s.costo_totale)}</th></tr></table>`}</div>`).join("")}`;
+  $("#dlg").showModal()}
+function costi(){$("#v").innerHTML=`<div class="card"><h2>Costi per fattura</h2><p class="s">Il totale è quello del documento (IVA inclusa per Vodafone, imponibile per i riepiloghi Iliad); la somma delle linee è senza IVA e comprende solo i costi legati a un numero: il resto sono canoni di connettività, spese e sconti non attribuibili.</p>
+  ${tab(D.costi,r=>[r.operatore,r.documento,dt(r.dal)+" → "+dt(r.al),eur(r.totale_fattura),eur(r.somma_linee),r.linee],["Operatore","Documento","Periodo","Totale documento","Somma delle linee","Linee"])}</div>`}
+function caricaDoc(){$("#v").innerHTML=`<div class="card"><h2>Carica documenti</h2><p class="s">Trascina qui i PDF «fattura non fiscale» di Vodafone, i riepiloghi mensili di Iliad o l'elenco telefoni in Excel. Un documento già caricato non viene duplicato.</p>
+  <div class="drop" id="drop">Trascina i file qui oppure <input type="file" id="f" multiple accept=".pdf,.xlsx"></div><div id="esito"></div></div>`;
+  const dr=$("#drop"),inv=async fs=>{for(const f of fs){try{const r=await api("/api/carica",{method:"POST",headers:{"X-Nome-File":encodeURIComponent(f.name)},body:f});$("#esito").insertAdjacentHTML("beforeend",`<div class="msg">${esc(f.name)}: ${esc(r.messaggio)}</div>`)}catch(e){$("#esito").insertAdjacentHTML("beforeend",`<div class="msg e">${esc(f.name)}: ${esc(e.message)}</div>`)}}[D,K]=await Promise.all([api("/api/schede"),api("/api/controlli")]);tabs()};
+  $("#f").onchange=e=>inv(e.target.files);dr.ondragover=e=>{e.preventDefault();dr.classList.add("on")};dr.ondragleave=()=>dr.classList.remove("on");dr.ondrop=e=>{e.preventDefault();dr.classList.remove("on");inv(e.dataTransfer.files)}}
+carica();
+</script></body></html>
