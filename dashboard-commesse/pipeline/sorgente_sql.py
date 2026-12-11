@@ -702,7 +702,11 @@ def costruisci(raw, cfg, override=None, oggi=None):
         c["ritardo_max"] = max((r["giorni_ritardo"] for r in fi if r["scaduto"] > 0.005), default=0)
         if aperta:
             ordine = round(o["ordine"], 2) if o else 0.0
-            res = round(ordine - fat_ord.get(g, 0.0) - da_stornare, 2)   # l'acconto non ancora stornato è già fatturato
+            # Fatturato = ricavi netti di Mago (fatture + acconti - note di credito): un solo numero, uguale alla Cronostoria.
+            # Prima si usava solo il fatturato collegato agli ordini: una fattura rifatta dopo una nota di credito, se non
+            # richiama l'ordine, spariva e il residuo risultava falso (es. S1878).
+            res = round(ordine - c["ricavi"], 2)
+            c["fatt_non_collegato"] = round(c["ricavi"] - fat_ord.get(g, 0.0) - sum(r[3] for r in acconti), 2) if acconti else round(c["ricavi"] - fat_ord.get(g, 0.0), 2)
             if o and abs(res) <= soglia:
                 c["da_chiudere"] = True                      # ordine = fatturato: ordine e residuo restano VUOTI
             else:

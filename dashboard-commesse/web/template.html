@@ -1026,7 +1026,7 @@ function apriDettaglio(cod){
   g.push(gauge("Margine (MLC %)", m, 0, 40, [[0,mmin,"crit"],[mmin,mver,"att"],[mver,40,"ok"]], m==null?"n.d.":pct(m),
       m==null?"":m<0?"in perdita":m<mmin?"sotto il minimo":m<mver?"accettabile":"buono", [mmin,mver,40]));
   /* 2. avanzamento fatturazione sugli ordini */
-  const ot=c.ordine_totale_sql, fo=c.fatt_ordini_sql;
+  const ot=c.ordine_totale_sql, fo=c.ricavi;
   const av = ot>0 ? fo/ot*100 : null;
   g.push(gauge("Avanzamento fatturazione", av, 0, 100, [[0,100,"serie"]], av==null?"n.d.":pct(Math.min(av,999)),
       av==null?"":av>100.5?"oltre l'ordine":av>=99.5?"completo":"fatturato su ordinato", [0,50,100]));
@@ -1035,7 +1035,7 @@ function apriDettaglio(cod){
   g.push(gauge("Costi sui ricavi", inc, 0, 120, [[0,soOk,"ok"],[soOk,soAtt,"att"],[soAtt,120,"crit"]], inc==null?"n.d.":pct(inc),
       inc==null?"":inc>100?"costi oltre i ricavi":inc>soAtt?"critico":inc>soOk?"attenzione":"nei limiti", [soOk,soAtt,100]));
   const k=[["Ricavi",eur(c.ricavi)],["Costi diretti",eur(c.costi)],["MLC",eur(c.mlc)],["Ordine cliente",ot>0&&sql?eur(ot):(c.ordine!=null?eur(c.ordine):"—")],
-    ["Fatturato su ordini",sql?eur(fo):eur(c.fatt_su_ordini)],["Residuo da fatturare",c.residuo!=null?eur(c.residuo):(c.da_chiudere?"da chiudere":"—")]];
+    ["Fatturato netto",sql?eur(fo)+(c.fatt_non_collegato>1?`<div class="sub" title="Righe di fattura che in Mago non richiamano l'ordine">di cui ${eur(c.fatt_non_collegato)} non collegato a ordini</div>`:""):eur(c.fatt_su_ordini)],["Residuo da fatturare",c.residuo!=null?eur(c.residuo):(c.da_chiudere?"da chiudere":"—")]];
   if(Array.isArray(c.fatture_incassi)){ k.push(["Incassato",eur(c.incassato)],["Da incassare",eur(c.da_incassare)],
     ["Scaduto",c.scaduto>0.005?`<span class="neg">${eur(c.scaduto)}</span> · ${c.ritardo_max} gg`:eur(0)]); }
   if(c.ore_lavorate) k.push(["Ore lavorate",nf0.format(Math.round(c.ore_lavorate))+" h"]);

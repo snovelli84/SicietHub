@@ -18,7 +18,7 @@ Dati letti da Mago4 (SQL Server) in sola lettura. Aggiornati al {aggiornato}. Ri
 - **Costi diretti** = dai documenti di Mago: ore dei rapportini (ore × tariffa), bolle di carico, fatture di acquisto, fatture acconto, DDT (prelievi da magazzino), resi a fornitore. Possono essere più alti dei costi del Prospetto Margine Economico di Mago, che non conta le righe di fattura di tipo articolo senza bolla di carico.
 - **MLC** (margine di contribuzione lordo) = ricavi − costi. **MLC %** = MLC / ricavi. Non è il «ricarico» della Cronostoria, che è MLC / costi.
 - Soglie: margine minimo {minimo} %, margine buono (verde) da {verde} %. Sotto il minimo la commessa è da attenzionare; sotto 0 è in perdita.
-- **Ordine cliente (atteso)** = somma delle righe d'ordine non annullate. **Fatturato su ordini** = righe di fattura collegate a un ordine. **Residuo da fatturare** = ordine − fatturato su ordini − acconti non ancora stornati. Se il residuo è entro {da_chiudere} euro la commessa è «da chiudere» e ordine e residuo restano vuoti.
+- **Ordine cliente (atteso)** = somma delle righe d'ordine non annullate. **Fatturato netto** = fatture + acconti − note di credito (ricavi di Mago, uguale alla Cronostoria). **Residuo da fatturare** = ordine − fatturato netto; le righe di fattura non collegate all'ordine sono segnalate a parte. Se il residuo è entro {da_chiudere} euro la commessa è «da chiudere» e ordine e residuo restano vuoti.
 - Commesse aperte con importi a zero sono «in avvio / senza movimenti».
 
 ## Incassi

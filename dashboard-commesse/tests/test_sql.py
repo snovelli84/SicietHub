@@ -229,7 +229,7 @@ class SqlTest(unittest.TestCase):
 
     def test_residuo_e_da_chiudere(self):
         c = self.c["S1002"]
-        self.assertEqual((c["ordine"], c["residuo"]), (1000.0, 100.0))     # riga annullata e fattura fuori ordine escluse
+        self.assertEqual((c["ordine"], c["residuo"]), (1000.0, 500.0))     # residuo = ordine - ricavi netti (regola A dell'11/12/2026), riga d'ordine annullata esclusa
         self.assertEqual(c["ultima_attivita"], "2027-02-28")
         d = self.c["S1003"]
         self.assertTrue(d["da_chiudere"] and d["ordine"] is None and d["residuo"] is None)
