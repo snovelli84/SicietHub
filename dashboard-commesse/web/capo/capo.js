@@ -70,6 +70,12 @@ function testi(S){
     "segnalazioni":"Punti che meritano un controllo, rilevati in automatico.",
     "cash flow di commessa":"Incassi e pagamenti nel tempo, con il saldo di cassa della commessa.",
     "varianti collegate":"Righe aggiuntive della stessa commessa (varianti, lavori extra). Puoi includerle o escluderle dai numeri.",
+    "descrizione":"Oggetto della commessa, come registrato in Mago.",
+    "capo":"Responsabile della commessa in Mago.",
+    "cliente":"Cliente per cui è eseguita la commessa.",
+    "apertura":"Data di apertura della commessa in Mago.",
+    "chiusura":"Data di chiusura in Mago. «n.d.» = commessa chiusa senza una data registrata; tra parentesi una stima dall'ultima attività.",
+    "ordine cliente (atteso)":"Importo dell'ordine (o degli ordini) del cliente: ciò che è atteso da fatturare in tutto.",
     "commessa":"Codice della commessa in Mago. Le varianti (V01, Q01…) sono comprese.",
     "mlc %":"Margine in percentuale sui ricavi.",
     "scostamento":"Differenza tra ricavi e fatturato: dovrebbe essere vicina a zero.",
@@ -281,5 +287,8 @@ window.SICIET_HOOK={
 document.addEventListener("DOMContentLoaded",function(){
   var nomi={cruscotto:"Le mie commesse",passato:"Chiuse",dettaglio:"Elenco commesse"};
   Object.keys(nomi).forEach(function(p){ var b=document.querySelector('nav button[data-p="'+p+'"]'); if(b) b.textContent=nomi[p]; });
+  /* apertura: Elenco delle sole commesse aperte (si può sempre cambiare il filtro «Stato»; le altre pagine restano dal menu) */
+  var h=location.hash.replace("#","");
+  if(!h||h==="cruscotto"){ var st=document.getElementById("d-stato"), bt=document.querySelector('nav button[data-p="dettaglio"]'); if(st&&bt){ st.value="Aperta"; bt.click(); } }
 });
 })();
