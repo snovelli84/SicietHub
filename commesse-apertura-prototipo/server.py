@@ -323,7 +323,7 @@ class Gestore(BaseHTTPRequestHandler):
 
     def do_POST(self):
         p = self.path.split("?")[0]
-        if p.startswith("/api/esito/") or p.startswith("/api/allegato-ok/"):
+        if p.startswith(("/api/esito/", "/api/esito-cloud/", "/api/esito-team/", "/api/esito-adozione/", "/api/allegato-ok/")):
             return self._script("POST", p)
         return self._scrivi()
 
@@ -339,7 +339,7 @@ class Gestore(BaseHTTPRequestHandler):
             return self._allegati(io, p)
         if p.startswith("/api/rc/"):
             return self._rc_scrivi(io, p)
-        m = re.fullmatch(r"/api/(scheda|apri|gia)/(S\d{4}[A-Z]{0,4}\d{0,3})", p)
+        m = re.fullmatch(r"/api/(scheda|apri|gia|adotta)/(S\d{4}[A-Z]{0,4}\d{0,3})", p)
         if not m:
             return self._invia(404, {"error": "Richiesta sconosciuta."})
         cod = m[2]
@@ -359,6 +359,16 @@ class Gestore(BaseHTTPRequestHandler):
                 return self._invia(200, s)
             if not amm:
                 return self._invia(403, {"error": "L'apertura la richiede l'Amministrazione."})
+            if m[1] == "adotta":
+                try:
+                    t = dominio.team_commesse().get(str(int(cod[1:])), {})
+                except Exception:                   # noqa: BLE001
+                    return self._invia(502, {"error": "Il dominio non risponde: riprova tra poco."})
+                if not (t.get("capo") or t.get("rw") or t.get("r")):
+                    return self._invia(400, {"error": "Nel dominio non ci sono gruppi CM%s_*: non è una commessa del vecchio sistema." % int(cod[1:])})
+                team = [dict(p=n, a="RW", eco=n in t["eco"]) for n in t["rw"]] + [dict(p=n, a="R", eco=n in t["eco"]) for n in t["r"] if n not in t["rw"]]
+                team = [x for x in team if x["p"] not in t["capo"]]
+                return self._invia(200, archivio.adotta(cod, io["nome"] or io["login"], (t["capo"] or [""])[0], team))
             if m[1] == "gia":
                 return self._invia(200, archivio.segna_gia_aperta(cod, bool(self._corpo().get("si", True)), io["nome"] or io["login"]))
             variante = re.match(r"S\d{4}(.*)", cod)[1]
@@ -397,6 +407,20 @@ class Gestore(BaseHTTPRequestHandler):
             return self._invia(200, richieste.conteggi() if io["ruolo"] == "amm" else {})
         if p == "/api/rc/commesse":
             return self._invia(200, self._mie_commesse(io))
+        m = re.fullmatch(r"/api/rc/allegato/(\d+)", p)
+        if m:
+            x = richieste.allegato(int(m[1]))
+            if not x or not x[1].exists():
+                return self._invia(404, {"error": "Documento non trovato."})
+            r = x[2]
+            if io["ruolo"] != "amm" and not (stessa_persona(io["nome"], r["capo"]) or stessa_persona(io["nome"], r["creata_da"])):
+                return self._invia(403, {"error": "Non è una tua richiesta."})
+            return self._download(dict(nome=x[0]["nome"]), x[1])
+        m = re.fullmatch(r"/api/rc/da-importare/(S\d{4})", p)
+        if m:
+            if io["ruolo"] != "amm":
+                return self._invia(403, {"error": "Solo l'Amministrazione."})
+            return self._invia(200, richieste.da_importare(m[1]))
         m = re.fullmatch(r"/api/rc/(apertura|fatturare)", p)
         if not m:
             return self._invia(404, {"error": "Richiesta sconosciuta."})
@@ -433,6 +457,61 @@ class Gestore(BaseHTTPRequestHandler):
                 r = richieste.leggi(rid)
                 self._registra_mail(None, f"mail richiesta {m[1]} #{rid}", self._rc_mail(richieste.mail_nuova(r)))
                 return self._invia(200, r)
+            m = re.fullmatch(r"/api/rc/importa/(S\d{4})", p)
+            if m and self.command == "POST":
+                if not amm:
+                    return self._invia(403, {"error": "Solo l'Amministrazione."})
+                n = richieste.importa_in_scheda(m[1], chi)
+                return self._invia(200, dict(archivio.leggi(m[1]), importati=n))
+            m = re.fullmatch(r"/api/rc/(\d{1,9})/allegati", p)
+            if m and self.command == "POST":
+                r = richieste.leggi(int(m[1]))
+                if not r:
+                    return self._invia(404, {"error": "Richiesta non trovata."})
+                if not amm and not (stessa_persona(io["nome"], r["capo"]) or stessa_persona(io["nome"], r["creata_da"])):
+                    return self._invia(403, {"error": "Non è una tua richiesta."})
+                if not amm and r["stato"] != "inviata":
+                    return self._invia(400, {"error": "La richiesta è già stata presa in carico: non si possono aggiungere documenti."})
+                n = int(self.headers.get("Content-Length") or 0)
+                if n > archivio.MAX_ALLEGATO:
+                    raise ValueError("file troppo grande (massimo 50 MB)")
+                nome = unquote((parse_qs(urlsplit(self.path).query).get("nome") or [""])[0])
+                return self._invia(200, richieste.allega(int(m[1]), nome, self.rfile.read(n), chi))
+            m = re.fullmatch(r"/api/rc/allegato/(\d+)", p)
+            if m and self.command == "DELETE":
+                x = richieste.allegato(int(m[1]))
+                if not x:
+                    return self._invia(404, {"error": "Documento non trovato."})
+                r = x[2]
+                if not amm and not (stessa_persona(io["nome"], r["capo"]) or stessa_persona(io["nome"], r["creata_da"])):
+                    return self._invia(403, {"error": "Non è una tua richiesta."})
+                if not amm and r["stato"] != "inviata":
+                    return self._invia(400, {"error": "La richiesta è già stata presa in carico."})
+                richieste.togli_allegato(int(m[1]), chi)
+                return self._invia(200, {"ok": True})
+            m = re.fullmatch(r"/api/rc/(\d{1,9})", p)
+            if m and self.command in ("PUT", "DELETE"):
+                r = richieste.leggi(int(m[1]))
+                if not r:
+                    return self._invia(404, {"error": "Richiesta non trovata."})
+                if not amm and not (stessa_persona(io["nome"], r["capo"]) or stessa_persona(io["nome"], r["creata_da"])):
+                    return self._invia(403, {"error": "Non è una tua richiesta."})
+                if self.command == "DELETE":
+                    r, err = richieste.elimina(int(m[1]), chi)
+                    azione = "ritirato"
+                else:
+                    dati = self._corpo()
+                    if r["tipo"] == "fatturare" and not amm:
+                        c = {x["codice"]: x for x in self._mie_commesse(io)}.get(str(dati.get("commessa") or ""))
+                        if not c:
+                            return self._invia(400, {"error": "Scegli una delle tue commesse aperte."})
+                    r, err = richieste.modifica(int(m[1]), dati, r["capo"], chi=chi)
+                    azione = "modificato"
+                if err:
+                    return self._invia(400, {"error": err})
+                if not amm:                         # l'Amministrazione sa subito che la richiesta è cambiata
+                    self._registra_mail(None, f"mail richiesta #{r['id']} {azione}", self._rc_mail(richieste.mail_cambio(r, azione, chi)))
+                return self._invia(200, {"ok": True, "richiesta": r})
             m = re.fullmatch(r"/api/rc/(\d{1,9})/stato", p)
             if m:
                 if not amm:
@@ -464,6 +543,10 @@ class Gestore(BaseHTTPRequestHandler):
                 riga = (q.get("riga") or [""])[0]
                 a = archivio.aggiungi_allegato(m[1], unquote((q.get("nome") or [""])[0]), int(riga) if riga.isdigit() else None, self.rfile.read(n), chi)
                 return self._invia(200, a)
+            m = re.fullmatch(r"/api/allegati/(S\d{4}[A-Z]{0,4}\d{0,3})/riga/(\d+)", p)
+            if m and self.command == "DELETE":
+                archivio.togli_riga_documenti(m[1], int(m[2]), chi)
+                return self._invia(200, archivio.allegati_di(m[1]))
             m = re.fullmatch(r"/api/allegato/(\d+)", p)
             if m and self.command == "DELETE":
                 cod = archivio.elimina_allegato(int(m[1]), chi)
@@ -497,6 +580,29 @@ class Gestore(BaseHTTPRequestHandler):
         except Exception as e:                          # noqa: BLE001
             r = [f"errore: {type(e).__name__}: {str(e)[:150]}"]
         self._registra_mail(cod, "mail accesso al team", "; ".join(r))
+
+    def _avvisa_cloud(self, cod, link):
+        """Mail a chi è stato abilitato alla copia su SharePoint, una volta sola per persona (finché resta nell'elenco)."""
+        try:
+            sc = archivio.leggi(cod)
+            dati = sc["dati"]
+            if not link.startswith("https://") or not dati.get("cloud"):
+                return
+            elenco = dati.get("cloud_persone", [])
+            gia = set(dati.get("cloud_avvisati", []))
+            r = []
+            for x in elenco:
+                if x["email"] in gia:
+                    continue
+                r.append(f"{x['email']}: " + avvisi.spedisci(avvisi.mail_cloud(cod, dati, x, dati["cloud"], link), dominio.mail_persona))
+                gia.add(x["email"])
+            dati["cloud_avvisati"] = sorted(gia & {x["email"] for x in elenco})
+            with archivio._db(None) as c:
+                c.execute("UPDATE schede SET dati=? WHERE codice=?", (json.dumps(dati, ensure_ascii=False), cod))
+            if r:
+                self._registra_mail(cod, "mail accesso da fuori", "; ".join(r))
+        except Exception as e:                          # noqa: BLE001
+            self._registra_mail(cod, "mail accesso da fuori", f"errore: {type(e).__name__}: {str(e)[:150]}")
 
     def _avvisa_errore(self, cod, testo):
         """Errore dello script: una mail all'IT al massimo ogni ora per commessa."""
@@ -570,6 +676,17 @@ class Gestore(BaseHTTPRequestHandler):
                 return self._invia(200, rich)
             cod = p.rsplit("/", 1)[1]
             d = self._corpo()
+            if p.startswith("/api/esito-adozione/"):
+                archivio.esito_adozione(cod, str(d.get("nome", "")), int(d.get("rev_base", -1)))
+                return self._invia(200, {"ok": True})
+            if p.startswith("/api/esito-team/"):
+                archivio.esito_team(cod, d.get("rev", 0), d.get("presi") or [], d.get("mancanti") or [])
+                return self._invia(200, {"ok": True})
+            if p.startswith("/api/esito-cloud/"):
+                archivio.esito_cloud(cod, str(d.get("testo", "")))
+                if d.get("link"):
+                    self._avvisa_cloud(cod, str(d["link"]))
+                return self._invia(200, {"ok": True})
             prima = (archivio.leggi(cod) or {}).get("stato")
             archivio.esito(cod, d.get("stato", ""), str(d.get("testo", "")))
             if d.get("stato") == "creata" and prima != "creata":

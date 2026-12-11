@@ -99,6 +99,19 @@ def mail_accesso(codice, dati, membro, testo_esito):
     return [membro["p"]], f"Accesso a {nome}", _semplice(h), h, []
 
 
+def mail_cloud(codice, dati, persona, cartelle, link):
+    """«Accesso da fuori a …» a chi viene abilitato alla copia su SharePoint. persona = {email, nome, carica}."""
+    e = _h.escape
+    nome = f"{codice} {dati.get('cliente', '')} {dati.get('breve', '')}".strip()
+    carica = ("<p>Puoi caricare foto e documenti nella sottocartella <b>Da_Cantiere</b> dentro ciascuna cartella: arrivano da soli sul server, nella stessa cartella "
+              "(non sostituiscono mai file più recenti).</p>") if persona.get("carica") else ""
+    h = (f"<p>Sei stato abilitato a consultare da fuori la commessa <b>{e(nome)}</b>, su SharePoint, in <b>sola lettura</b>.</p>"
+         f"<p>Cartelle: <b>{e(', '.join(cartelle))}</b><br>Apri: <a href=\"{e(link)}\">{e(link)}</a></p>{carica}"
+         "<p>Accedi con il tuo account aziendale Microsoft; funziona anche da telefono, senza VPN. "
+         "I file vengono aggiornati sul cloud circa ogni mezz'ora.</p>")
+    return [persona["email"]], f"Accesso da fuori a {nome}", _semplice(h), h, []
+
+
 def mail_errore(codice, testo):
     h = (f"<p>La commessa <b>{_h.escape(codice)}</b> non è stata creata sul file server.</p>"
          f"<p>{_h.escape(testo)}</p><p>Lo script riprova da solo; se serve, dettagli nel log sul file server.</p>")

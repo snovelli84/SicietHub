@@ -151,6 +151,17 @@ try {
         return $null
     }
 
+    function Send-EsitoTeam($Richiesta) {
+        # Dice al Mac mini chi del team è stato messo nei gruppi e chi non è stato trovato nel dominio (la scheda lo mostra).
+        if (-not $Applica) { return }
+        $presi = [System.Collections.Generic.List[string]]::new(); $mancanti = [System.Collections.Generic.List[string]]::new()
+        foreach ($x in @($Richiesta.dati.team)) {
+            if (Get-SamDi $Richiesta ([string]$x.p)) { $presi.Add([string]$x.p) } else { $mancanti.Add([string]$x.p) }
+        }
+        try { Invoke-Mm 'POST' "/api/esito-team/$($Richiesta.codice)" @{ rev = [int]$Richiesta.team_rev; presi = @($presi); mancanti = @($mancanti) } | Out-Null }
+        catch { Write-CmLog "Esito team di $($Richiesta.codice) non inviato: $($_.Exception.Message)" 'WARN' }
+    }
+
     function Get-Gente($Richiesta, [System.Collections.Generic.List[string]]$Avvisi) {
         $d = $Richiesta.dati
         $capo = Get-SamDi $Richiesta $d.capo
@@ -336,6 +347,7 @@ try {
             if (-not (Test-Path -LiteralPath $subRoot)) { New-Item -ItemType Directory -Path $subRoot | Out-Null }
             if (-not (Test-Path -LiteralPath $percorso)) { New-Item -ItemType Directory -Path $percorso | Out-Null }   # nessuna sottocartella
             Sync-GruppiVariante $numero $suff $nome $gente
+            Send-EsitoTeam $Rich
             $subs = @(Get-VariantiCreate $numero $codice) + @(@{ Code = $suff; Path = $percorso; Closed = $false; CloudEnabled = $false })
             Set-CommessaAcl -Path $percMadre -Numero $numero -Closed $false -CloudEnabled $false -Subs $subs
             $stato[$codice] = @{ Creata = $true; Tipo = 'variante'; Parent = $numero; Code = $suff; Nome = $nome; TeamRev = [int]$Rich.team_rev }
@@ -352,6 +364,7 @@ try {
             $gente = Get-GenteVariante $Rich $avvisi
             if ($Applica) {
                 Sync-GruppiVariante $numero ([string]$voce.Code) ([string]$voce.Nome) $gente
+                Send-EsitoTeam $Rich
                 $voce.TeamRev = [int]$Rich.team_rev; $stato[$codice] = $voce; Save-MmState $stato
                 Write-CmLog "$codice : team aggiornato (rev $($Rich.team_rev))" 'CHANGE'
                 if ($avvisi.Count) { Write-CmLog "$codice : $($avvisi -join '; ')" 'WARN' }
@@ -359,6 +372,142 @@ try {
         }
         Copia-Allegati $Rich $percMadre "$codice - "
         Send-Esito $codice 'creata' ("Creata: " + (Join-Path $subRoot ([string]$voce.Nome)))
+    }
+
+    # -----------------------------------------------------------------
+    #  COPIA SU SHAREPOINT PER I COLLEGHI ESTERNI (cartelle scelte dal capo commessa)
+    # -----------------------------------------------------------------
+    $script:spConnesso = $false
+    function Send-EsitoCloud([string]$Codice, [string]$Testo, [string]$Link = '') {
+        $s = $stato[$Codice]
+        if ($s -and $s.UltimoEsitoCloud -eq $Testo) { return }
+        if (-not $Applica) { Write-CmLog "[simulazione] esito cloud $Codice : $Testo"; return }
+        try { Invoke-Mm 'POST' "/api/esito-cloud/$Codice" @{ testo = $Testo; link = $Link } | Out-Null } catch { Write-CmLog "Esito cloud di $Codice non inviato: $($_.Exception.Message)" 'WARN'; return }
+        if ($s) { $s.UltimoEsitoCloud = $Testo; Save-MmState $stato }
+    }
+
+    function Sync-CloudCommessa($Rich, $Voce, [string]$Percorso, [string]$Nome) {
+        <# Cartelle scelte -> SharePoint in sola lettura; Da_Cantiere -> si carica da fuori e rientra sul server (mai sovrascrive).
+           Persone: solo le e-mail indicate dal capo (interni o ospiti), più il capo. Il gruppo IT ha sempre il pieno controllo. #>
+        $d = $Rich.dati; $codice = [string]$Rich.codice
+        if (-not $cfg.ContainsKey('Rclone') -or -not $cfg.Rclone.Exe) { return }                 # cloud non configurato: non fa nulla
+        $dc = $cfg.DaCantiereName
+        $esistenti = @(Get-ChildItem -LiteralPath $Percorso -Directory | Select-Object -ExpandProperty Name)
+        $wanted = @(@($d.cloud) | Where-Object { $_ -and $_ -in $esistenti -and $_ -ne $dc })
+        $persone = @(@($d.cloud_persone) | Where-Object { $_.email })
+        $attivo = [bool]($Voce.CloudAttivo)
+        $oggi = Get-Date
+
+        if ($wanted.Count -eq 0 -or $persone.Count -eq 0) {
+            if (-not $attivo) { return }
+            if (-not $Applica) { Write-CmLog "[simulazione] $codice : toglierei la copia da SharePoint (ultimo rientro di Da_Cantiere)."; return }
+            if (-not $script:spConnesso) { Connect-CmSharePoint; $script:spConnesso = $true }
+            foreach ($f in @($Voce.CloudCartelle)) {
+                try { Sync-CloudInbound -RelPath "$Nome/$f/$dc" -LocalPath (Join-Path (Join-Path $Percorso $f) $dc) } catch { Write-CmLog "Rientro finale $Nome/$f : $($_.Exception.Message)" 'WARN' }
+            }
+            Remove-CloudFolder $Nome
+            $Voce.CloudAttivo = $false; $Voce.CloudCartelle = @(); $Voce.CloudRev = [int]$Rich.cloud_rev; $stato[$codice] = $Voce; Save-MmState $stato
+            Write-CmLog "$codice : copia SharePoint rimossa" 'CHANGE'
+            Send-EsitoCloud $codice 'Condivisione spenta, copia tolta da SharePoint.'
+            return
+        }
+
+        # limite di dimensione (come nel vecchio sistema)
+        $maxGB = if ($cfg.ContainsKey('Cloud') -and $cfg.Cloud.MaxGB) { [double]$cfg.Cloud.MaxGB } else { 0 }
+        $numeroC = [int]$Voce.Numero
+        $eccezione = $cfg.ContainsKey('Cloud') -and $cfg.Cloud.Eccezioni -and ($numeroC -in @($cfg.Cloud.Eccezioni))
+        if ($maxGB -gt 0 -and -not $eccezione) {
+            $chiaveDim = ($wanted -join ',')
+            $vecchio = (-not $Voce.CloudDimAt) -or (($oggi - [datetime]$Voce.CloudDimAt).TotalHours -ge 24)
+            if ($Voce.CloudDimChiave -ne $chiaveDim -or $vecchio) {
+                $bytes = 0L
+                foreach ($f in $wanted) { $bytes += [long]((Get-ChildItem -LiteralPath (Join-Path $Percorso $f) -Recurse -File -Force -ErrorAction SilentlyContinue | Where-Object { $_.Name -ne 'Thumbs.db' } | Measure-Object Length -Sum).Sum) }
+                $Voce.CloudDimChiave = $chiaveDim; $Voce.CloudDimGB = [math]::Round($bytes / 1GB, 2); $Voce.CloudDimAt = $oggi.ToString('o')
+            }
+            if ([double]$Voce.CloudDimGB -gt $maxGB) {
+                Write-CmLog "$codice : cartelle per SharePoint $($Voce.CloudDimGB) GB, oltre il limite di $maxGB GB: copia non eseguita" 'WARN'
+                Send-EsitoCloud $codice "Copia sospesa: le cartelle scelte pesano $($Voce.CloudDimGB) GB, oltre il limite di $maxGB GB. Riduci la scelta o chiedi all'IT."
+                return
+            }
+        }
+
+        if (-not $Applica) { Write-CmLog "[simulazione] $codice : copierei su SharePoint ($($wanted -join ', ')) per $($persone.Count) persone; Da_Cantiere in carica."; return }
+        if (-not $script:spConnesso) { Connect-CmSharePoint; $script:spConnesso = $true }
+
+        $cambiato = [int]$Rich.cloud_rev -ne [int]$Voce.CloudRev -or -not $attivo
+        $capoMail = $null
+        $samCapo = Get-SamDi $Rich $d.capo
+        if ($samCapo) { $capoMail = [string](Get-ADUser -Filter "SamAccountName -eq '$($samCapo -replace "'", "''")'" -Properties mail @adp).mail }
+
+        Confirm-CloudFolder $Nome
+        if ($cambiato) { Set-CloudFolderPermissions -RelPath $Nome -Grants @() }
+        foreach ($f in $wanted) {
+            $rel = "$Nome/$f"
+            Confirm-CloudFolder $rel
+            Confirm-CloudFolder "$rel/$dc"
+            $dcLocale = Join-Path (Join-Path $Percorso $f) $dc
+            if (-not (Test-Path -LiteralPath $dcLocale)) { New-Item -ItemType Directory -Path $dcLocale | Out-Null }
+            if ($cambiato) {
+                $g = @($persone | ForEach-Object { [pscustomobject]@{ Group = $null; User = $_.email; Role = 'Read' } })
+                if ($capoMail) { $g += [pscustomobject]@{ Group = $null; User = $capoMail; Role = 'Read' } }
+                Set-CloudFolderPermissions -RelPath $rel -Grants $g
+                # la sottocartella Da_Cantiere di ogni cartella condivisa: qui si può caricare
+                $g = @($persone | ForEach-Object { [pscustomobject]@{ Group = $null; User = $_.email; Role = $(if ($_.carica) { 'Contribute' } else { 'Read' }) } })
+                if ($capoMail) { $g += [pscustomobject]@{ Group = $null; User = $capoMail; Role = 'Contribute' } }
+                Set-CloudFolderPermissions -RelPath "$rel/$dc" -Grants $g
+            }
+        }
+
+        # Cartelle non più scelte: ultimo rientro dei file caricati, poi via dal cloud. (Anche la vecchia Da_Cantiere alla radice.)
+        if ($cambiato) {
+            foreach ($n in Get-CloudSubfolderNames $Nome) {
+                if ($n -notin $wanted) {
+                    if ($n -in @($Voce.CloudCartelle)) { try { Sync-CloudInbound -RelPath "$Nome/$n/$dc" -LocalPath (Join-Path (Join-Path $Percorso $n) $dc) } catch { } }
+                    Remove-CloudFolder "$Nome/$n"
+                }
+            }
+        }
+
+        # Copia dei file: al massimo ogni CloudMinuti (predefinito 30), o subito se è cambiata la scelta
+        $ogni = if ($mm.ContainsKey('CloudMinuti')) { [int]$mm.CloudMinuti } else { 30 }
+        $scaduto = (-not $Voce.CloudUltimo) -or (($oggi - [datetime]$Voce.CloudUltimo).TotalMinutes -ge $ogni)
+        if ($cambiato -or $scaduto) {
+            foreach ($f in $wanted) { Sync-CloudOutbound -LocalPath (Join-Path $Percorso $f) -RelPath "$Nome/$f" }
+            $Voce.CloudUltimo = $oggi.ToString('o')
+        }
+        foreach ($f in $wanted) { Sync-CloudInbound -RelPath "$Nome/$f/$dc" -LocalPath (Join-Path (Join-Path $Percorso $f) $dc) }   # rientro dei file caricati da fuori: a ogni giro
+        $Voce.CloudAttivo = $true; $Voce.CloudCartelle = @($wanted); $Voce.CloudRev = [int]$Rich.cloud_rev; $stato[$codice] = $Voce; Save-MmState $stato
+        if ($cambiato) { Write-CmLog "$codice : SharePoint allineato ($($wanted -join ', '); $($persone.Count) persone)" 'CHANGE' }
+        $sp = $cfg.SharePoint
+        $link = ('{0}/{1}/{2}' -f ([string]$sp.SiteUrl).TrimEnd('/'), ([string]$sp.CloudLibraryUrl).Trim('/'), [uri]::EscapeDataString($Nome))
+        Send-EsitoCloud $codice ("Copia su SharePoint attiva: " + ($wanted -join ', ') + " · " + $oggi.ToString('dd/MM HH:mm')) $link
+    }
+
+    # -----------------------------------------------------------------
+    #  ADOZIONE di una commessa aperta col vecchio sistema: non crea, non cambia permessi, non tocca i file.
+    #  Trova la cartella e i gruppi che esistono già e dice al Mac mini qual è l'ultima revisione del verbale.
+    # -----------------------------------------------------------------
+    function Invoke-Adozione($Rich, [int]$Numero) {
+        $codice = [string]$Rich.codice
+        $trovate = @(Find-CommessaFolder $Numero)
+        if ($trovate.Count -ne 1) { Send-Esito $codice 'errore' "Adozione: trovate $($trovate.Count) cartelle per il numero $Numero (ne serve una)."; Write-CmLog "$codice : adozione non possibile, cartelle trovate: $($trovate.Count)" 'WARN'; return }
+        $g = Get-CommessaGroupNames -Numero $Numero
+        $mancano = @($g.Keys | Where-Object { -not (Get-ADGroup -Filter "SamAccountName -eq '$($g[$_])'" @adp) })
+        if ($mancano.Count -eq $g.Count) { Send-Esito $codice 'errore' "Adozione: nel dominio non ci sono i gruppi $($cfg.GroupPrefix)${Numero}_*."; Write-CmLog "$codice : adozione non possibile, gruppi assenti" 'WARN'; return }
+        $cartella = $trovate[0]
+        $amm = Join-Path $cartella.FullName '01_Amm'
+        $revBase = -1
+        if (Test-Path -LiteralPath $amm) {
+            foreach ($f in Get-ChildItem -LiteralPath $amm -File -Filter "Verbale apertura commessa $Numero Rev *.pdf") {
+                if ($f.Name -match "Rev (\d+)\.pdf$") { $revBase = [math]::Max($revBase, [int]$Matches[1]) }
+            }
+        }
+        if (-not $Applica) { Write-CmLog "[simulazione] $codice : adotterei '$($cartella.FullName)' (gruppi trovati, ultima revisione del verbale: $revBase)."; return }
+        $stato[$codice] = @{ Creata = $true; Adottata = $true; Nome = $cartella.Name; Numero = $Numero; TeamRev = [int]$Rich.team_rev; Rev = $revBase; TeamAck = [int]$Rich.team_rev }
+        Save-MmState $stato
+        try { Invoke-Mm 'POST' "/api/esito-adozione/$codice" @{ nome = $cartella.FullName; rev_base = $revBase } | Out-Null }
+        catch { $stato.Remove($codice); Save-MmState $stato; throw }
+        Write-CmLog "$codice : adottata ($($cartella.Name)); ultima revisione del verbale: $revBase" 'CHANGE'
     }
 
     # -----------------------------------------------------------------
@@ -378,6 +527,7 @@ try {
             $ripresa = [bool]($voce -and $voce.Pending -and -not $voce.Creata)
             $avvisi = [System.Collections.Generic.List[string]]::new()
 
+            if (-not $fatta -and $d.adotta) { Invoke-Adozione $rich $numero; continue }
             if (-not $fatta) {
                 # ---------- controlli ----------
                 $cliente = ConvertTo-SafeName ([string]$d.cliente) $cfg.MaxClienteLength
@@ -411,6 +561,7 @@ try {
                 if (-not $ripresa) { $stato[$codice] = @{ Pending = $nome; Numero = $numero }; Save-MmState $stato }
                 New-CommessaFolders -Path $percorso -Resume:$ripresa
                 Sync-Gruppi $numero $nome $gente
+                Send-EsitoTeam $rich
                 Set-CommessaAcl -Path $percorso -Numero $numero -Closed $false -CloudEnabled $false
                 $verbale = Save-Verbale $codice $percorso $numero ([int]$rich.rev)
                 if (-not $verbale) { $avvisi.Add('verbale non salvato') }
@@ -430,6 +581,7 @@ try {
                 if (-not $gente.Capo) { Write-CmLog "$codice : capo non trovato, team non aggiornato" 'WARN' }
                 elseif ($Applica) {
                     Sync-Gruppi $numero ([string]$voce.Nome) $gente
+                    Send-EsitoTeam $rich
                     $voce.TeamRev = [int]$rich.team_rev; $stato[$codice] = $voce; Save-MmState $stato
                     Write-CmLog "$codice : team aggiornato (rev $($rich.team_rev))" 'CHANGE'
                     if ($avvisi.Count) { Write-CmLog "$codice : $($avvisi -join '; ')" 'WARN' }
@@ -440,7 +592,9 @@ try {
                     if (Save-Verbale $codice $percorso $numero ([int]$rich.rev)) { $voce.Rev = [int]$rich.rev; $stato[$codice] = $voce; Save-MmState $stato }
                 } else { Write-CmLog "[simulazione] $codice : salverei il verbale Rev $($rich.rev)." }
             }
+            if ($Applica -and [int]$voce.TeamAck -ne [int]$rich.team_rev) { Send-EsitoTeam $rich; $voce.TeamAck = [int]$rich.team_rev; $stato[$codice] = $voce; Save-MmState $stato }
             Copia-Allegati $rich $percorso
+            try { Sync-CloudCommessa $rich $voce $percorso ([string]$voce.Nome) } catch { Write-CmLog "$codice : cloud: $($_.Exception.Message)" 'WARN'; Send-EsitoCloud $codice ("Errore nella copia su SharePoint: " + $_.Exception.Message) }
             Send-Esito $codice 'creata' ("Creata: $((Join-Path $cfg.RootPath ([string]$voce.Nome)))")
         } catch {
             $msg = "Commessa $codice : $($_.Exception.Message)"

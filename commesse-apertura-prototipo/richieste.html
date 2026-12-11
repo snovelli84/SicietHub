@@ -58,7 +58,8 @@ function modulo(){
     $("modulo").innerHTML='<h2>Comunicazione a fatturare</h2><p class="nota">Scegli la commessa e l\'importo da fatturare: l\'Amministrazione riceve subito la richiesta.</p>'+
     '<div class="griglia"><label class="largo">Commessa<select id="f-commessa"><option value="">— scegli —</option>'+o+'</select></label>'+
     '<label>Importo da fatturare (€, IVA esclusa)<input id="f-importo" inputmode="decimal" placeholder="es. 12500,00"></label>'+
-    '<label class="largo">Note (facoltative)<textarea id="f-note" maxlength="600"></textarea></label></div>'+
+    '<label class="largo">Note (facoltative)<textarea id="f-note" maxlength="600"></textarea></label>'+
+    '<label class="largo">Documenti (offerta, ordine, benestare…)<input type="file" id="files" multiple><span class="nota">PDF, Office, immagini, ZIP; max 50 MB l\'uno. Serviranno per l\'apertura.</span></label></div>'+
     '<div id="f-info" class="info" hidden></div><p><button class="btn" id="invia">Invia all\'Amministrazione</button> <span id="msg"></span></p>';
     var agg=function(){var c=commesse.find(function(x){return x.codice===$("f-commessa").value}),i=$("f-info");
       if(!c){i.hidden=true;return}i.hidden=false;
@@ -74,15 +75,36 @@ function modulo(){
     '<label>Importo previsto (€) *<input id="a-importo" inputmode="decimal"></label>'+
     '<label class="largo">Descrizione del lavoro *<textarea id="a-lavoro" maxlength="600"></textarea></label>'+
     '<label class="largo">Team proposto<textarea id="a-team" maxlength="600" placeholder="Chi lavorerà sulla commessa"></textarea></label>'+
-    '<label class="largo">Note<textarea id="a-note" maxlength="600"></textarea></label></div>'+
+    '<label class="largo">Note<textarea id="a-note" maxlength="600"></textarea></label>'+
+    '<label class="largo">Documenti (offerta, ordine, benestare…)<input type="file" id="files" multiple><span class="nota">PDF, Office, immagini, ZIP; max 50 MB l\'uno. Serviranno per l\'apertura.</span></label></div>'+
     '<p><button class="btn" id="invia">Invia all\'Amministrazione</button> <span id="msg"></span></p>';
     $("invia").onclick=function(){manda({cliente:$("a-cliente").value,riferimento:$("a-riferimento").value,importo:$("a-importo").value,lavoro:$("a-lavoro").value,team:$("a-team").value,note:$("a-note").value})};
   }
 }
+var modificaId=null;
+async function carica_files(id){
+  var inp=$("files"),falliti=[];if(!inp||!inp.files.length)return falliti;
+  for(var f of inp.files){
+    try{var q=await fetch("/api/rc/"+id+"/allegati?nome="+encodeURIComponent(f.name),{method:"POST",body:f});var j=await q.json().catch(function(){return{}});if(!q.ok)throw new Error(j.error||"Errore")}
+    catch(x){falliti.push(f.name+" ("+x.message+")")}
+  }
+  return falliti
+}
 async function manda(d){
-  var m=$("msg");m.className="";m.textContent="Invio…";
-  try{await api("POST","/api/rc/"+tipo,d);await carica();$("msg").className="ok";$("msg").textContent="Inviata. Riceverai una mail quando l\'Amministrazione l\'avrà gestita."}
-  catch(e){m.className="err";m.textContent=e.message}
+  var m=$("msg");m.className="";m.textContent=modificaId?"Salvo…":"Invio…";
+  try{
+    if(modificaId){var idm=modificaId;await api("PUT","/api/rc/"+modificaId,d);var fm=await carica_files(idm);if(fm.length)alert("Non caricati: "+fm.join("; "));modificaId=null;$("modulo").dataset.t="";await carica();$("msg").className="ok";$("msg").textContent="Modifica salvata. L\'Amministrazione è stata avvisata."}
+    else{var nuova=await api("POST","/api/rc/"+tipo,d);var fn=await carica_files(nuova.id);if($("files"))$("files").value="";if(fn.length)alert("Richiesta inviata, ma questi documenti non sono stati caricati: "+fn.join("; "));await carica();$("msg").className="ok";$("msg").textContent="Inviata. Riceverai una mail quando l\'Amministrazione l\'avrà gestita."}
+  }catch(e){m.className="err";m.textContent=e.message}
+}
+function modificaRichiesta(id){
+  var r=righe.find(function(x){return x.id===id});if(!r)return;var d=r.dati;modificaId=id;
+  var imp=d.importo==null?"":String(d.importo).replace(".",",");
+  if(tipo==="fatturare"){$("f-commessa").value=d.commessa||"";$("f-importo").value=imp;$("f-note").value=d.note||"";$("f-commessa").onchange()}
+  else{$("a-cliente").value=d.cliente||"";$("a-riferimento").value=d.riferimento||"";$("a-importo").value=imp;$("a-lavoro").value=d.lavoro||"";$("a-team").value=d.team||"";$("a-note").value=d.note||""}
+  $("invia").textContent="Salva la modifica";$("msg").className="nota";$("msg").textContent="Stai modificando la richiesta del "+dt(r.creata_il)+". ";
+  var a=document.createElement("button");a.className="btn vuoto";a.textContent="Annulla";a.onclick=function(){modificaId=null;$("modulo").dataset.t="";carica()};$("msg").appendChild(a);
+  window.scrollTo({top:0,behavior:"smooth"})
 }
 function elenco(){
   var amm=io.ruolo==="amm";
@@ -96,6 +118,8 @@ function elenco(){
   righe.forEach(function(r){var d=r.dati;
     var c=tipo==="fatturare"?"<b>"+esc(d.commessa)+"</b>"+(d.note?'<br><span class="nota">'+esc(d.note)+"</span>":""):
       "<b>"+esc(d.cliente)+"</b><br>"+esc(d.lavoro)+(d.riferimento?'<br><span class="nota">Rif. '+esc(d.riferimento)+"</span>":"")+(d.team?'<br><span class="nota">Team: '+esc(d.team)+"</span>":"")+(d.note?'<br><span class="nota">'+esc(d.note)+"</span>":"");
+    var all=(r.allegati||[]).map(function(a){return '<div class="nota">📎 <a href="/api/rc/allegato/'+a.id+'" download>'+esc(a.nome)+'</a>'+(!amm&&r.stato==="inviata"?' <button class="btn vuoto" style="min-height:1.4rem;padding:0 .35rem" data-adel="'+a.id+'" aria-label="Togli '+esc(a.nome)+'">✕</button>':"")+'</div>'}).join("");
+    c+=all;
     var x=stato(r)+(r.esito?'<br><span class="nota">'+esc(r.esito)+"</span>":"")+(r.nota?'<br><span class="nota">'+esc(r.nota)+"</span>":"");
     h+='<tr><td>'+dt(r.creata_il)+'</td><td>'+c+'</td><td>'+eur(d.importo)+'</td><td>'+esc(r.creata_da)+'</td><td>'+x;
     if(amm&&(r.stato==="inviata"||r.stato==="in_lavorazione")){
@@ -109,8 +133,20 @@ function elenco(){
           '<p class="nota" style="margin:0">Si chiude da sola quando emetti la fattura in Mago (controllo ogni 10 minuti).</p>'+
           '<div><input id="e'+r.id+'" placeholder="n. fattura (se non la trova)" size="26"><button class="btn vuoto" data-i="'+r.id+'" data-s="evasa">Segna fatturata a mano</button></div>'+
           '<div><input id="n'+r.id+'" placeholder="motivo del rifiuto" size="26"><button class="btn" style="background:#b42318;border-color:#b42318" data-i="'+r.id+'" data-s="rifiutata">Rifiuta</button></div></div>'}}
+    if(!amm&&r.stato==="inviata")h+='<div class="az"><div><button class="btn vuoto" data-mod="'+r.id+'">Modifica</button><button class="btn vuoto" style="color:#b42318;border-color:#b42318" data-del="'+r.id+'">Elimina</button><label class="btn vuoto" style="cursor:pointer;display:inline-flex;align-items:center">＋ Allega<input type="file" multiple hidden data-aggiungi="'+r.id+'"></label></div><p class="nota" style="margin:0">Finché non è presa in carico.</p></div>';
     h+='</td></tr>'});
   $("elenco").innerHTML=h+'</tbody></table><p id="emsg" class="err"></p>';
+  $("elenco").querySelectorAll("[data-mod]").forEach(function(b){b.onclick=function(){modificaRichiesta(+b.dataset.mod)}});
+  $("elenco").querySelectorAll("[data-adel]").forEach(function(b){b.onclick=async function(){
+    if(!confirm("Togliere il documento?"))return;
+    try{await api("DELETE","/api/rc/allegato/"+b.dataset.adel);carica()}catch(x){$("emsg").textContent=x.message}}});
+  $("elenco").querySelectorAll("[data-aggiungi]").forEach(function(inp){inp.onchange=async function(){
+    var id=inp.dataset.aggiungi,falliti=[];
+    for(var f of inp.files){try{var q=await fetch("/api/rc/"+id+"/allegati?nome="+encodeURIComponent(f.name),{method:"POST",body:f});var j=await q.json().catch(function(){return{}});if(!q.ok)throw new Error(j.error||"Errore")}catch(x){falliti.push(f.name+" ("+x.message+")")}}
+    if(falliti.length)alert("Non caricati: "+falliti.join("; "));carica()}});
+  $("elenco").querySelectorAll("[data-del]").forEach(function(b){b.onclick=async function(){
+    if(!confirm("Eliminare questa richiesta? L'Amministrazione verrà avvisata."))return;
+    try{await api("DELETE","/api/rc/"+b.dataset.del);carica()}catch(x){$("emsg").textContent=x.message}}});
   $("elenco").querySelectorAll("[data-i]").forEach(function(b){b.onclick=async function(){
     var i=b.dataset.i,e=document.getElementById("e"+i),n=document.getElementById("n"+i);
     try{await api("POST","/api/rc/"+i+"/stato",{stato:b.dataset.s,esito:e?e.value:"",nota:n&&b.dataset.s==="rifiutata"?n.value:""});carica()}

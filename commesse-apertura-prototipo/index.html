@@ -50,7 +50,8 @@ const $=id=>document.getElementById(id);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const it=s=>s?s.split("-").reverse().join("/"):"";
 let PERSONE=[],CAPI=[];
-const CLOUD=["03_Ing","05_Qual","06_Sicur","08_Foto","09_Doc_Fin"];
+const CLOUD=["01_Amm","02_Gest_Comm","03_Ing","04_Forn","05_Qual","06_Sicur","07_Cert_Coll","08_Foto","09_Doc_Fin"];
+const RISERVATE=["01_Amm","02_Gest_Comm","04_Forn","06_Sicur","09_Doc_Fin"];
 // matrice del documento di funzionamento (§5): chi, oltre a Direzione e Capo
 const CARTELLE=[["01_Amm","Amm. RW"],["02_Gest_Comm","Amm., economico"],["03_Ing","Team"],["04_Forn","Amm., Acquisti, economico"],["05_Qual","Qualità, Team"],["06_Sicur","Sicurezza, Team"],["07_Cert_Coll","Qualità, Certificazioni, Team"],["08_Foto","Team"],["09_Doc_Fin","Amm. R, Team"]];
 let M=[],c=null,s=null;
@@ -64,6 +65,26 @@ const pulito=(t,n)=>t.toUpperCase().replace(/[\\\/:*?"<>|]/g," ").replace(/\s+/g
 const VUOTE=new Set("DI DEL DELLA DELLE DEI DEGLI A AL ALLA PER CON SU DA IN E IL LO LA LE GLI UN UNO UNA N NR COMPRENSIVO RELATIVO PRESSO SERVIZIO".split(" "));
 const proponi=t=>{let r="";for(const p of pulito(t,500).split(" ").filter(p=>!VUOTE.has(p))){if((r+" "+p).trim().length>40)break;r=(r+" "+p).trim()}return r};
 const cartella=()=>c.variante?`10_Com_Var\\${c.numero}${c.variante} ${pulito(s.cliente,25)} ${pulito(s.ordine||"",40)}`.trim():`${c.numero} ${pulito(s.cliente,25)} ${pulito(s.breve,40)}`.trim();
+// ogni persona del team: presa in carico dallo script del file server, in attesa o non trovata nel dominio
+function statoTeam(p){
+  const v=SERVER;if(!v||v.stato!=="creata")return '<span class="nota">alla creazione della commessa</span>';
+  const t=v.team_stato||{};
+  if(t.rev!==undefined&&t.rev>=v.team_rev){
+    if((t.presi||[]).includes(p))return `<span class="tag ok" title="${esc(t.il||"")}">✓ preso in carico</span>`;
+    if((t.mancanti||[]).includes(p))return '<span class="tag" style="color:#a15c00">⚠ non trovato nel dominio</span>';
+  }
+  return '<span class="tag">in attesa (entro 5 minuti)</span>';
+}
+let timerTeam=null;
+function seguiTeam(){
+  clearInterval(timerTeam);
+  timerTeam=setInterval(async()=>{
+    if(!c||$("scheda").hidden||!document.querySelector("[data-ts]"))return;
+    if(![...document.querySelectorAll("[data-ts] .tag:not(.ok)")].some(x=>x.textContent.includes("attesa")))return;
+    try{const r=await prendi("/api/scheda/"+c.codice);SERVER=Object.assign({},SERVER,{team_stato:r.team_stato,team_rev:r.team_rev,stato:r.stato});
+      document.querySelectorAll("[data-ts]").forEach(td=>td.innerHTML=statoTeam(td.dataset.ts))}catch(e){}
+  },15000);
+}
 const gestita=x=>STATI[x.codice]?.stato==="gia_aperta"||(x.ad&&!["in_coda","creata"].includes(STATI[x.codice]?.stato));
 const stato=x=>{const st=STATI[x.codice]?.stato;if(gestita(x)&&st!=="in_coda"&&st!=="creata")return["neutro",x.ad&&st!=="gia_aperta"?"già gestita (gruppi nel dominio)":"già aperta"];return st==="creata"?["approvato","creata"]:st==="in_coda"?["parziale","in coda per la creazione"]:st==="errore"?["atteso","errore: vedi la scheda"]:STATI[x.codice]?["parziale","in preparazione"]:["atteso","da aprire"]};
 
@@ -97,7 +118,7 @@ async function apri(codice){
   if(!s.cliente&&!r.aggiornata_il){s.cliente=c.cliente;s.breve=proponi(c.descrizione);s.lavoro=c.descrizione}
   if(!c.variante&&c.offerta&&!(s.doc||[]).some(d=>d&&(d.tipo||d.data||d.num||d.note))){   // offerta collegata in Mago: proposta nella prima riga, modificabile
     s.doc=[{tipo:"Offerta",data:c.offerta.data,num:c.offerta.numero+(c.offerta.rev?" Rev. "+c.offerta.rev:""),note:"da Mago"}];proposta=true}
-  s.capo=s.capo||c.capo||"";s.team=(s.team||[]).filter(x=>PERSONE.includes(x.p));
+  s.capo=s.capo||c.capo||"";s.team=(s.team||[]).filter(x=>PERSONE.includes(x.p));s.cloud=s.cloud||[];s.cloud_persone=s.cloud_persone||[];
   s.doc=s.doc||[];s.rev=r.rev||0;if(proposta)setTimeout(salva,0);s.aperta=r.aperta_il?new Date(r.aperta_il).toLocaleString("it-IT"):"";
   if(!s.varianti&&!r.aggiornata_il)s.varianti=c.variante?"":M.filter(x=>x.numero===c.numero&&x.variante).map(x=>`${x.codice} ${x.descrizione}`).join("\n");
   $("elenco").hidden=true;$("scheda").hidden=false;scheda();scrollTo(0,0);
@@ -117,21 +138,27 @@ function scheda(){
    <label>Capo commessa${scelta("capo")}</label></div></fieldset>
   <fieldset class="card" ${amm?"":"disabled"}><h2>Verbale di apertura <span class="tag">Amministrazione</span></h2>
    <label>Descrizione del lavoro<textarea data-f="lavoro" rows="3">${esc(s.lavoro)}</textarea></label>
-   <div class="tab"><table><thead><tr><th>Tipo documento</th><th>Data</th><th>Numero</th><th>Note</th><th>Allegato</th></tr></thead><tbody>${Array.from({length:Math.min(14,s.doc.length+1)},(_,i)=>rigaDoc(i)).join("")}</tbody></table></div>
-   <p><button class="btn vuoto" id="piu">+ Aggiungi documento</button></p>
+   <div class="tab"><table><thead><tr><th>Tipo documento</th><th>Data</th><th>Numero</th><th>Note</th><th>Allegato</th><th></th></tr></thead><tbody>${Array.from({length:Math.min(14,s.doc.length+1)},(_,i)=>rigaDoc(i)).join("")}</tbody></table></div>
+   <p><button class="btn vuoto" id="piu">+ Aggiungi documento</button></p><p id="da-rich" class="info" hidden></p>
    <div class="griglia"><label>Resp. offerta${scelta("offerta")}</label><label>Resp. commerciale${scelta("commerciale")}</label><label>Resp. tecnico elettrico${scelta("elettrico")}</label><label>Resp. tecnico meccanico${scelta("meccanico")}</label></div>
    <datalist id="persone">${PERSONE.map(p=>`<option>${esc(p)}</option>`).join("")}</datalist><datalist id="capi">${CAPI.map(p=>`<option>${esc(p)}</option>`).join("")}</datalist>
    ${c.variante?"":`<label>Eventuali commesse varianti (proposte da Mago)<textarea data-f="varianti" rows="3">${esc(s.varianti)}</textarea></label>`}</fieldset>
   <fieldset class="card" ${IO.ruolo==="ospite"?"disabled":""}><h2>Team <span class="tag">Capo commessa</span></h2>
    <p class="riga"><input id="nuovo" list="persone" placeholder="Scrivi un cognome…" aria-label="persona da aggiungere"> <button class="btn vuoto" id="aggiungi">+ Aggiungi al team</button></p>
-   <div class="tab"><table><thead><tr><th>Persona</th><th>Accesso</th><th>Dati economici</th><th></th></tr></thead><tbody>${s.team.map((x,i)=>`<tr><td>${esc(x.p)}</td><td><select data-team="${i}"><option value="RW" ${x.a==="RW"?"selected":""}>modifica</option><option value="R" ${x.a==="R"?"selected":""}>sola lettura</option></select></td><td><input type="checkbox" data-eco="${i}" ${x.eco?"checked":""} aria-label="economico ${esc(x.p)}"></td><td><button class="btn vuoto" data-togli="${i}">Togli</button></td></tr>`).join("")||'<tr><td colspan="4" class="nota">Nessuna persona nel team.</td></tr>'}</tbody></table></div>
+   <div class="tab"><table><thead><tr><th>Persona</th><th>Accesso</th><th>Dati economici</th><th>Sul file server</th><th></th></tr></thead><tbody>${s.team.map((x,i)=>`<tr><td>${esc(x.p)}</td><td><select data-team="${i}"><option value="RW" ${x.a==="RW"?"selected":""}>modifica</option><option value="R" ${x.a==="R"?"selected":""}>sola lettura</option></select></td><td><input type="checkbox" data-eco="${i}" ${x.eco?"checked":""} aria-label="economico ${esc(x.p)}"></td><td data-ts="${esc(x.p)}">${statoTeam(x.p)}</td><td><button class="btn vuoto" data-togli="${i}">Togli</button></td></tr>`).join("")||'<tr><td colspan="5" class="nota">Nessuna persona nel team.</td></tr>'}</tbody></table></div>
    <p class="nota">Chi viene aggiunto vede la cartella dopo essersi disconnesso da Windows e riconnesso.</p></fieldset>
-  <div class="card">${amm&&SERVER?.stato!=="in_coda"&&SERVER?.stato!=="creata"?`<p class="riga"><button class="btn vuoto" id="gia">${SERVER?.stato==="gia_aperta"?"Rimetti tra le commesse da aprire":"Segna come già aperta (vecchio sistema)"}</button></p>`:""}<button class="btn" id="conferma" ${amm?"":"disabled"}>${SERVER?.stato==="creata"?"Nuova revisione del verbale":SERVER?.stato==="in_coda"?"Aggiorna la richiesta di apertura":"Apri commessa"}</button> <span class="nota">${SERVER?.stato==="in_coda"?"In coda per la creazione":SERVER?.stato==="creata"?"Creata sul file server":SERVER?.stato==="errore"?"Errore: "+esc(SERVER.esito):""}</span> <span id="manca" class="nota"></span><div id="esito"></div></div>
+  <fieldset class="card" ${IO.ruolo==="ospite"?"disabled":""}><h2>Condivisione con colleghi esterni <span class="tag">Capo commessa</span></h2>
+   <p class="nota">Le cartelle spuntate vengono copiate su SharePoint e le persone indicate le vedono in sola lettura; possono caricare file solo nella sottocartella «Da_Cantiere» di ciascuna cartella; i file tornano nella stessa cartella sul file server senza sovrascrivere nulla.</p>
+   <div class="griglia">${CLOUD.map(n=>`<label class="riga"><input type="checkbox" data-cloud="${n}" ${s.cloud.includes(n)?"checked":""}> ${n}${RISERVATE.includes(n)?' <span class="tag">riservata</span>':""}</label>`).join("")}</div>
+   <p class="riga"><input id="cl-mail" type="email" placeholder="e-mail di chi deve vedere" aria-label="e-mail"> <input id="cl-nome" placeholder="Nome (facoltativo)" aria-label="nome"> <button class="btn vuoto" id="cl-aggiungi">+ Aggiungi</button></p>
+   <div class="tab"><table><thead><tr><th>Persona</th><th>Può caricare (in Da_Cantiere)</th><th></th></tr></thead><tbody>${(s.cloud_persone||[]).map((x,i)=>`<tr><td>${esc(x.nome||"")} ${esc(x.email)}</td><td><input type="checkbox" data-clc="${i}" ${x.carica?"checked":""} aria-label="carica ${esc(x.email)}"></td><td><button class="btn vuoto" data-cl-togli="${i}">Togli</button></td></tr>`).join("")||'<tr><td colspan="3" class="nota">Nessuna persona esterna.</td></tr>'}</tbody></table></div>
+   ${SERVER?.cloud_esito?`<p class="nota">Ultima sincronizzazione: ${esc(SERVER.cloud_esito)}</p>`:""}</fieldset>
+  <div class="card">${amm&&SERVER?.stato!=="in_coda"&&SERVER?.stato!=="creata"?`<p class="riga"><button class="btn vuoto" id="gia">${SERVER?.stato==="gia_aperta"?"Rimetti tra le commesse da aprire":"Segna come già aperta (vecchio sistema)"}</button>${SERVER?.stato==="gia_aperta"&&!c.variante?' <button class="btn" id="adotta">Adotta nel nuovo sistema</button>':""}</p>`:""}<button class="btn" id="conferma" ${amm?"":"disabled"}>${SERVER?.stato==="creata"?"Nuova revisione del verbale":SERVER?.stato==="in_coda"?"Aggiorna la richiesta di apertura":"Apri commessa"}</button> <span class="nota">${SERVER?.stato==="in_coda"?"In coda per la creazione":SERVER?.stato==="creata"?"Creata sul file server":SERVER?.stato==="errore"?"Errore: "+esc(SERVER.esito):""}</span> <span id="manca" class="nota"></span><div id="esito"></div></div>
   </div><div>
   <div class="card"><h2 id="albero-t">Cosa verrà creato</h2><div class="albero" id="albero"></div><p class="nota" id="lunghezza"></p><p class="nota">Direzione e capo commessa hanno modifica su tutte le cartelle.</p></div>
   ${c.variante?'<div class="card"><p class="nota">Per le varianti non si genera il verbale: compaiono in quello della commessa madre.</p></div>':`<div class="card"><h2>Verbale</h2><div class="foglio"><iframe id="ant" title="anteprima del verbale" src="/verbale?anteprima&c=${c.codice}"></iframe></div><p><a class="btn" href="/verbale?c=${c.codice}" target="_blank">Apri il verbale ›</a></p><p class="nota">Nella finestra che si apre: «Salva in PDF / Stampa».</p></div>`}
   </div></div>`;
-  anteprima();docs();
+  anteprima();docs();seguiTeam();
 }
 const dimensione=n=>n>1048576?(n/1048576).toFixed(1)+" MB":Math.max(1,Math.round(n/1024))+" KB";
 async function docs(){
@@ -147,11 +174,13 @@ async function docs(){
       +(amm?`<label class="btn vuoto" style="cursor:pointer;color:var(--brand);min-height:1.8rem;padding:0 .5rem;display:inline-flex">＋ Allega<input type="file" data-doc-file="${r}" multiple hidden></label>`:(mie.length?"":'<span class="nota">—</span>'));
   }
   if(!amm)return;
+  prendi("/api/rc/da-importare/"+cod).then(d=>{const p=$("da-rich");if(!p||c.codice!==cod||!d.length)return;
+    p.hidden=false;p.innerHTML=`Il capo ha allegato alla richiesta ${d.length} document${d.length===1?"o":"i"}: ${d.map(a=>esc(a.nome)).join(", ")}. <button class="btn" id="importa-rich" type="button">Portali nella tabella</button>`;
+    $("importa-rich").onclick=()=>mandare("/api/rc/importa/"+cod,"POST").then(r=>{SERVER=r;STATI[cod]=r;s=r.dati;scheda()}).catch(x=>alert(x.message))}).catch(()=>{});
   const tab=celle[0].closest("table");
-  tab.onchange=async e=>{
-    const inp=e.target.closest("[data-doc-file]");if(!inp)return;
-    const r=+inp.dataset.docFile;while(s.doc.length<=r)s.doc.push({});
-    for(const f of inp.files){
+  const carica=async(r,files)=>{
+    while(s.doc.length<=r)s.doc.push({});
+    for(const f of files){
       try{
         await salvataggio;
         const q=await fetch(`/api/allegati/${cod}?nome=${encodeURIComponent(f.name)}&riga=${r}`,{method:"POST",body:f});
@@ -160,7 +189,21 @@ async function docs(){
     }
     salva();docs();
   };
-  tab.onclick=async e=>{const b=e.target.closest("[data-doc-togli]");if(!b||!confirm("Togliere il documento?"))return;
+  tab.onchange=e=>{const inp=e.target.closest("[data-doc-file]");if(inp)carica(+inp.dataset.docFile,[...inp.files])};
+  // trascinare i file sulla riga
+  for(const tr of tab.querySelectorAll("tbody tr")){
+    const r=+tr.querySelector("td.all").dataset.riga;
+    tr.ondragover=e=>{if([...(e.dataTransfer?.types||[])].includes("Files")){e.preventDefault();tr.style.outline="2px dashed var(--brand)"}};
+    tr.ondragleave=()=>{tr.style.outline=""};
+    tr.ondrop=e=>{e.preventDefault();tr.style.outline="";if(e.dataTransfer.files.length)carica(r,[...e.dataTransfer.files])};
+  }
+  tab.onclick=async e=>{
+    const rg=e.target.closest("[data-riga-togli]");
+    if(rg){const i=+rg.dataset.rigaTogli,tipo=s.doc[i]?.tipo||"questa riga";
+      if(!confirm(`Togliere la riga ${i+1} (${tipo}) e i suoi allegati non ancora copiati?`))return;
+      try{await salvataggio;await mandare(`/api/allegati/${cod}/riga/${i}`,"DELETE");s.doc.splice(i,1);salva();scheda()}catch(x){alert(x.message)}
+      return}
+    const b=e.target.closest("[data-doc-togli]");if(!b||!confirm("Togliere il documento?"))return;
     try{await mandare("/api/allegato/"+b.dataset.docTogli,"DELETE");docs()}catch(x){alert(x.message)}};
 }
 function scala(){const f=document.querySelector(".foglio");if(f)f.style.setProperty("--k",f.clientWidth/794)}
@@ -172,13 +215,14 @@ function anteprima(){
   $("albero").textContent=c.variante?`${c.numero} … (commessa madre)\n└ ${cartella()}`:`K:\\SICIET Commesse\\\n└ ${cartella()}\n`+CARTELLE.map(([n,chi],i)=>`   ${i===CARTELLE.length-1&&!s.cloud.length?"└":"├"} ${n.padEnd(13)} ${chi}`).join("\n")+(s.cloud.length?`\n   └ Da_Cantiere   caricamento da fuori\n\nCopia su SharePoint: ${s.cloud.join(", ")}`:"");
   $("lunghezza").textContent=`Percorso della cartella: ${("K:\\SICIET Commesse\\"+(c.variante?c.numero+" …\\":"")+cartella()).length} caratteri${c.variante?" più il nome della commessa madre":""}.`;
 }
-const rigaDoc=i=>{const d=s.doc[i]||{},cella=(k,tipo="text",extra="")=>`<td><input type="${tipo}" data-doc="${i}" data-k="${k}" value="${esc(d[k])}" aria-label="${k} documento ${i+1}" ${extra} style="width:100%"></td>`;return `<tr>${cella("tipo","text",'list="tipi"')}${cella("data","date")}${cella("num")}${cella("note")}<td class="all" data-riga="${i}"></td></tr>`};
+const rigaDoc=i=>{const d=s.doc[i]||{},cella=(k,tipo="text",extra="")=>`<td><input type="${tipo}" data-doc="${i}" data-k="${k}" value="${esc(d[k])}" aria-label="${k} documento ${i+1}" ${extra} style="width:100%"></td>`;return `<tr>${cella("tipo","text",'list="tipi"')}${cella("data","date")}${cella("num")}${cella("note")}<td class="all" data-riga="${i}"></td><td>${IO.ruolo==="amm"&&i<s.doc.length?`<button type="button" class="btn vuoto" data-riga-togli="${i}" style="min-height:1.6rem;padding:0 .4rem" title="Togli questa riga" aria-label="Togli la riga ${i+1}">✕</button>`:""}</td></tr>`};
 function cambia(e){
   const t=e.target,d=t.dataset;
   if(d.f)s[d.f]=t.value;
   else if(d.doc){const i=+d.doc;while(s.doc.length<=i)s.doc.push({});s.doc[i][d.k]=t.value}
   else if(d.team!==undefined)s.team[+d.team].a=t.value;
   else if(d.eco!==undefined)s.team[+d.eco].eco=t.checked;
+  else if(d.clc!==undefined)s.cloud_persone[+d.clc].carica=t.checked;
   else if(d.cloud)s.cloud=CLOUD.filter(n=>n===d.cloud?t.checked:s.cloud.includes(n));
   else return;
   salva();anteprima();
@@ -186,7 +230,12 @@ function cambia(e){
 $("scheda").oninput=$("scheda").onchange=cambia;
 $("scheda").onclick=e=>{
   if(e.target.id==="indietro"){$("scheda").hidden=true;$("elenco").hidden=false;elenco()}
+  if(e.target.id==="adotta"){
+    if(!confirm("Adotti questa commessa nel nuovo sistema?\n\nNon cambia né cartelle né permessi: il sistema legge la cartella e il team che esistono già e da ora le revisioni del verbale e il team si gestiscono da qui.\nPrima di farlo il vecchio sistema non deve più gestire questa commessa."))return;
+    mandare("/api/adotta/"+c.codice,"POST").then(r=>{SERVER=r;STATI[c.codice]=r;s=r.dati;scheda()}).catch(x=>alert(x.message));return}
   if(e.target.id==="aggiungi"){const p=$("nuovo").value.trim().toUpperCase();if(PERSONE.includes(p)&&!s.team.some(x=>x.p===p)){s.team.push({p,a:"RW",eco:false});salva();scheda()}else $("nuovo").focus()}
+  if(e.target.id==="cl-aggiungi"){const m=$("cl-mail").value.trim().toLowerCase();if(/^[^@\s]+@[^@\s]+\.[a-z]{2,}$/.test(m)&&!s.cloud_persone.some(x=>x.email===m)){s.cloud_persone.push({email:m,nome:$("cl-nome").value.trim(),carica:true});salva();scheda()}else $("cl-mail").focus()}
+  if(e.target.dataset.clTogli!==undefined){s.cloud_persone.splice(+e.target.dataset.clTogli,1);salva();scheda()}
   if(e.target.dataset.togli!==undefined){s.team.splice(+e.target.dataset.togli,1);salva();scheda()}
   if(e.target.id==="piu"){if(s.doc.length<13){s.doc.push({});salva();scheda()}}
   if(e.target.id==="gia"){

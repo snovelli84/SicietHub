@@ -6,6 +6,7 @@ Le tabelle stanno nello stesso archivio SQLite delle schede (archivio._db)."""
 import json
 import re
 import sys
+import uuid
 from pathlib import Path
 
 import archivio
@@ -28,9 +29,16 @@ def _tabella(c):
         gestita_il TEXT, gestita_da TEXT, esito TEXT NOT NULL DEFAULT '', nota TEXT NOT NULL DEFAULT '');""")
 
 
+def _tabella_allegati(c):
+    c.executescript("""CREATE TABLE IF NOT EXISTS richieste_allegati(id INTEGER PRIMARY KEY AUTOINCREMENT, rid INTEGER NOT NULL, nome TEXT NOT NULL,
+        file TEXT NOT NULL, dimensione INTEGER NOT NULL, caricato_il TEXT NOT NULL, caricato_da TEXT NOT NULL DEFAULT '', importato_il TEXT);
+        CREATE INDEX IF NOT EXISTS richieste_allegati_rid ON richieste_allegati(rid);""")
+
+
 def _conn(db=None):
     c = archivio._db(db)
     _tabella(c)
+    _tabella_allegati(c)
     return c
 
 
@@ -48,20 +56,28 @@ def _riga(r):
     return d
 
 
+def _pulisci(tipo, dati, capo):
+    """-> (dati puliti, capo, errore)."""
+    p = {k: " ".join(str(dati.get(k) or "").split())[:600 if k in ("note", "team", "lavoro") else 120] for k in CAMPI[tipo]}
+    p["importo"] = _num(dati.get("importo"))
+    if p["importo"] is None:
+        return None, capo, "Indica l'importo (maggiore di zero)."
+    obbl = ("cliente", "lavoro") if tipo == "apertura" else ("commessa",)
+    if any(not p[k] for k in obbl):
+        return None, capo, "Compila i campi obbligatori."
+    if tipo == "apertura":
+        p["capo"] = p["capo"] or capo
+        capo = p["capo"]
+    return p, capo, None
+
+
 def crea(tipo, dati, chi, capo, db=None):
     """-> (id, errore)."""
     if tipo not in TIPI:
         return None, "Tipo di richiesta sconosciuto."
-    p = {k: " ".join(str(dati.get(k) or "").split())[:600 if k in ("note", "team", "lavoro") else 120] for k in CAMPI[tipo]}
-    p["importo"] = _num(dati.get("importo"))
-    if p["importo"] is None:
-        return None, "Indica l'importo (maggiore di zero)."
-    obbl = ("cliente", "lavoro") if tipo == "apertura" else ("commessa",)
-    if any(not p[k] for k in obbl):
-        return None, "Compila i campi obbligatori."
-    if tipo == "apertura":
-        p["capo"] = p["capo"] or capo
-        capo = p["capo"]
+    p, capo, err = _pulisci(tipo, dati, capo)
+    if err:
+        return None, err
     with _conn(db) as c:
         cur = c.execute("INSERT INTO richieste(tipo,dati,creata_il,creata_da,capo) VALUES(?,?,?,?,?)",
                         (tipo, json.dumps(p, ensure_ascii=False), archivio._ora(), chi, capo))
@@ -69,10 +85,149 @@ def crea(tipo, dati, chi, capo, db=None):
         return cur.lastrowid, None
 
 
+def modifica(rid, dati, capo, db=None, chi=""):
+    """Il richiedente (o l'Amministrazione) corregge una richiesta non ancora presa in carico. -> (richiesta, errore)."""
+    r = leggi(rid, db)
+    if not r:
+        return None, "Richiesta non trovata."
+    if r["stato"] != "inviata":
+        return None, "La richiesta è già stata presa in carico: chiedi all'Amministrazione di modificarla o di rifiutarla."
+    p, capo, err = _pulisci(r["tipo"], dati, capo or r["capo"])
+    if err:
+        return None, err
+    with _conn(db) as c:
+        c.execute("UPDATE richieste SET dati=?, capo=? WHERE id=?", (json.dumps(p, ensure_ascii=False), capo, rid))
+        archivio._evento(c, chi, None, f"richiesta_{r['tipo']}_modificata", f"#{rid}")
+    return leggi(rid, db), None
+
+
+def elimina(rid, chi, db=None):
+    """Toglie una richiesta non ancora presa in carico. -> (richiesta tolta, errore)."""
+    r = leggi(rid, db)
+    if not r:
+        return None, "Richiesta non trovata."
+    if r["stato"] != "inviata":
+        return None, "La richiesta è già stata presa in carico: chiedi all'Amministrazione di rifiutarla."
+    with _conn(db) as c:
+        for a in c.execute("SELECT file FROM richieste_allegati WHERE rid=?", (rid,)).fetchall():
+            try:
+                (archivio.DATI / "allegati-richieste" / a["file"]).unlink()
+            except OSError:
+                pass
+        c.execute("DELETE FROM richieste_allegati WHERE rid=?", (rid,))
+        c.execute("DELETE FROM richieste WHERE id=?", (rid,))
+        archivio._evento(c, chi, None, f"richiesta_{r['tipo']}_eliminata", f"#{rid} {descrizione(r)}")
+    return r, None
+
+
+# ---------- documenti allegati alla richiesta (offerta, ordine, benestare…) ----------
+MAX_PER_RICHIESTA = 12
+
+
+def _vista_all(r):
+    return dict(id=r["id"], rid=r["rid"], nome=r["nome"], dimensione=r["dimensione"], caricato_il=r["caricato_il"],
+                caricato_da=r["caricato_da"], importato=bool(r["importato_il"]))
+
+
+def allega(rid, nome, dati, chi, db=None):
+    r = leggi(rid, db)
+    if not r:
+        raise ValueError("richiesta non trovata")
+    nome = archivio.nome_sicuro(nome)
+    ext = Path(nome).suffix.lower()
+    if ext not in archivio.ESTENSIONI:
+        raise ValueError(f"tipo di file non ammesso ({ext or 'senza estensione'})")
+    if not dati:
+        raise ValueError("file vuoto")
+    if len(dati) > archivio.MAX_ALLEGATO:
+        raise ValueError("file troppo grande (massimo 50 MB)")
+    rel = f"{rid}/{uuid.uuid4().hex[:12]}{ext}"
+    dest = archivio.DATI / "allegati-richieste" / rel
+    with _conn(db) as c:
+        if c.execute("SELECT COUNT(*) FROM richieste_allegati WHERE rid=?", (rid,)).fetchone()[0] >= MAX_PER_RICHIESTA:
+            raise ValueError(f"al massimo {MAX_PER_RICHIESTA} documenti per richiesta")
+        dest.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        dest.write_bytes(dati)
+        cur = c.execute("INSERT INTO richieste_allegati(rid, nome, file, dimensione, caricato_il, caricato_da) VALUES (?,?,?,?,?,?)",
+                        (rid, nome, rel, len(dati), archivio._ora(), chi))
+        archivio._evento(c, chi, None, f"richiesta_{r['tipo']}_allegato", f"#{rid} {nome}")
+        return _vista_all(c.execute("SELECT * FROM richieste_allegati WHERE id=?", (cur.lastrowid,)).fetchone())
+
+
+def allegato(aid, db=None):
+    """-> (vista, percorso, richiesta) o None."""
+    with _conn(db) as c:
+        a = c.execute("SELECT * FROM richieste_allegati WHERE id=?", (aid,)).fetchone()
+    if not a:
+        return None
+    return _vista_all(a), archivio.DATI / "allegati-richieste" / a["file"], leggi(a["rid"], db)
+
+
+def togli_allegato(aid, chi, db=None):
+    x = allegato(aid, db)
+    if not x:
+        raise ValueError("documento non trovato")
+    with _conn(db) as c:
+        c.execute("DELETE FROM richieste_allegati WHERE id=?", (aid,))
+        archivio._evento(c, chi, None, "richiesta_allegato_tolto", f"#{x[0]['rid']} {x[0]['nome']}")
+    try:
+        x[1].unlink()
+    except OSError:
+        pass
+    return x[2]
+
+
+def da_importare(codice, db=None):
+    """Documenti delle richieste di apertura chiuse col codice di questa commessa e non ancora portati nella scheda."""
+    with _conn(db) as c:
+        rid = [r["id"] for r in c.execute("SELECT id FROM richieste WHERE tipo='apertura' AND upper(esito)=?", (codice.upper(),))]
+        if not rid:
+            return []
+        q = "SELECT * FROM richieste_allegati WHERE importato_il IS NULL AND rid IN (%s) ORDER BY id" % ",".join(str(i) for i in rid)
+        return [_vista_all(a) for a in c.execute(q)]
+
+
+def importa_in_scheda(codice, chi, db=None):
+    """Porta nella scheda di apertura i documenti allegati alla richiesta del capo: una riga della tabella documenti ciascuno."""
+    sc = archivio.leggi(codice, db)
+    if not sc:
+        raise ValueError("scheda non salvata")
+    doc = list(sc["dati"].get("doc") or [])
+    n = 0
+    for a in da_importare(codice, db):
+        if len(doc) >= 14:
+            break
+        _, path, _r = allegato(a["id"], db)
+        if not path.exists():
+            continue
+        nome = a["nome"].lower()
+        tipo = next((t for t in ("Offerta", "Ordine", "Contratto") if t.lower() in nome), "")
+        doc.append(dict(tipo=tipo, data="", num="", note=""))
+        archivio.aggiungi_allegato(codice, a["nome"], len(doc) - 1, path.read_bytes(), chi, db)
+        with _conn(db) as c:
+            c.execute("UPDATE richieste_allegati SET importato_il=? WHERE id=?", (archivio._ora(), a["id"]))
+        n += 1
+    archivio.salva(codice, {"doc": doc}, chi, True, db)
+    return n
+
+
+def mail_cambio(r, azione, chi):
+    """-> (destinatari, oggetto, testo): all'Amministrazione, quando il capo modifica o ritira una richiesta."""
+    dest = posta.carica().get("richieste_destinatari") or DEST_AMM
+    righe = [f"{k}: {v}" for k, v in r["dati"].items() if v not in ("", None) and k != "importo"]
+    testo = [f"{chi} ha {azione} la richiesta #{r['id']} ({TIPI[r['tipo']].lower()}).", "", descrizione(r)]
+    if azione == "modificato":
+        testo += ["", *righe, "", "Gestiscila qui:", URL]
+    return dest, f"{TIPI[r['tipo']]} {azione}: {descrizione(r)}", "\n".join(testo)
+
+
 def elenco(tipo, nome=None, stessa=None, db=None):
     """Tutte (amministrazione) o solo quelle di `nome` (stessa(a,b) dice se due nomi sono la stessa persona)."""
     with _conn(db) as c:
         righe = [_riga(r) for r in c.execute("SELECT * FROM richieste WHERE tipo=? ORDER BY id DESC LIMIT 500", (tipo,))]
+        tutti = [_vista_all(a) for a in c.execute("SELECT * FROM richieste_allegati WHERE rid IN (%s) ORDER BY id" % ",".join(str(r["id"]) for r in righe) or "0")] if righe else []
+    for r in righe:
+        r["allegati"] = [a for a in tutti if a["rid"] == r["id"]]
     return righe if nome is None else [r for r in righe if stessa(nome, r["capo"]) or stessa(nome, r["creata_da"])]
 
 
