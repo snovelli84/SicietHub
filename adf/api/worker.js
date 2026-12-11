@@ -30,6 +30,11 @@
  *   GET  /mac/foto/<fid>            il file di una foto
  *   POST /mac/ok                    { uids } rapporti importati: si cancellano con le loro foto
  *
+ * Richieste di intervento dei clienti (pagina pubblica hub.siciet.it/adf/teatek/, senza accesso):
+ *   POST /richiesta                 { uid, commessa, odl, oda, data, fem, comune, impianto, coordinate, descrizione } (massimo 8 l'ora per indirizzo, 60 al giorno in tutto)
+ *   GET  /mac/richieste             richieste da importare (intestazione X-Chiave)
+ *   POST /mac/richieste/ok          { uids } richieste importate: si cancellano
+ *
  * Le password non arrivano mai in chiaro dal Mac mini: arriva solo l'impronta (PBKDF2-SHA256,
  * 100000 giri) con il suo sale. Dopo 8 password sbagliate in 15 minuti l'utente aspetta.
  */
@@ -87,7 +92,8 @@ async function schema(env){
     env.DB.prepare("CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT)"),
     env.DB.prepare("CREATE TABLE IF NOT EXISTS rapporti (uid TEXT PRIMARY KEY, login TEXT, nome TEXT, dati TEXT, ricevuto INTEGER)"),
     env.DB.prepare("CREATE TABLE IF NOT EXISTS foto (fid TEXT PRIMARY KEY, uid TEXT, nome TEXT, tipo TEXT, dati TEXT, ricevuto INTEGER)"),
-    env.DB.prepare("CREATE TABLE IF NOT EXISTS tentativi (chiave TEXT, quando INTEGER)")
+    env.DB.prepare("CREATE TABLE IF NOT EXISTS tentativi (chiave TEXT, quando INTEGER)"),
+    env.DB.prepare("CREATE TABLE IF NOT EXISTS richieste_clienti (uid TEXT PRIMARY KEY, commessa TEXT, dati TEXT, ricevuto INTEGER)")
   ]);
   pronto = true;
 }
@@ -239,6 +245,57 @@ async function importati(env, req){
   return json(env, 200, { cancellati: uids.length });
 }
 
+// ---------- richieste di intervento dei clienti (pagina pubblica) ----------
+// Una commessa per cliente: la pagina non sceglie la commessa, la decide il servizio.
+const RICHIESTE = {
+  S2057: {
+    fem: ["FEM1", "FEM2", "FEM3", "FEM4", "NSLA"],
+    comuni: ["Castiglione della Pescaia", "Follonica", "Gavorrano", "Grosseto", "Magliano in Toscana", "Massa Marittima", "Monterotondo Marittimo",
+             "Roccastrada", "Scarlino", "Capalbio", "Isola del Giglio", "Monte Argentario", "Orbetello"]
+  }
+};
+const RICH_ORA = 8, RICH_GIORNO = 60;
+
+async function nuovaRichiesta(env, req){
+  let d; try { d = await req.json(); } catch(e){ throw new Errore(400, "Richiesta non valida."); }
+  if(testo(d.sito)) return json(env, 200, { ok: true });                    // campo-trappola: lo riempiono solo i programmi automatici
+  const commessa = testo(d.commessa, 10), cfg = RICHIESTE[commessa];
+  if(!cfg) throw new Errore(400, "Richiesta non valida.");
+  const uid = id(d.uid, "uid");
+  const odl = testo(d.odl, 40), oda = testo(d.oda, 40), data = testo(d.data, 10), fem = testo(d.fem, 10), comune = testo(d.comune, 60);
+  const impianto = testo(d.impianto, 200), coordinate = testo(d.coordinate, 60), descrizione = testoLungo(d.descrizione, 2000);
+  if(!odl) throw new Errore(400, "Indica l'ODL.");
+  if(!oda) throw new Errore(400, "Indica l'ODA.");
+  if(!/^\d{4}-\d\d-\d\d$/.test(data) || isNaN(Date.parse(data))) throw new Errore(400, "Indica la data della richiesta di intervento.");
+  if(!cfg.fem.includes(fem)) throw new Errore(400, "Scegli il FEM.");
+  if(!cfg.comuni.includes(comune)) throw new Errore(400, "Scegli il Comune.");
+  if(!impianto) throw new Errore(400, "Indica l'impianto.");
+  if(!coordinate) throw new Errore(400, "Indica le coordinate dell'impianto.");
+  if(!descrizione) throw new Errore(400, "Descrivi l'intervento.");
+  const ip = req.headers.get("CF-Connecting-IP") || "?", t = ora();
+  await env.DB.prepare("DELETE FROM tentativi WHERE chiave LIKE 'rich:%' AND quando < ?").bind(t - 86400).run();
+  const ore = (await env.DB.prepare("SELECT COUNT(*) n FROM tentativi WHERE chiave=? AND quando > ?").bind("rich:" + ip, t - 3600).first()).n;
+  const giorno = (await env.DB.prepare("SELECT COUNT(*) n FROM tentativi WHERE chiave LIKE 'rich:%' AND quando > ?").bind(t - 86400).first()).n;
+  if(ore >= RICH_ORA || giorno >= RICH_GIORNO) throw new Errore(429, "Troppe richieste in poco tempo: riprova più tardi o telefona all'ufficio.");
+  await env.DB.batch([
+    env.DB.prepare("INSERT OR IGNORE INTO richieste_clienti (uid, commessa, dati, ricevuto) VALUES (?,?,?,?)").bind(uid, commessa, JSON.stringify({ odl, oda, data, fem, comune, impianto, coordinate, descrizione }), t),
+    env.DB.prepare("INSERT INTO tentativi (chiave, quando) VALUES (?,?)").bind("rich:" + ip, t)
+  ]);
+  return json(env, 200, { ok: true, ricevuta: t });
+}
+
+async function richiesteDaImportare(env){
+  const rr = (await env.DB.prepare("SELECT uid, commessa, dati, ricevuto FROM richieste_clienti ORDER BY ricevuto LIMIT 50").all()).results;
+  return json(env, 200, { richieste: rr.map(r => ({ uid: r.uid, commessa: r.commessa, ricevuto: r.ricevuto, richiesta: JSON.parse(r.dati) })) });
+}
+
+async function richiesteImportate(env, req){
+  const d = await req.json();
+  const uids = (d.uids || []).slice(0, 100).map(u => id(u, "uid"));
+  for(const uid of uids) await env.DB.prepare("DELETE FROM richieste_clienti WHERE uid=?").bind(uid).run();
+  return json(env, 200, { cancellati: uids.length });
+}
+
 export default {
   async fetch(req, env){
     if(req.method === "OPTIONS") return new Response(null, { status: 204, headers: cors(env) });
@@ -248,6 +305,7 @@ export default {
       const url = new URL(req.url), p = url.pathname.replace(/^\/api(?=\/)/, "").replace(/\/+$/, "") || "/", m = req.method;
       if(p === "/ping") return json(env, 200, { ok: true });
       if(p === "/login" && m === "POST") return await login(env, req);
+      if(p === "/richiesta" && m === "POST") return await nuovaRichiesta(env, req);
       if(p === "/odl" && m === "GET") return json(env, 200, await elencoOdl(env, await utenteDaGettone(env, req)));
       if(p === "/rapporti" && m === "POST") return await nuovoRapporto(env, await utenteDaGettone(env, req), req);
       let x = /^\/rapporti\/([\w-]+)\/foto$/.exec(p);
@@ -260,6 +318,8 @@ export default {
         x = /^\/mac\/foto\/([\w-]+)$/.exec(p);
         if(x && m === "GET") return await fileFoto(env, x[1]);
         if(p === "/mac/ok" && m === "POST") return await importati(env, req);
+        if(p === "/mac/richieste" && m === "GET") return await richiesteDaImportare(env);
+        if(p === "/mac/richieste/ok" && m === "POST") return await richiesteImportate(env, req);
       }
       throw new Errore(404, "Richiesta sconosciuta.");
     } catch(e){
