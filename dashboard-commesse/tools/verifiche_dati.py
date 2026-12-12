@@ -35,8 +35,8 @@ fogli.append(("Chiusura prima dell'apertura", INTEST + ["Data proposta", "Motivo
 sd = sorted((c for c in L if "chiusa_senza_data" in c["anomalie"]), key=lambda c: c["codice"])
 fogli.append(("Chiuse senza data", INTEST + ["Data proposta", "Motivo"], [base(c) + [proposta(c), "stato Chiusa ma nessuna data di chiusura nello storico stati"] for c in sd]))
 estr = sorted((c for c in L if c["ricavi"] and c["ricavi"] > 5000 and c["mlc_pct"] is not None and c["mlc_pct"] < -30), key=lambda c: c["mlc_pct"])
-fogli.append(("Margini molto negativi", INTEST + ["Ricavi", "Costi", "Margine %", "Ore lavorate", "Costi da prospetto"],
-              [base(c) + [c["ricavi"], c["costi"], c["mlc_pct"], c["ore_lavorate"], c["costi_riepilogo"]] for c in estr]))
+fogli.append(("Margini molto negativi", INTEST + ["Ricavi", "Costi", "Margine %", "Ore lavorate"],
+              [base(c) + [c["ricavi"], c["costi"], c["mlc_pct"], c["ore_lavorate"]] for c in estr]))
 zero = sorted((c for c in L if c["ricavi"] and c["ricavi"] > 5000 and (not c["costi"] or c["costi"] < 0.02 * c["ricavi"])), key=lambda c: -c["ricavi"])
 fogli.append(("Costi mancanti o irrisori", INTEST + ["Ricavi", "Costi", "Costi %", "Ore lavorate", "Ordine"],
               [base(c) + [c["ricavi"], c["costi"], round(100 * (c["costi"] or 0) / c["ricavi"], 1), c["ore_lavorate"], c["ordine_totale_sql"]] for c in zero]))

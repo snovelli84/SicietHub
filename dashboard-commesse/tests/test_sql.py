@@ -138,7 +138,7 @@ class SqlTest(unittest.TestCase):
     def test_ricavi_note_credito_e_costi_con_periodi(self):
         c = self.c["S1001"]
         self.assertAlmostEqual(c["ricavi"], 900.0)         # 1000 - 100
-        self.assertAlmostEqual(c["costi"], 1126.0)         # i periodi fuori range restano nel totale (come il Prospetto) e sono segnalati
+        self.assertAlmostEqual(c["costi"], 1126.0)         # i periodi fuori range restano nel totale e sono segnalati
         self.assertIn("documenti_data_errata", c["anomalie"])
         self.assertEqual(c["data_errata"]["righe"], 2)
         self.assertEqual(c["fm"], {"2021-06": 1000.0, "2022-02": -100.0})
@@ -245,14 +245,11 @@ class SqlTest(unittest.TestCase):
     def test_costi_dai_documenti(self):
         c1 = self.c["S1001"]
         self.assertAlmostEqual(c1["costi"], 1126.0)             # 400+50+155,2+520,8; annullata e fattura di vendita escluse
-        self.assertAlmostEqual(c1["costi_riepilogo"], 1126.0)   # il riepilogo coincide: nessuna anomalia
-        self.assertNotIn("costi_diversi_dal_prospetto", c1["anomalie"])
         c2 = self.c["S1002"]
         self.assertAlmostEqual(c2["costi"], 200 - 50 + 60 + 10)  # fattura + DDT che sottrae + ore (anche col rapportino datato 1820)
         self.assertEqual(c2["data_errata"]["righe"], 1)
         c3 = self.c["S1003"]
-        self.assertAlmostEqual(c3["costi"], 800.0); self.assertAlmostEqual(c3["costi_riepilogo"], 100.0)
-        self.assertIn("costi_diversi_dal_prospetto", c3["anomalie"])   # 700 € di costi in documenti che il Prospetto non ha
+        self.assertAlmostEqual(c3["costi"], 800.0)
 
     def test_costi_di_una_commessa_per_tipo(self):
         conn = db()

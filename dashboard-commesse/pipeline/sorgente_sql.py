@@ -4,7 +4,7 @@ Legge le tabelle di Mago, applica le regole dell'azienda e produce lo stesso dat
 dai file esportati. Le query usano solo SELECT (c'è un controllo che rifiuta tutto il resto) e sono scritte in
 SQL standard, così si possono provare anche su SQLite nei test.
 
-Regole verificate sui dati reali (Prospetto Margine Economico):
+Regole verificate sui dati reali:
   * ricavi  = IM_JobsCostsRevenuesSummary, tipo documento «fatture» PIÙ «fatture di acconto» MENO «note di credito»
              (la fattura finale contiene una riga negativa «Acconto…» che storna l'acconto: niente doppio conteggio)
   * costi   = somma di TotalCosts
@@ -250,7 +250,7 @@ def costi_commessa_rapportini(conn, codice):
 
 
 def freschezza(raw, cfg, adesso=None):
-    """Quanto è aggiornato il riepilogo che il Prospetto (e la dashboard) leggono.
+    """Quanto è aggiornato il riepilogo che la dashboard legge.
     Un documento nuovo di oggi è normale (il riepilogo si ricalcola a parte): l'allarme scatta sul RITARDO."""
     adesso = adesso or datetime.now()
     max_ore = cfg["sql"].get("ricalcolo_max_ore", 36)
@@ -514,7 +514,6 @@ def costruisci(raw, cfg, override=None, oggi=None):
     ultimo_per = {}
     tipo_g = defaultdict(lambda: defaultdict(float))      # gruppo -> tipologia di costo -> importo
     ore_g = defaultdict(float)
-    riep_job = defaultdict(float)                 # costi del riepilogo di Mago (Prospetto): controllo incrociato
     avvisi = []
 
     def periodo(g, data, costo):
@@ -534,9 +533,8 @@ def costruisci(raw, cfg, override=None, oggi=None):
             continue
         g = gruppo(job)
         per = int(y) * 100 + int(m)
-        riep_job[job] += _f(costi)
         if per < p_dal or per > p_al:
-            # il Prospetto include anche questi movimenti: restano nei totali, ma vengono segnalati
+            # questi movimenti restano nei totali, ma vengono segnalati
             # e, per la serie mensile, attribuiti al mese valido più vicino
             if not costi_da_doc:
                 errate[g]["righe"] += 1
@@ -577,8 +575,6 @@ def costruisci(raw, cfg, override=None, oggi=None):
             mensile[g][f"{y:04d}-{m:02d}"][1] += _f(v)
             tipo_g[g]["Ore dei rapportini"] += _f(v)
             ore_g[g] += _f(ore)
-
-    soglia_costi, soglia_pct = s.get("soglia_costi_euro", 500), s.get("soglia_costi_pct", 5)
 
     fatt_g = defaultdict(list)
     for job, dtf, nr, tipo, imp in raw.get("fatture_emesse", []):
@@ -727,10 +723,6 @@ def costruisci(raw, cfg, override=None, oggi=None):
         fe = sorted(fatt_g.get(g, []), key=lambda r: (r[0] or "", r[1]))
         c["fatture_emesse"] = fe
         c["fatture_emesse_totale"] = round(sum(r[3] for r in fe), 2)
-        riep = round(sum(riep_job.get(j["job"], 0.0) for j in jobs), 2)
-        c["costi_riepilogo"] = riep
-        if costi_da_doc and abs(costi - riep) > max(soglia_costi, soglia_pct / 100 * max(costi, riep)):
-            c["anomalie"].append("costi_diversi_dal_prospetto")      # documenti e Prospetto di Mago non coincidono
         if errate.get(g):
             c["anomalie"].append("documenti_data_errata")
             c["data_errata"] = dict(righe=errate[g]["righe"], costi=round(errate[g]["costi"], 2))
@@ -749,7 +741,7 @@ def verifica(commesse, attesi, tol=0.05):
     Commesse APERTE: i valori cambiano con i nuovi documenti in Mago, quindi una differenza non è un errore:
     il riferimento segue Mago (aggiornato=True; il file locale viene riscritto da aggiorna_riferimenti)."""
     per = {c["codice"]: c for c in commesse}
-    campo = dict(costi="costi", costi_riepilogo="costi_riepilogo", ricavi="ricavi", ordine_totale="ordine_totale_sql", fatt_ordini="fatt_ordini_sql")
+    campo = dict(costi="costi", ricavi="ricavi", ordine_totale="ordine_totale_sql", fatt_ordini="fatt_ordini_sql")
     out = []
     for cod, vals in attesi.items():
         if cod.startswith("_"):

@@ -71,8 +71,6 @@
     "azione_somma": 6291457,
     "azione_sottrae": 6291458,
     "ricalcolo_max_ore": 36,
-    "soglia_costi_euro": 500,
-    "soglia_costi_pct": 5,
     "stati": {
       "19595264": "Nuova",
       "19595265": "In Progress",

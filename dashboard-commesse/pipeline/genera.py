@@ -17,15 +17,6 @@ def _mese(d):
     return d[:7]
 
 
-def _aggiornato_al(inp):
-    for f in sorted(inp.glob("*")):
-        m = re.search(r"(\d{2})_(\d{2})_(\d{2})", f.name)
-        if m:
-            return date(2000 + int(m.group(3)), int(m.group(2)), int(m.group(1)))
-    mt = max((f.stat().st_mtime for f in inp.glob("*") if f.is_file()), default=None)
-    return date.fromtimestamp(mt) if mt else date.today()
-
-
 def serie_mensile(commesse, oggi, mesi_default):
     """Passato: fatturato registrato sugli ordini per mese (data consegna/ordine della riga).
     Futuro: residuo delle commesse aperte distribuito in parti uguali dal mese corrente
@@ -90,18 +81,9 @@ def main(pubblica=True, azienda="siciet"):
         cfg, pubblica = icem.configura(cfg), False
     d = json.load(open(cartella_dati / "commesse.json", encoding="utf-8"))
     rec = json.load(open(cartella_dati / "riconciliazione.json", encoding="utf-8"))
-    sql = d.get("modalita") == "sql"
-    if sql:      # dati estratti direttamente da Mago (sql_aggiorna.py)
-        agg = date.fromisoformat(d["estratto_il"][:10])
-        rec_sint = dict(modalita="sql", verifiche=rec["verifiche"], estratto_il=d["estratto_il"], freschezza=rec.get("freschezza"))
-    else:
-        agg = _aggiornato_al(RADICE / "input")
-        rec_sint = dict(
-            prospetti_ok=sum(1 for x in rec["prospetti"] if x["ok"]), prospetti_tot=len(rec["prospetti"]),
-            prospetti_diff=[x for x in rec["prospetti"] if not x["ok"]],
-            ordini_diff=rec["ordini"]["differenze"], ordini_senza_importi=len(rec["ordini"]["avvisi"]),
-            ordini_totali=rec["ordini"]["n_totali"], v6=rec["v6"],
-            capi_senza_prospetto=rec.get("capi_senza_prospetto", []), responsabili=rec.get("responsabili"))
+    # dati estratti direttamente da Mago (sql_aggiorna.py)
+    agg = date.fromisoformat(d["estratto_il"][:10])
+    rec_sint = dict(modalita="sql", verifiche=rec["verifiche"], estratto_il=d["estratto_il"], freschezza=rec.get("freschezza"))
     oggi = agg
     commesse = d["commesse"]
     dati = dict(aggiornato_al=agg.strftime("%d/%m/%Y"), oggi=oggi.isoformat(), soglie=cfg, commesse=commesse,
@@ -111,9 +93,8 @@ def main(pubblica=True, azienda="siciet"):
     dati["versione"] = ver
     ov = {k: v for k, v in json.load(open(RADICE / "config/override.json", encoding="utf-8")).items() if not k.startswith("_")}
     dati["override"] = {} if di_icem else ov
-    sorgenti = None if sql else json.load(open(RADICE / "data/sorgenti.json", encoding="utf-8"))
     from datetime import datetime as _dt
-    payload = dict(dati=dati, sorgenti=sorgenti, generato=_dt.now().isoformat(timespec="seconds"))
+    payload = dict(dati=dati, generato=_dt.now().isoformat(timespec="seconds"))
     web = RADICE / "web"
     html = (web / "template.html").read_text(encoding="utf-8")
     js = lambda f: (web / "lib" / f).read_text(encoding="utf-8").replace("</script", "<\\/script")
@@ -128,7 +109,6 @@ def main(pubblica=True, azienda="siciet"):
 
     def pagina(blocco):
         return (html.replace("__VERSIONE__", ver).replace("/*CHART*/", js("chart.umd.js")).replace("/*XLSX*/", js("xlsx.mini.min.js"))
-                .replace("/*MOTORE*/", (web / "js" / "motore.js").read_text(encoding="utf-8").replace("</script", "<\\/script"))
                 .replace("/*DATI*/", blocco.replace("</", "<\\/")))
     raw = json.dumps(payload, ensure_ascii=False)
     # il selettore SICIET / ICEM sta solo nella pagina locale, non in quella pubblicata

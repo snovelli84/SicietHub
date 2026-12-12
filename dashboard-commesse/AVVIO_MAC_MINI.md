@@ -20,7 +20,7 @@ I valori attesi sono in `config/verifica_sql.local.json` (non versionato).
 
 ## 3. Cosa è stato accertato
 - Una Cronostoria (63 pagine) è stata letta riga per riga: il totale costi si ricostruisce al centesimo come bolle di carico + fatture di acquisto + DDT netti + ore dei rapportini. Nessun errore interno, nessun doppio conteggio.
-- Il riepilogo di Mago (e quindi il Prospetto) non conta le righe di fattura di acquisto di tipo articolo (`TipoRiga = 3538947`) registrate senza bolla di carico: sottostima i costi, circa il 2-3 % del totale aziendale ma concentrato su poche commesse.
+- Il riepilogo di Mago non conta le righe di fattura di acquisto di tipo articolo (`TipoRiga = 3538947`) registrate senza bolla di carico: sottostima i costi, circa il 2-3 % del totale aziendale ma concentrato su poche commesse.
 - Il riepilogo si aggiorna solo con il ricalcolo dell'analisi economica (lanciato a mano il 30/11 alle 08:55): prima di allora i costi erano gonfiati per ore non ricalcolate.
 - «Ricarico» della Cronostoria = (ricavi − costi) / costi; MLC % della dashboard = (ricavi − costi) / ricavi.
 - Importi e commesse di riferimento: nel file locale `config/note_verifiche.local.md` (non su git: copialo a mano dal Mac di lavoro precedente, insieme a `config/verifica_sql.local.json`).

@@ -271,9 +271,9 @@ function dettaglio(c,S,f){
   var st=schedaTeam(c); if(st){ var dcols2=dc.querySelector(".dcols"); if(dcols2) dcols2.insertAdjacentHTML("beforebegin",st); else dc.insertAdjacentHTML("beforeend",st); }
   var cb=document.getElementById("capo-var-on");
   if(cb) cb.addEventListener("change",function(){ VAR_ON=cb.checked; var t=document.getElementById("capo-testa"); if(t) t.outerHTML=costruisciTesta(c,S,f,VAR_ON); decora(dc); });
-  /* via il tecnico: differenze con il Prospetto di Mago e segnalazioni che il capo non può correggere */
+  /* via il tecnico: segnalazioni tecniche che il capo non può correggere */
   dc.querySelectorAll(".avviso").forEach(function(a){ a.remove(); });
-  var tec=["Costi dai documenti diversi","Fatturato del Prospetto diverso","Documenti con data impossibile","Chiuse senza data"];
+  var tec=["Documenti con data impossibile","Chiuse senza data"];
   dc.querySelectorAll(".dcard li").forEach(function(li){ if(tec.some(function(t){return li.textContent.indexOf(t)===0;})) li.remove(); });
   dc.querySelectorAll(".dcard").forEach(function(d){ var h=d.querySelector("h3"); if(h&&/^Segnalazioni/.test(h.textContent)&&!d.querySelector("li")) d.remove(); });
   decora(dc);

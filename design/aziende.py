@@ -33,7 +33,7 @@ def vesti_commesse(html, azienda):
     if azienda != "icem":
         return html
     avviso = ('<div style="background:var(--att-bg,#fdf0d5);color:var(--att,#9a5b00);padding:.45rem 1rem;font-size:.9rem">'
-              '⚠︎ <strong>ICEM, prima versione:</strong> importi letti da Mago e non ancora confrontati con i Prospetti Margine Economico.</div>')
+              '⚠︎ <strong>ICEM, prima versione:</strong> importi letti da Mago, ancora da verificare.</div>')
     return html.replace("<body>", '<body class="icem">' + avviso, 1)
 
 

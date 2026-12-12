@@ -1,5 +1,5 @@
 {
-  "_nota": "Differenze di ICEM rispetto a soglie.json (regole indicate il 03/12/2026). Importi NON ancora confrontati con prospetti di Mago.",
+  "_nota": "Differenze di ICEM rispetto a soglie.json (regole indicate il 03/12/2026).",
   "clienti_interni_codici": [],
   "prefissi_economia": ["IM", "IL", "IF", "IR"],
   "api_url": "",

@@ -403,7 +403,7 @@ class Tools:
                 + (f"Fatture di acconto: {'; '.join(f'{_data(a[0])} {a[1]} {_eur(a[3])}' for a in c['acconti'])} · "
                    f"acconti non ancora stornati in una fattura finale: {_eur(c.get('acconti_da_stornare'))}\n" if c.get("acconti") else "")
                 + f"Ore lavorate: {c.get('ore_lavorate') or 0:.0f}\nCosti per tipologia:\n{t}\n"
-                f"Costi del Prospetto Margine Economico di Mago: {_eur(c.get('costi_riepilogo'))}\nFatture emesse ({len(f)}"
+                f"Fatture emesse ({len(f)}"
                 + (", ultime 12" if len(f) > 12 else "") + f"):\n{ff}\n"
                 + self._incassi_dettaglio(c)
                 + f"Segnalazioni: {', '.join(c['anomalie']) or 'nessuna'}")

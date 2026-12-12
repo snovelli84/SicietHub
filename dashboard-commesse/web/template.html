@@ -189,7 +189,6 @@ body.bloccato header,body.bloccato main,body.bloccato footer{display:none}
     <button role="tab" data-p="capi" aria-selected="false">Capi commessa</button>
     <button role="tab" data-p="dettaglio" aria-selected="false">Dettaglio commesse</button>
     <button role="tab" data-p="qualita" aria-selected="false">Qualità dati</button>
-    <button role="tab" data-p="carica" aria-selected="false">Carica dati</button>
   </nav>
   <div class="vista"><div class="in">
     <strong>Mostra:</strong>
@@ -306,33 +305,10 @@ body.bloccato header,body.bloccato main,body.bloccato footer{display:none}
   <div id="qual"></div>
 </section>
 
-<section id="p-carica" hidden>
-  <h2>Carica dati aggiornati</h2>
-  <p class="nota">Carica i file esportati da Mago4: per ogni capo commessa il prospetto totale (HTML/XML), poi i PDF aggiornati. Si può aggiornare anche un solo file: quelli non caricati restano come sono. I file vengono letti nel tuo browser; sul servizio va solo il risultato, cifrato.</p>
-  <div id="up-stato" class="avviso"></div>
-  <h3 style="margin-top:1rem">Prospetti Margine Economico per capo commessa</h3>
-  <div class="griglia slots" id="up-capi"></div>
-  <h3 style="margin-top:1rem">PDF e altri file</h3>
-  <div class="griglia slots" id="up-altri"></div>
-  <div class="card" style="margin-top:1rem">
-    <h3>1. Controlla</h3>
-    <div class="filtri"><button class="btn" id="up-elabora" type="button" disabled>Elabora e controlla</button><span class="nota" id="up-prog"></span></div>
-    <div id="up-esito"></div>
-  </div>
-  <div class="card" style="margin-top:1rem" id="up-pubblica-box" hidden>
-    <h3>2. Usa o pubblica</h3>
-    <div class="filtri">
-      <button class="btn sec" id="up-applica" type="button">Usa in questa sessione (anteprima)</button>
-      <label>Password di caricamento <input type="password" id="up-pw" autocomplete="off" placeholder="PASSWORD_CARICO del servizio"></label>
-      <button class="btn" id="up-pubblica" type="button">Pubblica per tutti</button>
-    </div>
-    <p class="nota" id="up-msg" role="status"></p>
-  </div>
-</section>
 </main>
 <dialog id="dett" aria-labelledby="dett-t"><div class="dh"><div><h2 id="dett-t"></h2><div class="sub" id="dett-s"></div></div><button type="button" id="dett-x" aria-label="Chiudi il dettaglio">Chiudi ✕</button></div><div class="dc" id="dett-c"></div></dialog>
 <dialog id="cf" aria-labelledby="cf-t"><div class="dh"><div><h2 id="cf-t"></h2><div class="sub" id="cf-s"></div></div><button type="button" id="cf-x" aria-label="Chiudi il cash flow">Chiudi ✕</button></div><div class="dc" id="cf-c"></div></dialog>
-<footer class="nota" id="fonte" style="max-width:var(--largo);margin:0 auto;padding:1rem">Fonte: esportazioni Mago4 (Prospetto Margine Economico, Elenco Commesse, Ordini da cliente). Commesse in economia (SM, SL, SF) escluse. Costi diretti dal Prospetto Margine Economico.<br><strong>Versione __VERSIONE__</strong> · dati aggiornati al <span id="ver-agg"></span></footer>
+<footer class="nota" id="fonte" style="max-width:var(--largo);margin:0 auto;padding:1rem">Fonte: database Mago4 (SQL Server), lettura diretta in sola lettura. Commesse in economia (SM, SL, SF) escluse. Ricavi dal riepilogo di Mago; costi dai documenti (come la Cronostoria).<br><strong>Versione __VERSIONE__</strong> · dati aggiornati al <span id="ver-agg"></span></footer>
 
 <script>
 /*CHART*/</script>
@@ -345,7 +321,6 @@ function pdfFattura(f,testo){ /* scheda fattura (righe e PDF da Mago), solo nell
 <script>
 /*DATI*/
 </script>
-<script>/*MOTORE*/</script>
 <script>
 const Cripto = {
   b64: (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0)),
@@ -373,7 +348,7 @@ const Cripto = {
 <script>
 function avvia(payload, PW){
 "use strict";
-let DATI = payload.dati, SORG = payload.sorgenti;
+let DATI = payload.dati;
 const S = DATI.soglie, API = (S.api_url || "").replace(/\/+$/, "");
 let TUTTE = DATI.commesse;
 let C = [], aperte = [], chiuse = [], corrente = "cruscotto";
@@ -433,7 +408,7 @@ function intestazioneDati(fonte){ const e = !fonte && DATI.riconciliazione.estra
 intestazioneDati("");
 
 /* ---------- navigazione ---------- */
-const sezioni = ["cruscotto","passato","futuro","incassi","tipologie","capi","dettaglio","qualita","carica"];
+const sezioni = ["cruscotto","passato","futuro","incassi","tipologie","capi","dettaglio","qualita"];
 const visti=new Set();
 function vai(p){
   if(!sezioni.includes(p)) p="cruscotto";
@@ -578,7 +553,7 @@ function serie(modo){
     const da = (()=>{const [y,m]=mo.split("-").map(Number); const d=new Date(y,m-1-17,1); return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0");})();
     labels=[...tutti].filter(m=>m>=da).sort();
     pas=labels.map(m=>m<=mo?(P[m]||0):null); fut=labels.map(m=>m>=mo?(F[m]||0):null);
-    $("#nota-serie").textContent="Ultimi 18 mesi e mesi futuri. Passato: fatturato per data di fattura (dove la lista fatture coincide col Prospetto), altrimenti per data di consegna degli ordini. Futuro: residuo delle commesse aperte distribuito in parti uguali fino all'ultima consegna prevista (o 6 mesi): è una stima.";
+    $("#nota-serie").textContent="Ultimi 18 mesi e mesi futuri. Passato: fatturato per data di fattura (dove la lista fatture coincide con il fatturato), altrimenti per data di consegna degli ordini. Futuro: residuo delle commesse aperte distribuito in parti uguali fino all'ultima consegna prevista (o 6 mesi): è una stima.";
   } else {
     const ag={p:{},f:{}}; Object.entries(P).forEach(([m,v])=>ag.p[m.slice(0,4)]=(ag.p[m.slice(0,4)]||0)+v);
     Object.entries(F).forEach(([m,v])=>ag.f[m.slice(0,4)]=(ag.f[m.slice(0,4)]||0)+v);
@@ -781,9 +756,7 @@ const ANOM = {
   in_perdita:["In perdita","Costi diretti maggiori dei ricavi."],
   aperta_senza_ordini:["Aperte senza ordini cliente","Nessun ordine cliente registrato per la commessa: residuo non calcolabile."],
   fatturato_oltre_ordini:["Fatturato oltre gli ordini","Fatturato registrato sugli ordini maggiore del totale ordinato (oltre la soglia): può essere legittimo se ci sono fatture non coperte da ordine."],
-  fatture_discordanti:["Fatturato del Prospetto diverso dalle fatture emesse in lista","La «Lista fatture emesse» contiene solo le fatture immediate: differenze possono dipendere da altri tipi di fattura, note di credito o fatture registrate su altre commesse. Non è necessariamente un errore."],
   documenti_data_errata:["Documenti con data impossibile","Rapportini o altri documenti con una data fuori scala (es. 1820 o 2105) o prima del 2008: non sono conteggiati nei periodi. Correggendo la data in Mago rientrano da soli."],
-  costi_diversi_dal_prospetto:["Costi dai documenti diversi dal Prospetto di Mago","I costi della dashboard vengono dai documenti (come la Cronostoria). Il riepilogo che alimenta il Prospetto Margine Economico non coincide, oltre la tolleranza: di solito perché non conta le righe di fattura di acquisto di tipo articolo registrate senza bolla di carico, oppure non è stato ricalcolato. Il Prospetto, in questi casi, mostra un margine più alto."],
   dato_da_verificare:["Dato da verificare","Segnalato a mano in config/override.json."],
 };
 function fmtDT(iso){ return iso? iso.slice(8,10)+"/"+iso.slice(5,7)+"/"+iso.slice(0,4)+" "+iso.slice(11,16) : "n.d."; }
@@ -792,25 +765,19 @@ function qualita(){
   if(r.modalita==="sql"){
     const okn=r.verifiche.filter(v=>v.ok).length, fr=r.freschezza;
     if(fr) out.push(`<div class="card"><h3>Aggiornamento del riepilogo di Mago</h3><ul class="liste">
-      <li>${fr.stato==="ok"?badge(["ok","●","Aggiornato"]):badge(["crit","■",fr.stato==="scaduto"?"Non ricalcolato":"Sconosciuto"])} Ultimo ricalcolo dell'analisi economica: <strong>${esc(fmtDT(fr.ricalcolo_il))}</strong>${fr.ritardo_ore!=null?` (${fr.ritardo_ore.toLocaleString("it-IT")} ore fa; allarme oltre ${fr.soglia_ore} ore)`:""}. I ricavi della dashboard (e tutto il Prospetto Margine Economico) leggono questo riepilogo; i costi vengono dai documenti.</li>
+      <li>${fr.stato==="ok"?badge(["ok","●","Aggiornato"]):badge(["crit","■",fr.stato==="scaduto"?"Non ricalcolato":"Sconosciuto"])} Ultimo ricalcolo dell'analisi economica: <strong>${esc(fmtDT(fr.ricalcolo_il))}</strong>${fr.ritardo_ore!=null?` (${fr.ritardo_ore.toLocaleString("it-IT")} ore fa; allarme oltre ${fr.soglia_ore} ore)`:""}. I ricavi della dashboard leggono questo riepilogo; i costi vengono dai documenti.</li>
       <li>${fr.documenti_dopo_ricalcolo.length?badge(["att","▲","Documenti nuovi"]):badge(["ok","●","Nessuno"])} Documenti registrati dopo il ricalcolo: ${fr.documenti_dopo_ricalcolo.length?esc(fr.documenti_dopo_ricalcolo.join(", "))+" (normale durante la giornata: entrano al prossimo ricalcolo)":"nessuno"}.</li>
       <li>${fr.lettura_coerente?badge(["ok","●","Coerente"]):badge(["crit","■","Incoerente"])} Lettura: ${fr.lettura_coerente?"il riepilogo non è cambiato durante l'estrazione":"il riepilogo è cambiato mentre veniva letto: rilanciare l'aggiornamento"}.</li></ul></div>`);
-    out.push(`<div class="card"><h3>Dati letti direttamente da Mago</h3><p class="nota">Estrazione del ${esc(r.estratto_il.slice(8,10)+"/"+r.estratto_il.slice(5,7)+"/"+r.estratto_il.slice(0,4)+" "+r.estratto_il.slice(11,16))}, sola lettura. Controllo automatico su valori noti (Cronostoria e Prospetto Margine Economico): ${badge(okn===r.verifiche.length?["ok","●","Quadra"]:["crit","■","Differenze"])} ${okn}/${r.verifiche.length} corretti.</p>
+    out.push(`<div class="card"><h3>Dati letti direttamente da Mago</h3><p class="nota">Estrazione del ${esc(r.estratto_il.slice(8,10)+"/"+r.estratto_il.slice(5,7)+"/"+r.estratto_il.slice(0,4)+" "+r.estratto_il.slice(11,16))}, sola lettura. Controllo automatico su valori noti (Cronostoria): ${badge(okn===r.verifiche.length?["ok","●","Quadra"]:["crit","■","Differenze"])} ${okn}/${r.verifiche.length} corretti.</p>
       <details><summary>Dettaglio dei controlli</summary><div class="tab-wrap completa"><table><thead><tr><th>Commessa</th><th>Voce</th><th class="n">Atteso</th><th class="n">Ottenuto</th><th>Esito</th></tr></thead><tbody>${r.verifiche.map(v=>`<tr><td>${esc(v.commessa)}</td><td>${esc(v.voce)}</td><td class="n">${eur(v.atteso)}</td><td class="n">${v.ottenuto==null?"—":eur(v.ottenuto)}</td><td>${v.aggiornato?"OK (aggiornato da Mago: commessa aperta)":v.ok?"OK":"<strong class=\"neg\">DIFF</strong>"}</td></tr>`).join("")}</tbody></table></div></details></div>`);
-  } else
-  out.push(`<div class="card"><h3>Riconciliazione dei totali</h3><ul class="liste">
-    <li>${r.prospetti_diff.length?badge(["crit","■","Differenze"]):badge(["ok","●","Quadra"])} Prospetti: ${r.prospetti_ok}/${r.prospetti_tot} controlli (ricavi, costi, fatturato per capo commessa) coincidono con le intestazioni dei prospetti.</li>
-    <li>${r.ordini_diff.length?badge(["crit","■","Differenze"]):badge(["ok","●","Quadra"])} Ordini: ${r.ordini_totali} righe «Totale Commessa» controllate contro la somma delle righe d'ordine${r.ordini_diff.length?`: ${r.ordini_diff.length} differenze (${r.ordini_diff.map(d=>esc(d.codice)).join(", ")})`:""}. ${r.ordini_senza_importi} totali sono stampati senza importi e valgono zero.</li>
-    ${r.responsabili?`<li>${r.responsabili.controlli.every(c=>c.ok)?badge(["ok","●","Quadra"]):badge(["crit","■","Differenze"])} Prospetti per capo vs «Prospetto Margine Responsabili Commessa»: ${r.responsabili.controlli.filter(c=>c.ok).length}/${r.responsabili.controlli.length} prospetti coincidono con una riga del totale responsabili (stessi ricavi, costi e fatturato). Responsabili non esportati (fuori dal perimetro): ${r.responsabili.non_esportati.map(a=>esc(a.nome.replace(/\.+$/,""))).join(", ")||"nessuno"}.</li>`:""}
-    ${r.capi_senza_prospetto.length?`<li>${badge(["att","▲","Dati mancanti"])} Nessun Prospetto Margine Economico per: <strong>${r.capi_senza_prospetto.map(esc).join(", ")}</strong>. Le loro commesse con movimenti non sono nella dashboard finché non viene esportato il prospetto.</li>`:""}
-    <li>${r.v6.stato==="presente"?badge(["att","▲","Da completare"]):badge(["att","▲","Non disponibile"])} Confronto con l'Excel v6: ${esc(r.v6.nota)}</li></ul></div>`);
+  }
   Object.entries(ANOM).forEach(([k,[tit,desc]])=>{
     const L=C.filter(c=>c.anomalie.includes(k)); if(!L.length) return;
     out.push(`<details class="card" ${k==="dato_da_verificare"||L.length<15?"open":""}><summary>${tit} (${L.length})</summary><p class="nota">${desc}</p><div id="q-${k}"></div></details>`);
   });
   const dv=C.filter(c=>c.dato_da_verificare||c.note);
   out.push(`<div class="card"><h3>Note sui dati</h3><ul class="liste">
-    <li><strong>Costi:</strong> ${r.modalita==="sql"?"calcolati dai documenti di Mago (bolle di carico, fatture di acquisto, DDT, ore dei rapportini), come la Cronostoria; il Prospetto Margine Economico può dare costi più bassi.":"derivano sempre dal Prospetto Margine Economico, non dalla Cronostoria."}</li>
+    <li><strong>Costi:</strong> calcolati dai documenti di Mago (bolle di carico, fatture di acquisto, DDT, ore dei rapportini), come la Cronostoria.</li>
     ${dv.map(c=>`<li><strong>${esc(c.codice)}</strong> (${esc(c.cliente)}): ${esc(c.note)}</li>`).join("")}
     <li><strong>Fatture fuori ordine:</strong> lo scostamento tra ricavi e ordini può essere legittimo.</li>
     <li><strong>Escluse dalla dashboard:</strong> ${DATI.escluse.interne||0} commesse interne, ${DATI.escluse.sospese||0} sospese senza movimenti e ${DATI.escluse.capi_non_attivi||0} senza movimenti di capi commessa non più in azienda; commesse in economia (SM, SL, SF) sempre escluse.</li></ul></div>`);
@@ -818,185 +785,6 @@ function qualita(){
   Object.keys(ANOM).forEach(k=>{ const L=C.filter(c=>c.anomalie.includes(k)); if(L.length) tab("q-"+k,L,["codice","descrizione","cliente","capo","stato","ricavi","costi","mlc_pct","ordine","residuo"],{ordina:"ricavi"}); });
 }
 
-
-/* ---------- aggiornamento dati dal browser / dal servizio ---------- */
-function applicaSorgenti(S2, meta, fonte){
-  const res = Motore.costruisci(S2, DATI.soglie, DATI.override || {});
-  SORG = S2;
-  DATI.commesse = res.commesse; DATI.escluse = res.escluse; DATI.riconciliazione = res.riconciliazione;
-  if(meta){ if(meta.aggiornato_al) DATI.aggiornato_al = meta.aggiornato_al; if(meta.oggi) DATI.oggi = meta.oggi; }
-  TUTTE = DATI.commesse;
-  intestazioneDati(fonte);
-  initVista(); applica(); visti.clear(); vai(corrente);
-}
-async function caricaRemoto(){
-  if(!API || !PW) return;
-  try{
-    const r = await fetch(API + "/dati", {cache:"no-store"});
-    if(!r.ok) return;
-    const j = await r.json();
-    if(!j.blob || !j.meta || j.meta.caricato <= (payload.generato||"")) return;
-    const p2 = await Cripto.decifra(j.blob, PW);
-    applicaSorgenti(p2.sorgenti, p2.meta, "caricamento del " + new Date(j.meta.caricato).toLocaleString("it-IT"));
-  }catch(e){ console.warn("Servizio dati non raggiungibile", e); }
-}
-
-/* ---------- CARICA DATI ---------- */
-const UP = { pend:{}, S2:null, res:null };
-const ALTRI = [
-  {id:"elenco", t:"Elenco commesse (PDF con Stato)", h:"«Elenco Commesse per Tipologia» con Stato e date: Standard + Variante, senza Economia.", acc:".pdf"},
-  {id:"lista", t:"Elenco con responsabile (PDF)", h:"Lo stesso elenco nella versione con Resp/Nome: serve per dare un capo alle commesse senza movimenti.", acc:".pdf"},
-  {id:"ordini", t:"Ordini da cliente (PDF)", h:"«Ordini da cliente», dal 01/01/2014 a una data futura.", acc:".pdf"},
-  {id:"fatture", t:"Fatture emesse (PDF)", h:"«Lista fatture emesse» (fatture immediate).", acc:".pdf"},
-  {id:"responsabili", t:"Totali responsabili (HTML/XML)", h:"«Prospetto Margine Responsabili Commessa»: serve solo ai controlli.", acc:".html,.htm,.xml,.txt"},
-];
-const parseHtml = h => new DOMParser().parseFromString(h, "text/html");
-const nomeCapo = tok => { const p = Object.values(SORG.prospetti||{}).find(p=>Motore.capoAttivo(p.capo,[tok])); return p ? p.capo : tok.replace(/\w\S*/g,t=>t[0]+t.slice(1).toLowerCase()); };
-
-function statoSlot(id){
-  const nuovo = UP.pend[id];
-  if(nuovo && nuovo.errore) return [`✖ ${esc(nuovo.errore)}`,"err"];
-  if(nuovo) return [`✔ Pronto: ${esc(nuovo.nomi.join(", "))} — ${esc(nuovo.sintesi)}`,"ok"];
-  if(id.startsWith("capo:")){
-    const L = Object.values(SORG.prospetti||{}).filter(p=>Motore.capoAttivo(p.capo,[id.slice(5)]));
-    return L.length ? [`In uso: ${L.length} file · ricavi ${eur0(L.reduce((a,p)=>a+p.intestazione.ricavi,0))}`,""] : ["Nessun prospetto: carica il file.","err"];
-  }
-  const src = SORG[id];
-  const n = src ? (src.righe||[]).length : 0;
-  return n ? [`In uso: ${nf0.format(n)} righe${src.file?" ("+esc(src.file)+")":""}`,""] : ["Non presente.",""];
-}
-function disegnaSlot(el, id, titolo, aiuto, acc, multi){
-  const [t,cl] = statoSlot(id);
-  el.innerHTML = `<div class="card slot"><h4>${esc(titolo)}</h4>${aiuto?`<div class="nota">${esc(aiuto)}</div>`:""}<div class="st ${cl}" aria-live="polite">${t}</div>
-    <input type="file" accept="${acc}" ${multi?"multiple":""} aria-label="Scegli il file per ${esc(titolo)}" data-slot="${esc(id)}"></div>`;
-  el.querySelector("input").addEventListener("change", e=>gestisciFile(id, [...e.target.files]));
-}
-function carica(){
-  const attivi = (S.perimetro && S.perimetro.capi_attivi) || [];
-  $("#up-capi").innerHTML = attivi.map(t=>`<div data-s="capo:${esc(t)}"></div>`).join("");
-  attivi.forEach(t=>disegnaSlot($(`#up-capi [data-s="capo:${t}"]`), "capo:"+t, nomeCapo(t), t.includes("MORESCHI")?"Se il capo ha più codici responsabile (es. Moreschi) scegli tutti i suoi file insieme.":"", ".html,.htm,.xml,.txt", true));
-  $("#up-altri").innerHTML = ALTRI.map(a=>`<div data-s="${a.id}"></div>`).join("");
-  ALTRI.forEach(a=>disegnaSlot($(`#up-altri [data-s="${a.id}"]`), a.id, a.t, a.h, a.acc, false));
-  const ok = !!PW;
-  $("#up-stato").innerHTML = ok
-    ? `Dati in uso: <strong>${esc(DATI.aggiornato_al)}</strong>. ${API?"Servizio di pubblicazione collegato.":"Servizio di pubblicazione <strong>non ancora configurato</strong>: puoi caricare e controllare i file e usarli in questa sessione, ma non pubblicarli per tutti (vedi README, «Caricamento dati»)."}`
-    : `Questa copia locale non è collegata al servizio: apri la pagina pubblicata (hub.siciet.it/commesse) per caricare file.`;
-  $("#up-elabora").disabled = !Object.keys(UP.pend).length;
-  $("#up-elabora").onclick = elabora;
-  $("#up-applica").onclick = () => { applicaSorgenti(UP.S2, {aggiornato_al:new Date().toLocaleDateString("it-IT"), oggi:new Date().toISOString().slice(0,10)}, "anteprima: dati non pubblicati"); $("#up-msg").textContent="Dati usati solo in questa sessione: ricaricando la pagina tornano quelli pubblicati."; };
-  $("#up-pubblica").onclick = pubblica;
-}
-async function pdfPagine(file, prog){
-  let lib;
-  try{ lib = await import("./lib/pdf.min.mjs"); }
-  catch(e){ throw new Error("Per leggere i PDF apri la pagina pubblicata (https) o da un server: da file locale il browser lo impedisce."); }
-  lib.GlobalWorkerOptions.workerSrc = "./lib/pdf.worker.min.mjs";
-  const doc = await lib.getDocument({data:new Uint8Array(await file.arrayBuffer())}).promise;
-  const out = [];
-  for(let i=1;i<=doc.numPages;i++){
-    const pg = await doc.getPage(i), vp = pg.getViewport({scale:1}), tc = await pg.getTextContent();
-    out.push({items:tc.items.filter(x=>x.str!==undefined).map(x=>({s:x.str,x0:x.transform[4],x1:x.transform[4]+x.width,top:vp.height-x.transform[5]}))});
-    if(prog && i%10===0) prog(i, doc.numPages);
-  }
-  return out;
-}
-function tipoPdf(pagine){
-  const t = pagine.slice(0,2).map(p=>p.items.map(i=>i.s).join(" ")).join(" ");
-  if(/Ordini da cliente/i.test(t)) return "ordini";
-  if(/Fatture immediate|fatture emesse/i.test(t)) return "fatture";
-  if(/Elenco Commesse per Tipologia/i.test(t)) return /\bStato\b/.test(t) ? "elenco" : "lista";
-  return null;
-}
-async function gestisciFile(id, files){
-  const prog = (i,n)=>{ $("#up-prog").textContent = `Lettura PDF: pagina ${i} di ${n}…`; };
-  delete UP.pend[id];
-  if(!files.length){ carica(); return; }
-  try{
-    if(id.startsWith("capo:")){
-      const tok = id.slice(5), voci = [];
-      for(const f of files){
-        const p = Motore.leggiProspetto(await f.text(), parseHtml);
-        if(!Motore.capoAttivo(p.capo,[tok])) throw new Error(`Il file «${f.name}» è del prospetto di ${p.capo}, non di ${nomeCapo(tok)}.`);
-        voci.push({nome:f.name, p});
-      }
-      UP.pend[id] = {tipo:"capo", tok, nomi:voci.map(v=>v.nome), voci,
-        sintesi:`${voci.reduce((a,v)=>a+v.p.righe.length,0)} righe · ricavi ${eur0(voci.reduce((a,v)=>a+v.p.intestazione.ricavi,0))}`};
-    } else {
-      const f = files[0];
-      if(id==="responsabili"){
-        const r = Motore.leggiTotaliResponsabili(await f.text(), parseHtml);
-        if(!r.righe.length) throw new Error("Non sembra il «Prospetto Margine Responsabili Commessa».");
-        UP.pend[id] = {tipo:id, nomi:[f.name], dati:r, sintesi:`${r.righe.length} responsabili`};
-      } else {
-        $("#up-prog").textContent = "Lettura PDF…";
-        const pagine = await pdfPagine(f, prog);
-        const t = tipoPdf(pagine);
-        if(t !== id) throw new Error(`Il file «${f.name}» sembra ${t?`di tipo «${(ALTRI.find(a=>a.id===t)||{}).t}»`:"un PDF non riconosciuto"}, non «${(ALTRI.find(a=>a.id===id)||{}).t}».`);
-        let dati;
-        if(id==="elenco") dati = {righe:Motore.leggiElenco(pagine)};
-        else if(id==="lista") dati = {righe:Motore.leggiLista(pagine)};
-        else if(id==="fatture") dati = {righe:Motore.leggiFatture(pagine)};
-        else { const o = Motore.leggiOrdini(pagine); dati = {righe:o.righe, totali:o.totali, avvisi:o.avvisi, diffPagine:o.diffPagine}; }
-        if(!dati.righe.length) throw new Error("Nessuna riga letta dal PDF.");
-        dati.file = f.name;
-        UP.pend[id] = {tipo:id, nomi:[f.name], dati, sintesi:`${nf0.format(dati.righe.length)} righe`};
-      }
-    }
-  }catch(e){ UP.pend[id] = {errore:e.message, nomi:[]}; }
-  $("#up-prog").textContent = "";
-  UP.res = null; $("#up-esito").innerHTML = ""; $("#up-pubblica-box").hidden = true;
-  const el = $(`[data-s="${CSS.escape(id)}"]`) || $(`[data-s="${id}"]`);
-  disegnaSlot(el, id, id.startsWith("capo:")?nomeCapo(id.slice(5)):ALTRI.find(a=>a.id===id).t, id.startsWith("capo:")?"":(ALTRI.find(a=>a.id===id)||{}).h, id.startsWith("capo:")?".html,.htm,.xml,.txt":(ALTRI.find(a=>a.id===id)||{}).acc, id.startsWith("capo:"));
-  $("#up-elabora").disabled = !Object.values(UP.pend).some(p=>!p.errore);
-}
-function riassunto(C_){
-  const ap = C_.filter(c=>c.stato==="Aperta");
-  return {n:C_.length, aperte:ap.length, ricavi:sum(C_,"ricavi"), mlc:sum(C_,"ricavi")-sum(C_,"costi"), residuo:sum(ap,"residuo"), dc:ap.filter(c=>c.da_chiudere).length};
-}
-function elabora(){
-  const S2 = JSON.parse(JSON.stringify(SORG)); S2.prospetti = S2.prospetti || {};
-  const stamp = new Date().toISOString();
-  for(const [id,p] of Object.entries(UP.pend)){
-    if(p.errore) continue;
-    if(p.tipo==="capo"){
-      for(const k of Object.keys(S2.prospetti)) if(Motore.capoAttivo(S2.prospetti[k].capo,[p.tok])) delete S2.prospetti[k];
-      p.voci.forEach(v=>{ S2.prospetti["web:"+v.nome] = v.p; });
-    } else { S2[p.tipo] = Object.assign({}, p.dati, {caricato:stamp}); }
-  }
-  const res = Motore.costruisci(S2, DATI.soglie, DATI.override || {});
-  UP.S2 = S2; UP.res = res;
-  const a = riassunto(DATI.commesse), b = riassunto(res.commesse), r = res.riconciliazione;
-  const riga = (et, x, y, f=eur0) => `<tr><td>${et}</td><td class="n">${f(x)}</td><td class="n">${f(y)}</td><td class="n ${y-x<0?"neg":""}">${y-x>0?"+":""}${f(y-x)}</td></tr>`;
-  const prob = [];
-  if(r.prospetti_diff.length) prob.push(`${badge(["crit","■","Differenze"])} Prospetti non coerenti con le proprie intestazioni: ${r.prospetti_diff.map(d=>esc(d.capo)+" ("+d.voce+")").join(", ")}`);
-  if(r.ordini_diff.length) prob.push(`${badge(["crit","■","Differenze"])} Ordini: ${r.ordini_diff.length} commesse con righe diverse dai totali stampati`);
-  if(r.responsabili && !r.responsabili.controlli.every(c=>c.ok)) prob.push(`${badge(["att","▲","Attenzione"])} Prospetti non trovati nel totale responsabili: ${r.responsabili.controlli.filter(c=>!c.ok).map(c=>esc(c.capo)).join(", ")}`);
-  if(r.capi_senza_prospetto.length) prob.push(`${badge(["att","▲","Attenzione"])} Mancano i prospetti di: ${r.capi_senza_prospetto.map(esc).join(", ")}`);
-  if(!prob.length) prob.push(`${badge(["ok","●","Quadra"])} Tutti i controlli di riconciliazione sono superati (${r.prospetti_ok}/${r.prospetti_tot} prospetti${r.responsabili?`, ${r.responsabili.controlli.filter(c=>c.ok).length}/${r.responsabili.controlli.length} nel totale responsabili`:""}, ${r.ordini_totali} totali ordini).`);
-  $("#up-esito").innerHTML = `<div class="tab-wrap" style="max-height:none"><table><thead><tr><th>Numero</th><th class="n">Prima</th><th class="n">Dopo</th><th class="n">Differenza</th></tr></thead><tbody>
-    ${riga("Commesse",a.n,b.n,v=>nf0.format(v))}${riga("di cui aperte",a.aperte,b.aperte,v=>nf0.format(v))}${riga("Ricavi",a.ricavi,b.ricavi)}${riga("Margine",a.mlc,b.mlc)}${riga("Residuo da fatturare (aperte)",a.residuo,b.residuo)}${riga("Aperte «da chiudere»",a.dc,b.dc,v=>nf0.format(v))}</tbody></table></div>
-    <ul class="liste" style="margin-top:.75rem">${prob.map(x=>`<li>${x}</li>`).join("")}</ul>`;
-  $("#up-pubblica-box").hidden = false;
-  $("#up-pubblica").disabled = !(API && PW);
-  $("#up-msg").textContent = API ? "" : "Pubblicazione non disponibile: il servizio non è ancora configurato (api_url vuoto).";
-}
-async function pubblica(){
-  const msg = $("#up-msg"), pw = $("#up-pw").value;
-  if(!pw){ msg.textContent = "Inserisci la password di caricamento."; return; }
-  try{
-    msg.textContent = "Cifratura e invio…";
-    const adesso = new Date();
-    const meta = {caricato:adesso.toISOString(), aggiornato_al:adesso.toLocaleDateString("it-IT"), oggi:adesso.toISOString().slice(0,10), file:Object.values(UP.pend).filter(p=>!p.errore).flatMap(p=>p.nomi)};
-    const blob = await Cripto.cifra({sorgenti:UP.S2, meta}, PW);
-    const r = await fetch(API + "/dati", {method:"PUT", headers:{"Content-Type":"application/json","X-Password":pw}, body:JSON.stringify({meta:{caricato:meta.caricato}, blob})});
-    if(r.status===401||r.status===403){ msg.textContent = "Password di caricamento non corretta."; return; }
-    if(!r.ok) throw new Error("risposta " + r.status);
-    applicaSorgenti(UP.S2, meta, "caricamento del " + adesso.toLocaleString("it-IT"));
-    UP.pend = {}; UP.res = null;
-    msg.textContent = "✔ Pubblicato: da ora tutti vedono i dati aggiornati (alla prossima apertura della pagina).";
-    carica(); $("#up-esito").innerHTML = ""; $("#up-pubblica-box").hidden = false; msg.textContent = "✔ Pubblicato: tutti vedranno i dati aggiornati aprendo la pagina.";
-  }catch(e){ msg.textContent = "Pubblicazione non riuscita: " + e.message; }
-}
 
 /* ---------- DETTAGLIO COMMESSA (finestra) ---------- */
 function polar(cx,cy,r,f){ const a=Math.PI*(1-f); return [cx+r*Math.cos(a), cy-r*Math.sin(a)]; }
@@ -1045,8 +833,7 @@ function apriDettaglio(cod){
   const ct=c.costi_tipo||{}, voci=Object.entries(ct), pos=voci.reduce((a,[,v])=>a+Math.max(0,v),0);
   if(voci.length){
     costi=`<div class="dcard"><h3>Costi per tipologia</h3>${voci.map(([n,v])=>`<div class="bar-r"><span>${esc(n)}</span><span class="tr" aria-hidden="true"><i style="width:${pos?Math.max(0,v)/pos*100:0}%"></i></span><span class="am">${eur(v)} · ${pos?pct(v/pos*100):"—"}</span></div>`).join("")}
-      <div class="bar-r"><strong>Totale</strong><span></span><span class="am"><strong>${eur(c.costi)}</strong></span></div>
-      ${c.costi_riepilogo!=null&&Math.abs(c.costi-c.costi_riepilogo)>1?`<p class="avviso">Il Prospetto Margine Economico di Mago riporta costi per ${eur(c.costi_riepilogo)}, cioè ${eur(c.costi-c.costi_riepilogo)} ${c.costi>c.costi_riepilogo?"in meno":"in più"}: di solito righe di fattura di acquisto di tipo articolo registrate senza bolla di carico, oppure riepilogo non ricalcolato.</p>`:""}</div>`;
+      <div class="bar-r"><strong>Totale</strong><span></span><span class="am"><strong>${eur(c.costi)}</strong></span></div></div>`;
   }
   /* andamento mensile */
   const mesi=[...new Set([...Object.keys(c.fm||{}),...Object.keys(c.fm_costi||{})])].sort();
@@ -1128,9 +915,7 @@ $("#dett").addEventListener("click",e=>{ if(e.target===$("#dett")) $("#dett").cl
 $("#dett").addEventListener("close",()=>{ if(charts["ch-dett"]){ charts["ch-dett"].destroy(); delete charts["ch-dett"]; } });
 
 /* ---------- avvio ---------- */
-const render={cruscotto,passato,futuro,incassi,tipologie,capi,dettaglio,qualita,carica};
-if(!SORG){ const b=document.querySelector("nav button[data-p=carica]"); if(b) b.hidden=true; }
-if(DATI.riconciliazione.modalita==="sql"){ const f=document.querySelector("#fonte"); f.innerHTML=f.innerHTML.replace(/Fonte:[^<]*<br>/,"Fonte: database Mago4 (SQL Server), lettura diretta in sola lettura. Commesse in economia (SM, SL, SF) escluse. Ricavi dal riepilogo di Mago; costi dai documenti (come la Cronostoria).<br>"); }
+const render={cruscotto,passato,futuro,incassi,tipologie,capi,dettaglio,qualita};
 if(DATI.riconciliazione.modalita==="sql" && DATI.riconciliazione.freschezza){
   const fr=DATI.riconciliazione.freschezza;
   document.querySelector("#ver-agg").insertAdjacentHTML("afterend"," · riepilogo di Mago ricalcolato il "+esc(fmtDT(fr.ricalcolo_il)));
@@ -1138,8 +923,9 @@ if(DATI.riconciliazione.modalita==="sql" && DATI.riconciliazione.freschezza){
     document.querySelector("header").insertAdjacentHTML("afterend",`<div role="alert" class="nota" style="max-width:var(--largo);margin:.5rem auto;padding:.7rem 1rem;border:2px solid var(--crit,#b00020);border-radius:8px"><strong>■ Dati da non considerare aggiornati.</strong> ${fr.stato==="scaduto"?"L'analisi economica di Mago non viene ricalcolata dal "+esc(fmtDT(fr.ricalcolo_il))+" (soglia: "+fr.soglia_ore+" ore).":fr.stato==="sconosciuto"?"Non risulta la data dell'ultimo ricalcolo dell'analisi economica.":"Il riepilogo è cambiato durante la lettura."} I ricavi potrebbero non includere i movimenti recenti.</div>`);
 }
 initVista(); applica();
+const _cf=/^#cf=([A-Za-z0-9]+)/.exec(location.hash||"");       // link da SICIET Pagamenti: #cf=S2023 apre il cash flow della commessa
 vai((location.hash||"#cruscotto").slice(1));
-caricaRemoto();
+if(_cf) apriCashFlow(_cf[1].toUpperCase());
 }
 </script>
 <script>
