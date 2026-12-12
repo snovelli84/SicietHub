@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SICIET HR · Ferie e permessi</title>
+<link rel="icon" type="image/png" href="/design/logo/favicon-32.png">
+<link rel="stylesheet" href="/design/siciet.css">
+<style>
+[hidden]{display:none!important}
+main{max-width:70rem;margin:0 auto;padding:1rem}
+.barra{display:flex;flex-wrap:wrap;gap:.7rem 1rem;align-items:center;margin:.6rem 0}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
+th,td{border-bottom:1px solid var(--muted);padding:.35rem .5rem;text-align:right;white-space:nowrap}
+th:first-child,td:first-child{text-align:left}
+th{cursor:pointer;user-select:none;text-align:center;background:var(--neutro-bg)}
+th[colspan]{cursor:default}
+.neg{color:var(--att);font-weight:650}
+.alto{color:#b45309;font-weight:650}
+.nota{color:var(--muted);font-size:.9rem}
+small{color:var(--muted)}
+</style>
+</head>
+<body>
+<main>
+<p><a href="./">‹ SICIET HR</a></p>
+<h1>Stato ferie e permessi</h1>
+<p class="nota">Dal prospetto del consulente paghe «Situazione ratei di ferie e permessi». Come nel foglio di calcolo: ore e giorni (8 ore = 1 giorno). Il dato è quello dell'ultimo prospetto caricato.</p>
+<div class="barra">
+<label>Periodo <select id="per"></select></label>
+<label>Cerca <input id="q" placeholder="cognome"></label>
+<label><input type="checkbox" id="sol"> solo da attenzionare</label>
+<button id="esporta" class="btn">Esporta CSV</button><button id="carica" class="btn btn-primary">Carica prospetto (PDF)</button><input type="file" id="f" accept="application/pdf" hidden>
+<span id="msg" class="nota"></span></div>
+<div style="overflow-x:auto"><table><thead>
+<tr><th colspan="11" id="tit" style="text-align:left;font-size:1.05rem"></th></tr>
+<tr><th data-k="nome" rowspan="2">NOMINATIVO</th><th data-k="totg" rowspan="2">TOTALE GIORNI</th><th colspan="4" id="res">Residue</th><th colspan="4">In giorni</th><th data-k="rolg" rowspan="2">TOTALE GIORNI ROL</th></tr>
+<tr><th data-k="ferie">Ferie</th><th data-k="exfest">Perm.Ex-Fs</th><th data-k="par">ROL</th><th data-k="tot">TOT. ORE</th><th>Ferie in giorni</th><th>Permessi in giorni</th><th>ROL in giorni</th><th data-k="totg">TOT. in giorni</th></tr>
+</thead><tbody id="c"></tbody></table></div>
+<p class="nota" id="piede"></p>
+</main>
+<script>
+const $=i=>document.getElementById(i);let dati=null,ord={k:"nome",d:1};
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const f=n=>n==null?"–":n.toLocaleString("it-IT",{minimumFractionDigits:2,maximumFractionDigits:2});
+const g=n=>n==null?"":` <small>(${(n/8).toLocaleString("it-IT",{maximumFractionDigits:1})} g)</small>`;
+async function j(u,o){const r=await fetch(u,o);if(!r.ok){let m="Errore";try{m=(await r.json()).error}catch(e){}throw new Error(m)}return r}
+function righe(){
+  return Object.entries(dati.persone).filter(([n,p])=>p.stato!=="Cess."||true).map(([n,p])=>{const v=p.voci;
+    return {nome:n,ferie:v.ferie?.residuo,ferie_prec:v.ferie?.prec,exfest:v.exfest?.residuo,par:v.par?.residuo,mensile:v.ferie?.mensile,rolg:(v.par?.residuo||0)/8,tot:(v.ferie?.residuo||0)+(v.exfest?.residuo||0)+(v.par?.residuo||0),
+            totg:((v.ferie?.residuo||0)+(v.exfest?.residuo||0)+(v.par?.residuo||0))/8,attenzione:(v.ferie&&(v.ferie.residuo<0||v.ferie.residuo>v.ferie.annuo*1.2))||(v.par&&v.par.residuo<0)}})
+}
+function mostra(){
+  if(!dati||!dati.periodo){$("c").innerHTML="";$("piede").textContent="Nessun prospetto caricato: usa «Carica prospetto (PDF)».";return}
+  const q=$("q").value.toLowerCase(),so=$("sol").checked;
+  let r=righe().filter(x=>x.nome.toLowerCase().includes(q)&&(!so||x.attenzione));
+  r.sort((a,b)=>{const x=a[ord.k]??-1e9,y=b[ord.k]??-1e9;return ord.d*(x>y?1:x<y?-1:0)});
+  const cl=(x,neg)=>x==null?"":x<0?"neg":"";
+  const d=x=>x==null?"":f(x/8);
+  $("c").innerHTML=r.map(x=>`<tr><td>${esc(x.nome)}</td><td><b>${f(x.tot/8)}</b></td><td class="${cl(x.ferie)}">${f(x.ferie)}</td><td class="${cl(x.exfest)}">${f(x.exfest)}</td><td class="${cl(x.par)}">${f(x.par)}</td><td class="${cl(x.tot)}"><b>${f(x.tot)}</b></td><td class="${cl(x.ferie)}">${d(x.ferie)}</td><td class="${cl(x.exfest)}">${d(x.exfest)}</td><td class="${cl(x.par)}">${d(x.par)}</td><td><b>${f(x.tot/8)}</b></td><td class="${cl(x.par)}">${f(x.rolg)}</td></tr>`).join("")+(()=>{const t=r.reduce((a,x)=>({f:a.f+(x.ferie||0),e:a.e+(x.exfest||0),p:a.p+(x.par||0)}),{f:0,e:0,p:0}),T=t.f+t.e+t.p;return `<tr style="font-weight:700"><td>TOT GIORNI ${"SICIET"} (${r.length})</td><td>${f(T/8)}</td><td>${f(t.f)}</td><td>${f(t.e)}</td><td>${f(t.p)}</td><td>${f(T)}</td><td>${f(t.f/8)}</td><td>${f(t.e/8)}</td><td>${f(t.p/8)}</td><td>${f(T/8)}</td><td>${f(t.p/8)}</td></tr>`})();
+  const [aa,mm]=dati.periodo.split("-").map(Number),u=new Date(aa,mm,0).getDate();
+  $("tit").textContent="S.I.C.I.E.T. srl";$("res").textContent="Residue al "+String(u).padStart(2,"0")+"."+String(mm).padStart(2,"0")+"."+aa;
+  $("piede").textContent=`${r.length} dipendenti · prospetto ${dati.periodo}${dati.caricato?" · caricato il "+dati.caricato.slice(0,10).split("-").reverse().join("/"):""}. In rosso i saldi negativi.`;
+}
+async function leggi(p){
+  try{dati=await (await j("api/ferie"+(p?"?periodo="+p:""))).json()}catch(e){$("msg").textContent=e.message;return}
+  $("per").innerHTML=(dati.periodi||[]).map(x=>`<option value="${x}">${x.split("-").reverse().join("/")}</option>`).join("");
+  if(dati.periodo)$("per").value=dati.periodo;mostra();
+}
+$("per").onchange=()=>leggi($("per").value);$("q").oninput=mostra;$("sol").onchange=mostra;
+document.querySelectorAll("th").forEach(t=>t.onclick=()=>{const k=t.dataset.k;ord=ord.k===k?{k,d:-ord.d}:{k,d:1};mostra()});
+$("esporta").onclick=()=>{if(!dati||!dati.periodo)return;
+  const q=$("q").value.toLowerCase(),r=righe().filter(x=>x.nome.toLowerCase().includes(q));
+  const n=x=>x==null?"":String(Math.round(x*100)/100).replace(".",",");
+  const csv=["NOMINATIVO;TOTALE GIORNI;Ferie;Perm.Ex-Fs;ROL;TOT. ORE;Ferie in giorni;Permessi in giorni;ROL in giorni;TOT. in giorni;TOTALE GIORNI ROL"].concat(r.map(x=>[x.nome,n(x.tot/8),n(x.ferie),n(x.exfest),n(x.par),n(x.tot),n(x.ferie/8),n(x.exfest/8),n(x.par/8),n(x.tot/8),n(x.rolg)].join(";"))).join("\r\n");
+  const a=document.createElement("a");a.href=URL.createObjectURL(new Blob(["\ufeff"+csv],{type:"text/csv"}));a.download=`ferie-permessi-${dati.periodo}.csv`;a.click()};
+$("carica").onclick=()=>$("f").click();
+$("f").onchange=async()=>{const file=$("f").files[0];if(!file)return;$("msg").textContent="Leggo il prospetto…";
+  try{const b=new Uint8Array(await file.arrayBuffer());let s="";for(let i=0;i<b.length;i+=8192)s+=String.fromCharCode(...b.subarray(i,i+8192));
+    const r=await (await j("api/ferie",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({pdf:btoa(s)})})).json();
+    $("msg").textContent=`Caricato: ${r.persone} dipendenti, periodo ${r.periodo}.`;await leggi(r.periodo)}
+  catch(e){$("msg").textContent=e.message}$("f").value=""};
+leggi("");
+</script>
+</body>
+</html>

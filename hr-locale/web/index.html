@@ -62,7 +62,7 @@ dt{color:var(--muted)}dd{margin:0;font-variant-numeric:tabular-nums}
 <body>
 <header><div class="top"><h1><span class="lockup"><img alt="" src="/design/logo/mark.png"><span class="rule" aria-hidden="true"></span><img class="scritta" alt="" src="/design/logo/hr.svg"></span><span class="sr">SICIET HR</span></h1>
 <span class="agg" id="agg"></span></div>
-<nav class="schede" role="tablist"><button role="tab" id="t-pan">Panoramica</button><button role="tab" id="t-sch">Scheda dipendente</button><button role="tab" id="t-ana">Anagrafica dipendenti</button><a id="l-paghe" href="paghe" style="align-self:center;margin-left:1rem;font-weight:600" hidden>Scheda paghe →</a></nav></header>
+<nav class="schede" role="tablist"><button role="tab" id="t-pan">Panoramica</button><button role="tab" id="t-sch">Scheda dipendente</button><button role="tab" id="t-ana">Anagrafica dipendenti</button><a id="l-fer" href="ferie" style="align-self:center;margin-left:1rem;font-weight:600" hidden>Ferie e permessi →</a><a id="l-doc" href="documenti" style="align-self:center;margin-left:1rem;font-weight:600" hidden>Documenti →</a><a id="l-paghe" href="paghe" style="align-self:center;margin-left:1rem;font-weight:600" hidden>Scheda paghe →</a></nav></header>
 <main>
 <div class="card barra">
 <label>Mese <select id="mese"></select></label>
@@ -245,6 +245,8 @@ function apri(b,d){badge=b;data=d||"";vista="sch";disegna();scrollTo(0,0)}
 async function stato(scegli){
   const s=await api("/api/stato");
   $("l-paghe").hidden=!s.paghe;
+  $("l-doc").hidden=!s.documenti;
+  $("l-fer").hidden=!s.ferie;
   $("ver").textContent="SICIET HR · versione "+s.versione;
   $("mese").innerHTML=s.mesi.map(m=>`<option value="${m}">${MESI[+m.slice(5)-1]} ${m.slice(0,4)}</option>`).join("");
   if(scegli)$("mese").value=scegli;

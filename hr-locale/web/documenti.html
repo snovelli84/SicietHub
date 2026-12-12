@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SICIET HR · Documenti</title>
+<link rel="icon" type="image/png" href="/design/logo/favicon-32.png">
+<link rel="stylesheet" href="/design/siciet.css">
+<style>
+[hidden]{display:none!important}
+main{max-width:62rem;margin:0 auto;padding:1rem}
+.barra{display:flex;flex-wrap:wrap;gap:.7rem 1rem;align-items:center;margin:.6rem 0}
+select{padding:.4rem;min-width:18rem}
+table{border-collapse:collapse;width:100%}
+th,td{border-bottom:1px solid var(--muted);padding:.35rem .5rem;text-align:left}
+td.n{text-align:right;white-space:nowrap}
+.scad{color:var(--att)}
+.nota{color:var(--muted);font-size:.9rem}
+</style>
+</head>
+<body>
+<main>
+<p><a href="./">‹ SICIET HR</a></p>
+<h1>Documenti delle persone</h1>
+<p class="nota">Da Quartaevo, in sola lettura: documenti personali e attestati dei corsi. Le visite mediche non sono incluse. Ogni scarico viene registrato.</p>
+<div class="barra"><label>Persona <select id="p"></select></label>
+<button id="tutti" class="btn">Seleziona tutti</button>
+<button id="scarica" class="btn btn-primary" disabled>Scarica ZIP (<span id="n">0</span>)</button><span id="msg" class="nota"></span></div>
+<table><thead><tr><th></th><th>Tipo</th><th>File</th><th>Data</th><th>Scadenza</th><th class="n">KB</th></tr></thead><tbody id="c"></tbody></table>
+</main>
+<script>
+const $=i=>document.getElementById(i);let righe=[];
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const it=d=>d?d.split("-").reverse().join("/"):"";
+async function j(u,o){const r=await fetch(u,o);if(!r.ok){let m="Errore";try{m=(await r.json()).error}catch(e){}throw new Error(m)}return r}
+function conta(){const n=document.querySelectorAll("#c input:checked").length;$("n").textContent=n;$("scarica").disabled=!n}
+async function carica(){
+  $("msg").textContent="Carico…";
+  try{righe=await (await j("api/documenti?persona="+encodeURIComponent($("p").value))).json()}catch(e){$("msg").textContent=e.message;return}
+  $("msg").textContent=righe.length?"":"Nessun documento.";
+  const oggi=new Date().toISOString().slice(0,10);
+  $("c").innerHTML=righe.map((r,i)=>`<tr><td><input type="checkbox" data-i="${i}"></td><td>${esc(r.tipo)}${r.origine==="corso"?" <span class=nota>(corso)</span>":""}</td><td>${esc(r.nome)}</td><td>${it(r.data)}</td><td class="${r.scadenza&&r.scadenza<oggi?"scad":""}">${it(r.scadenza)}</td><td class="n">${r.kb}</td></tr>`).join("");
+  document.querySelectorAll("#c input").forEach(x=>x.onchange=conta);conta();
+}
+$("p").onchange=carica;
+$("tutti").onclick=()=>{const c=document.querySelectorAll("#c input"),t=[...c].some(x=>!x.checked);c.forEach(x=>x.checked=t);conta()};
+$("scarica").onclick=async()=>{
+  const ids=[...document.querySelectorAll("#c input:checked")].map(x=>righe[x.dataset.i].id);
+  $("msg").textContent="Preparo lo ZIP…";
+  try{const r=await j("api/documenti-zip",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({persona:$("p").value,ids})});
+    const b=await r.blob(),a=document.createElement("a");a.href=URL.createObjectURL(b);
+    a.download=($("p").selectedOptions[0].textContent.split(" (")[0].replace(/\W+/g,"_"))+"_documenti.zip";a.click();$("msg").textContent="Scaricato.";
+  }catch(e){$("msg").textContent=e.message}};
+(async()=>{try{const ps=await (await j("api/documenti")).json();
+  $("p").innerHTML=ps.map(p=>`<option value="${esc(p.cod)}">${esc(p.cognome)} ${esc(p.nome)} (${p.n})</option>`).join("");carica()}
+  catch(e){$("msg").textContent=e.message}})();
+</script>
+</body>
+</html>
