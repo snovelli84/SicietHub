@@ -885,8 +885,8 @@ const CF_VOCI=[
   Object.assign({id:"cb",n:"Consumo dei mezzi a benzina",u:"l/100 km"},rappDi("benzina")),
   {id:"kme",n:"Km percorsi – auto elettrica",u:"km",f:i=>{const k=kmMese(i);return k&&k.elettrico!=null?k.elettrico:null}},
   {id:"su",n:"Contatore interno – capannone uffici",u:"kWh",f:i=>lSubMese("uffici",i)},
-  {id:"so1",n:"Contatore interno – officina elettrica 1",u:"kWh",f:i=>lSubMese("off1",i)},
-  {id:"so2",n:"Contatore interno – officina elettrica 2",u:"kWh",f:i=>lSubMese("off2",i)},
+  {id:"so1",n:"Contatore interno – capannone officine (al netto della colonnina)",u:"kWh",f:i=>lSubMese("off1",i,true)},
+  {id:"so2",n:"Contatore interno – colonnina elettrica",u:"kWh",f:i=>lSubMese("off2",i)},
   {id:"cel",n:"Costo elettricità (€ imponibile)",u:"€",f:mcost("elettrico")},
   {id:"cgas",n:"Costo gas (€ imponibile)",u:"€",f:mcost("gas")},
   {id:"ccarb",n:"Costo carburanti (€ imponibile)",u:"€",f:i=>{const l=["gasolio","benzina","HVO","AdBlue"].map(v=>mcost(v)(i)).filter(x=>x!=null);return l.length?l.reduce((a,b)=>a+b,0):null}}
@@ -1385,7 +1385,7 @@ function salvaMese(){
 const LIMP=[["i20","Impianto 19,95 kWp"],["i30","Impianto 29,75 kWp"]],LGRP=[["prod","Produzione"],["pprel","Prelievo (contatore di produzione)"],["imm","Immissione"],["prel","Prelievo (contatore di immissione)"]];
 /* i 4 contatori, come sul foglio di lettura: per ogni impianto quello di PRODUZIONE e quello di IMMISSIONE, ognuno con prelievo e produzione/immissione */
 const LCONT=[{n:"Contatore PRODUZIONE",righe:[["pprel","Prelievo"],["prod","Produzione"]]},{n:"Contatore IMMISSIONE",righe:[["prel","Prelievo"],["imm","Immissione"]]}];
-const LSUB=[["uffici","Capannone uffici"],["off1","Officina elettrica 1"],["off2","Officina elettrica 2"]];
+const LSUB=[["uffici","Capannone uffici"],["off1","Capannone Officine"],["off2","Colonnina elettrica"]];
 const lMese=(A,M)=>D.letture_fv.find(r=>r.anno===A&&r.mese===M)||null;
 const lPrevRec=r=>{const i=r.anno*12+r.mese-2;return lMese(Math.floor(i/12),i%12+1)};
 const ok3=a=>Array.isArray(a)&&a.length===3&&a.every(x=>typeof x==="number");
@@ -1422,7 +1422,9 @@ function lSub(r,k){
   const pm=r.anno*12+r.mese-2,a=lSubVal(k,eomIso(r.anno,r.mese)),b=lSubVal(k,eomIso(Math.floor(pm/12),pm%12+1));
   return a!=null&&b!=null&&a>=b?a-b:null;
 }
-const lSubMese=(k,i)=>{const r=lMese(Math.floor(i/12),i%12+1);return r?lSub(r,k):null};
+/* la colonnina (off2) è a defalco del capannone officine (off1): il contatore del capannone la comprende, quindi il consumo proprio è off1 − off2 */
+const lSubNetto=(r,k)=>{const v=lSub(r,k);if(k!=="off1"||v==null)return v;const c=lSub(r,"off2");return c==null?v:Math.max(0,v-c)};
+const lSubMese=(k,i,netto)=>{const r=lMese(Math.floor(i/12),i%12+1);return r?(netto?lSubNetto(r,k):lSub(r,k)):null};
 /* confronto delle letture con i dati di E-Distribuzione e con le bollette */
 function lControlli(r){
   const c=lCalc(r),f=trova("fv",r.anno,r.mese),f3=trova("fv30",r.anno,r.mese),b=trovaV("elettrico",r.anno,r.mese),out=[];
@@ -1628,7 +1630,7 @@ function vLett(){
     <div id="lAnt" style="margin-top:10px"></div>
     <div class="tools" style="margin-top:10px"><button class="btn primary" id="lSalva">Salva la lettura</button></div></div>
   <div class="grid wide" style="margin-top:14px">${box("lc1","Consumo dei contatori interni (kWh al mese)","Differenza tra una lettura e la precedente")}${box("lc2","Quota dei consumi della sede misurata dai contatori interni (%)","Contatori interni / (prelievo + autoconsumo FV): il resto non è misurato")}</div>
-  <div class="card" style="margin-top:14px"><h2>Letture registrate (${L.length})</h2><div class="scroll"><table><thead><tr><th class="l">Mese (valori a fine mese)</th><th>Produzione 19,95 kWp</th><th>Produzione 29,75 kWp</th><th>Autoconsumo 19,95 kWp</th><th>Prelievo sede</th><th>Prelievo contatori di produzione (20 kW · 30 kW)</th><th>Uffici</th><th>Officina 1</th><th>Officina 2</th><th class="l">Confronto con E-Distribuzione e bollette</th><th></th></tr></thead><tbody>${righe||'<tr><td class="l" colspan="11">Nessuna lettura registrata.</td></tr>'}</tbody></table></div>
+  <div class="card" style="margin-top:14px"><h2>Letture registrate (${L.length})</h2><div class="scroll"><table><thead><tr><th class="l">Mese (valori a fine mese)</th><th>Produzione 19,95 kWp</th><th>Produzione 29,75 kWp</th><th>Autoconsumo 19,95 kWp</th><th>Prelievo sede</th><th>Prelievo contatori di produzione (20 kW · 30 kW)</th><th>Uffici</th><th>Capannone Officine</th><th>Colonnina elettrica</th><th class="l">Confronto con E-Distribuzione e bollette</th><th></th></tr></thead><tbody>${righe||'<tr><td class="l" colspan="11">Nessuna lettura registrata.</td></tr>'}</tbody></table></div>
   <p class="muted" style="margin-top:8px">kWh. Il confronto segnala uno scarto superiore all'1% (e a 20 kWh) tra le letture e i dati di E-Distribuzione o la bolletta dello stesso mese. Il consumo dei contatori interni si calcola solo se è registrata anche la lettura del mese prima.</p></div>`;
 }
 function lDaForm(){
@@ -1689,8 +1691,8 @@ function dLett(){
   if(!D.letture_fv.length)return;
   const c=COL(),L=D.letture_fv,lab=r=>MESI[r.mese-1].slice(0,3)+" "+String(r.anno).slice(2);
   const ls=L.filter(r=>LSUB.some(([k])=>lSub(r,k)!=null));
-  chart("lc1",{type:"bar",data:{labels:ls.map(lab),datasets:LSUB.map(([k,nm],j)=>({label:nm,data:ls.map(r=>lSub(r,k)),backgroundColor:c[j]}))},options:{scales:{x:{stacked:true,ticks:{maxTicksLimit:14}},y:{stacked:true,title:{display:true,text:"kWh"}}}}});
-  const q=L.map(r=>{const t=lCalc(r).i20.tot,s=LSUB.map(([k])=>lSub(r,k));return{r,p:t&&s.every(x=>x!=null)?s.reduce((a,b)=>a+b,0)/t*100:null}}).filter(x=>x.p!=null);
+  chart("lc1",{type:"bar",data:{labels:ls.map(lab),datasets:LSUB.map(([k,nm],j)=>({label:nm,data:ls.map(r=>lSubNetto(r,k)),backgroundColor:c[j]}))},options:{scales:{x:{stacked:true,ticks:{maxTicksLimit:14}},y:{stacked:true,title:{display:true,text:"kWh"}}}}});
+  const q=L.map(r=>{const t=lCalc(r).i20.tot,s=LSUB.map(([k])=>lSubNetto(r,k));return{r,p:t&&s.every(x=>x!=null)?s.reduce((a,b)=>a+b,0)/t*100:null}}).filter(x=>x.p!=null);
   chart("lc2",{type:"line",data:{labels:q.map(x=>lab(x.r)),datasets:[{label:"% misurata",data:q.map(x=>x.p),borderColor:c[1],backgroundColor:c[1],tension:.25,pointRadius:2}]},options:{plugins:{legend:{display:false}},scales:{x:{ticks:{maxTicksLimit:14}},y:{min:0,max:100,title:{display:true,text:"%"}}}}});
 }
 
