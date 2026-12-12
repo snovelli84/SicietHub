@@ -42,10 +42,10 @@ dl.dati{display:grid;grid-template-columns:max-content 1fr;gap:.25rem .9rem;marg
 .quota{border:1px solid var(--line);border-radius:8px;padding:.6rem .8rem;margin-bottom:.6rem}
 .storia li{margin:.2rem 0} pre.corpo-mail{white-space:pre-wrap;font:inherit;font-size:.85rem;margin:.3rem 0 0;color:var(--muted)}
 @media (max-width:640px){main{padding:.6rem}}
-</style>
+.cassa-c{margin:.5rem 0;padding:.5rem .7rem;border:1px solid var(--line,#ddd);border-radius:8px}.cassa-t{width:100%;max-width:32rem;margin-top:.4rem;border-collapse:collapse;font-size:.9em}.cassa-t td{padding:.1rem .8rem .1rem 0}.cassa-t td.n{text-align:right;font-variant-numeric:tabular-nums}.cassa-t .neg{color:#b42318}\n</style>
 </head>
 <body>
-<header><div class="top"><h1><span class="lockup"><img alt="" src="/design/logo/mark.png"><span class="rule" aria-hidden="true"></span><img class="scritta" alt="" src="/design/logo/pagamenti.svg"></span><span class="sr">SICIET Pagamenti Fornitori</span></h1><span class="agg" id="agg"></span>
+<header><div class="top"><h1><span class="lockup"><img alt="" src="/design/logo/mark.png"><span class="rule" aria-hidden="true"></span><img class="scritta" alt="" src="/design/logo/pagamenti.svg"></span><span class="sr">SICIET Pagamenti Fornitori</span></h1><a href="/guida.pdf" target="_blank" rel="noopener" title="Apri la guida in PDF" style="margin-left:auto;margin-right:.8rem;font-weight:600">📘 Guida</a><span class="agg" id="agg"></span>
   <label class="comandi">Chi sei <select id="chi"><option value="">— scegli —</option></select></label>
   <button type="button" class="pulsante vuoto" id="b-mail" hidden>Registro mail</button>
   <button type="button" class="pulsante vuoto" id="b-forn" hidden>Documenti fornitori</button>
@@ -175,11 +175,27 @@ async function apri(id){
     j.righe.map(x=>`<tr><td>${x.riga}</td><td>${esc(x.tipo)}</td><td class="lungo">${esc(x.descrizione)}</td><td>${esc(x.articolo)}</td><td>${esc(x.um)}</td><td class="n">${x.quantita?nf2.format(x.quantita):""}</td><td class="n">${x.prezzo?eur(x.prezzo):""}</td><td>${esc(x.sconto)}</td><td class="n">${x.imponibile?eur(x.imponibile):""}</td><td>${esc(x.commessa)}</td><td>${esc(x.ordine)}${x.posizione_ordine?" / "+x.posizione_ordine:""}</td><td>${esc(x.bolla)}</td></tr>`).join("")}</tbody>
     <tfoot><tr><td colspan="8"><strong>Totali</strong></td><td class="n"><strong>${eur(j.imponibile)}</strong></td><td colspan="3">IVA ${eur(j.iva)} · totale ${eur(j.totale)}</td></tr></tfoot></table></div>`;
 }
+function linkCashFlow(cod){ const h=location.hostname, p=location.port;      // SICIET Commesse: dall'HUB (8443 -> 8441) o in rete interna (8082 -> 8080)
+  const base=p==="8443"?`https://${h}:8441/`:p==="8082"?`http://${h}:8080/`:"https://"+h+":8441/"; return base+"#cf="+encodeURIComponent(cod); }
+function cassaHtml(q){ const c=q.cassa; if(!c||c.esito==="nd") return "";
+  const E={ok:["verde","💶 Cassa della commessa sufficiente"],attesa:["giallo","⏳ Cassa non sufficiente oggi: si copre con gli incassi in arrivo"],no:["rosso","⚠️ Cassa della commessa insufficiente"]}[c.esito];
+  const spiega={ok:"La commessa ha incassato più di quanto ha già pagato e può pagare questa fattura.",
+    attesa:"Oggi la commessa non ha abbastanza incassi per pagarla: serve che il cliente paghi quanto ancora dovuto."+(c.scaduto_clienti>0?" Di questo, "+eur0(c.scaduto_clienti)+" è già scaduto.":""),
+    no:"Anche contando tutti gli incassi ancora attesi, la commessa non copre i pagamenti in arrivo."}[c.esito];
+  return `<div class="cassa-c"><span class="etichetta ${E[0]}">${E[1]}</span> <span class="muto">${spiega}</span>
+    <table class="cassa-t"><tr><td>Incassato dal cliente</td><td class="n">${eur0(c.incassato)}</td></tr>
+    <tr><td>Già pagato (fornitori e personale)</td><td class="n">− ${eur0(c.uscite)}</td></tr>
+    <tr><td><strong>Cassa della commessa oggi</strong></td><td class="n"><strong>${eur0(c.cassa)}</strong></td></tr>
+    <tr><td>Questa fattura (quota IVA compresa)</td><td class="n">− ${eur0(c.importo)}</td></tr>
+    <tr><td><strong>Cassa dopo il pagamento</strong></td><td class="n ${c.dopo<0?"neg":""}"><strong>${eur0(c.dopo)}</strong></td></tr>
+    <tr class="muto"><td>Ancora da incassare dal cliente${c.scaduto_clienti>0?" (di cui scaduto "+eur0(c.scaduto_clienti)+")":""}</td><td class="n">${eur0(c.da_incassare)}</td></tr>
+    <tr class="muto"><td>Altri pagamenti in arrivo sulla commessa</td><td class="n">− ${eur0(c.altri_pagamenti)}</td></tr></table>
+    <p style="margin:.5rem 0 0"><a class="pulsante vuoto" href="${esc(linkCashFlow(q.commessa))}" target="_blank" rel="noopener">📈 Cash flow completo della commessa (SICIET Commesse)</a></p></div>`; }
 function sezioneAutorizzazione(f){
   const c=chi(), sotto=f.stato==="sotto_soglia", A=D.autorizzazioni;
   let h=sotto?`<p class="muto">Importo sotto la soglia di ${eur0(D.impostazioni.soglia_euro)}: l'autorizzazione non è richiesta.</p>`:"";
   if(!sotto) h+=f.commesse.map(q=>{ const d=q.decisione, mia=c&&c===q.responsabile;
-    return `<div class="quota"><strong>${esc(q.commessa||"senza commessa")}</strong> · ${esc(q.responsabile)} · quota imponibile della fattura ${eur(q.imponibile)}<br>
+    return `<div class="quota"><strong>${esc(q.commessa||"senza commessa")}</strong> · ${esc(q.responsabile)} · quota imponibile della fattura ${eur(q.imponibile)}<br>${cassaHtml(q)}
       ${d?`${d.esito==="autorizzata"?'<span class="etichetta verde">autorizzata</span>':'<span class="etichetta rosso">non autorizzata</span>'} da ${esc(d.chi)} il ${esc(d.quando.replace("T"," ").slice(0,16))}${d.motivo?` · motivo: <strong>${esc(d.motivo)}</strong>`:""}${d.nota?` · «${esc(d.nota)}»`:""}`:'<span class="etichetta giallo">da valutare</span>'}
       ${mia?`<div class="decidi" data-q="${esc(q.commessa)}"><div class="comandi"><button type="button" class="pulsante verde" data-es="autorizzata">✅ Autorizzo</button><button type="button" class="pulsante rosso" data-es="non_autorizzata">❌ Non autorizzo</button>${d?'<span class="muto">puoi cambiare la decisione</span>':""}</div>
         <div class="no-aut" hidden><label>Motivo <select class="motivo"><option value="">— scegli —</option>${A.motivi.map(m=>`<option>${esc(m)}</option>`).join("")}</select></label>

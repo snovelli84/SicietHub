@@ -29,6 +29,7 @@ from pagamenti import decisioni as DEC
 from pagamenti import documenti as DOC
 from pagamenti import quartaevo as QTE
 from pagamenti import contratti as CTR
+from pagamenti import cassa as CASSA
 
 RADICE = Path(__file__).resolve().parent
 DATI, WEB = RADICE / "data", RADICE / "web"
@@ -214,6 +215,7 @@ class Gestore(BaseHTTPRequestHandler):
                 if d is None:
                     return self._invia(503, {"errore": "Nessuna estrazione disponibile: eseguire `python -m pagamenti.mago`."})
                 DEC.applica_riassegnazioni(d["fatture"])
+                CASSA.applica(d["fatture"])
                 imp = impostazioni(); d["impostazioni"] = imp
                 dec, amm = DEC.attive(), DEC.ultime_azioni_amm()
                 for f in d["fatture"]:
