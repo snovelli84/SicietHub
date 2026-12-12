@@ -35,9 +35,14 @@ header small{opacity:.85;font-size:.78rem}
 .btn{border:1px solid var(--border);background:var(--card);color:var(--text);border-radius:8px;padding:7px 12px;font-size:.85rem;cursor:pointer}
 header .btn{background:rgba(255,255,255,.15);color:#fff;border-color:rgba(255,255,255,.35)}
 .btn.primary{background:var(--brand);color:#fff;border-color:var(--brand)}
-nav{display:flex;gap:6px;overflow-x:auto;padding:10px 16px;background:var(--card);border-bottom:1px solid var(--border);position:sticky;top:0;z-index:5}
+nav{padding:10px 16px;background:var(--card);border-bottom:1px solid var(--border);position:sticky;top:0;z-index:5}
+nav .main,nav .sub{display:flex;gap:6px;overflow-x:auto}
+nav .sub{margin-top:8px;padding-top:8px;border-top:1px solid var(--border)}
 nav button{border:0;background:var(--chip);color:var(--text);padding:8px 14px;border-radius:999px;font-size:.88rem;white-space:nowrap;cursor:pointer}
-nav button.on{background:var(--brand);color:#fff}
+nav .sub button{background:none;border:1px solid var(--border);padding:5px 12px;font-size:.82rem}
+nav button.on{background:var(--brand);color:#fff;border-color:var(--brand)}
+.heat{border-collapse:collapse;width:100%;font-size:.8rem}.heat td,.heat th{padding:5px 6px;text-align:right;border:1px solid var(--border)}.heat th{background:var(--chip);font-weight:600}.heat td.l,.heat th.l{text-align:left}
+.sev{display:inline-block;border-radius:999px;padding:1px 9px;font-size:.75rem;font-weight:600}.sev.alta{background:var(--err-bg);color:var(--err)}.sev.media{background:var(--warn-bg);color:var(--warn)}
 main{max-width:1200px;margin:0 auto;padding:16px}
 .grid{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(260px,1fr))}
 .grid.wide{grid-template-columns:repeat(auto-fit,minmax(420px,1fr))}
@@ -134,7 +139,14 @@ const SCADENZE=[
   {txt:"Offerta gas «Anno Sicuro Gas» (0,70 €/Smc materia prima)",data:"2026-11-30"},
   {txt:"Condizioni contratto elettrico (prezzo fisso F1/F2/F3)",data:"2027-01-31"}
 ];
-const TABS=[["pan","Panoramica"],["conf","Confronto"],["el","Elettricità"],["gas","Gas"],["acq","Acqua"],["carb","Carburanti"],["emi","Emissioni"],["fv","Fotovoltaico"],["let","Letture contatori"],["inv","Letture ricevute"],["flotta","Flotta"],["mon","Monitoraggio"],["ins","＋ Inserisci mese"],["dati","Dati"],["rif","Riferimenti"],["note","Note e dubbi"]];
+/* cinque sezioni; sotto ognuna le schede (le chiavi delle schede sono quelle di VIEWS) */
+const SEZ=[["pan","Panoramica",["pan"]],
+ ["con","Consumi",["el","fv","gas","acq","carb","flotta"]],
+ ["ana","Analisi e obiettivi",["anom","and","conf","emi","mon"]],
+ ["rac","Raccolta dati",["ins","let","inv","dati"]],
+ ["rif","Riferimenti",["rif","note"]]];
+const SUBN={pan:"Panoramica",el:"Elettricità",fv:"Fotovoltaico",gas:"Gas",acq:"Acqua",carb:"Carburanti",flotta:"Flotta",anom:"Anomalie",and:"Andamento",conf:"Confronto",emi:"Emissioni",mon:"Monitoraggio",ins:"＋ Inserisci mese",let:"Letture contatori",inv:"Letture ricevute",dati:"Archivio dati",rif:"Riferimenti",note:"Note e dubbi"};
+const sezDi=k=>SEZ.find(x=>x[2].includes(k))||SEZ[0],ULT={};
 
 /* ---------- archivio e sincronizzazione ---------- */
 var ENERGIA_CONFIG={
@@ -147,7 +159,7 @@ var ENERGIA_CONFIG={
 };
 const CFG=ENERGIA_CONFIG;
 // Versione della pagina: va aumentata a ogni modifica, così in fondo si vede quale è in uso.
-const VERSIONE="2.8",DATA_VERSIONE="30/11/2026";
+const VERSIONE="2.9",DATA_VERSIONE="12/12/2026";
 const KEY="siciet_energia_data_v1",KP="siciet_energia_pwd",KN="siciet_energia_nome",KQ="siciet_energia_coda";
 const ls={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{localStorage.setItem(k,v);return true}catch(e){return false}},del(k){try{localStorage.removeItem(k)}catch(e){}}};
 const ARR={mensile:"mensili",el:"elettrico_dettaglio",gas:"gas_dettaglio",fv:"fv",fv30:"fv30",acqua:"acqua_fatture",carbtx:"carb_tx",km:"km_mensili",scheda:"monitoraggio"};
@@ -315,9 +327,13 @@ document.getElementById("loginForm").addEventListener("submit",async e=>{
   avvia();
 });
 function buildTabs(){
-  const n=document.getElementById("tabs");
-  n.innerHTML=TABS.map(([k,t])=>`<button data-k="${k}" class="${k===tab?"on":""}">${t}${k==="inv"&&INVII.length?" ("+INVII.length+")":""}</button>`).join("");
-  n.onclick=e=>{const k=e.target.dataset.k;if(k){tab=k;buildTabs();render()}};
+  const n=document.getElementById("tabs"),sz=sezDi(tab),nb=INVII.length;
+  const sub=sz[2].length>1?`<div class="sub">${sz[2].map(k=>`<button data-k="${k}" class="${k===tab?"on":""}">${SUBN[k]}${k==="inv"&&nb?" ("+nb+")":""}</button>`).join("")}</div>`:"";
+  n.innerHTML=`<div class="main">${SEZ.map(x=>`<button data-s="${x[0]}" class="${x===sz?"on":""}">${x[1]}${x[0]==="rac"&&nb?" ("+nb+")":""}</button>`).join("")}</div>`+sub;
+  n.onclick=e=>{const b=e.target.closest("button");if(!b)return;
+    if(b.dataset.s){const x=SEZ.find(q=>q[0]===b.dataset.s);tab=ULT[x[0]]||x[2][0]}
+    else if(b.dataset.k)tab=b.dataset.k;else return;
+    ULT[sezDi(tab)[0]]=tab;buildTabs();render()};
 }
 
 /* ---------- aggregazioni ---------- */
@@ -384,7 +400,9 @@ function vPan(){
     if(g<=90)h.push(`<div class="alert ${g<=14?"err":"warn"}">${g>=0?`<b>Scade tra ${g} giorni</b>`:`<b>Scaduta da ${-g} giorni</b>`} (${new Date(s.data).toLocaleDateString("it-IT")}): ${s.txt}</div>`);
   });
   const el=lastMonth("elettrico"),elOver=D.elettrico_dettaglio.filter(r=>r.kw_fatturata>30&&r.anno>=el.y-1).length;
-  return h.join("")+`
+  let an="";try{const T=trovaAnomalie(),al=T.out.filter(x=>x.alta);
+    an=`<div class="alert ${al.length?"warn":""}" style="${al.length?"":"background:var(--chip);color:var(--text)"}"><b>${T.out.length?T.out.length+" anomalie sui consumi negli ultimi 12 mesi"+(al.length?", "+al.length+" di gravità alta":""):"Nessuna anomalia sui consumi negli ultimi 12 mesi"}.</b> ${al.slice(0,3).map(a=>`${MESI[a.m-1]} ${a.y} · ${esc(SER[a.k].n.replace(/ \(.*/,""))} ${a.diff>0?"▲":"▼"} ${SER[a.k].tipo==="punti"?NF(Math.abs(a.diff),1)+" punti":NF(Math.abs(a.pc),0)+"%"}`).join(" — ")} <a href="#" data-go="anom">Vedi tutte →</a></div>`}catch(e){console.error(e)}
+  return h.join("")+an+`
   <div class="grid">${kpi("Elettricità","elettrico","kWh")}${kpi("Gas","gas","Smc")}${kpi("Gasolio","gasolio","litri")}${kpi("Benzina","benzina","litri")}${aqKpi()}</div>
   ${elOver?`<div class="alert warn" style="margin-top:12px">Potenza fatturata oltre i 30 kW disponibili in <b>${elOver}</b> mesi dal ${el.y-1}: verificare adeguamento potenza o penali.</div>`:""}
   <h2 class="sec">Consumi annui</h2>
@@ -1828,7 +1846,106 @@ function gasLettDom(){
     saveVoci([{tipo:"base",chiave:"gas_letture",dati:{v:D.gas_letture.filter(r=>r.data!==d).concat([{data:d,lettura:v}]).sort((a,b)=>a.data.localeCompare(b.data))}}]);toast("Lettura salvata");render()};
   document.querySelectorAll(".gLX").forEach(b=>b.onclick=()=>{if(confirm("Eliminare questa lettura?")){saveVoci([{tipo:"base",chiave:"gas_letture",dati:{v:D.gas_letture.filter(r=>r.data!==b.dataset.d)}}]);render()}});
 }
-const VIEWS={pan:[vPan,dPan],conf:[vConf,dConf],el:[vEl,dEl],gas:[vGas,dGas],acq:[vAcq,dAcq],carb:[vCarb,dCarb],fv:[vFv,dFv],let:[vLett,dLett],inv:[vInv,dInv],emi:[vEmi,dEmi],flotta:[vFlotta,()=>{}],mon:[vMon,dMon],ins:[vIns,dIns],dati:[vDati,dDati],rif:[vRif,dRif],note:[vNote,()=>{}]};
+/* ---------- analisi dei consumi: serie, anomalie, andamento ---------- */
+const _edm=()=>{const m={};D.elettrico_dettaglio.forEach(r=>{const k=r.anno*100+r.mese;if(!m[k])m[k]=r});return m};
+const _edv=(y,m,f)=>{const r=_edm()[y*100+m];if(!r)return null;const v=f(r);return v==null||isNaN(v)||!isFinite(v)?null:v};
+const _fvv=(y,m,k)=>{const r=D.fv.find(x=>x.anno===y&&x.mese===m);return r&&r[k]!=null?r[k]:null};
+const _qm=(v,y,m)=>{const r=D.mensili.find(x=>x.vettore===v&&x.anno===y&&x.mese===m);return r&&r.quantita!=null?r.quantita:null};
+const _sub=(k)=>(y,m)=>{if(typeof lMese!=="function")return null;const r=lMese(y,m);return r?(k==="off1"?lSubNetto(r,k):lSub(r,k)):null};
+const _gg=(y,m)=>{const g=(D.gradi_giorno||[]).find(x=>x.anno===y&&x.mese===m);return g&&!g.parziale?g.gg:null};
+/* g = valore del mese; min = scostamento minimo assoluto per segnalare; pct = scostamento minimo in %; tipo "punti" = differenza in punti; agg = come si riassume su più mesi */
+const SER={
+  elettrico:{n:"Elettricità (prelievo dalla rete)",um:"kWh",agg:"somma",min:300,pct:25,g:(y,m)=>_qm("elettrico",y,m)},
+  totale:{n:"Consumo totale della sede (prelievo + autoconsumo FV)",um:"kWh",agg:"somma",min:300,pct:25,g:(y,m)=>_fvv(y,m,"consumo_totale_kwh")},
+  fvprod:{n:"Produzione fotovoltaico 20 kW",um:"kWh",agg:"somma",min:300,pct:25,buonoSu:true,g:(y,m)=>_fvv(y,m,"produzione_kwh")},
+  f3:{n:"Quota di prelievo in fascia F3 (notti e festivi)",um:"%",agg:"media",tipo:"punti",min:6,dec:1,g:(y,m)=>_edv(y,m,r=>r.F3/r.kwh*100)},
+  kw:{n:"Potenza fatturata",um:"kW",agg:"media",min:3,pct:25,dec:1,g:(y,m)=>_edv(y,m,r=>r.kw_fatturata)},
+  prezzo:{n:"Prezzo medio elettricità (imponibile)",um:"€/kWh",agg:"media",min:0.02,pct:15,dec:3,g:(y,m)=>_edv(y,m,r=>r.costo_imponibile/r.kwh)},
+  gas:{n:"Gas",um:"Smc",agg:"somma",min:20,pct:25,g:(y,m)=>_qm("gas",y,m)},
+  gasgg:{n:"Gas per grado giorno (consumo corretto dal clima)",um:"Smc/GG",agg:"media",min:0.12,pct:25,dec:2,g:(y,m)=>{const gg=_gg(y,m),q=_qm("gas",y,m);return gg>=30&&q!=null?q/gg:null}},
+  gasolio:{n:"Gasolio",um:"litri",agg:"somma",min:150,pct:25,minN:2,g:(y,m)=>_qm("gasolio",y,m)},
+  benzina:{n:"Benzina",um:"litri",agg:"somma",min:100,pct:25,minN:2,g:(y,m)=>_qm("benzina",y,m)},
+  uffici:{n:"Contatore interno: capannone uffici",um:"kWh",agg:"somma",min:200,pct:40,g:_sub("uffici")},
+  off1:{n:"Contatore interno: capannone officine (al netto colonnina)",um:"kWh",agg:"somma",min:200,pct:40,g:_sub("off1")},
+  off2:{n:"Contatore interno: colonnina elettrica",um:"kWh",agg:"somma",min:150,pct:40,g:_sub("off2")}
+};
+const _fmtS=(k,v)=>v==null?"n.d.":NF(v,SER[k].dec||0);
+function _fine(){const l=lastMonth("elettrico");return l.y*12+l.m-1}
+function _base(g,y,m,minN=1){const p=[];for(let k=y-1;k>=y-3;k--){const v=g(k,m);if(v!=null)p.push(v)}return p.length>=minN?{b:p.reduce((a,c)=>a+c,0)/p.length,n:p.length}:null}
+/* anomalie degli ultimi 12 mesi: ogni mese è confrontato con la media dello stesso mese dei 3 anni precedenti */
+function trovaAnomalie(){
+  const out=[],ok=[],corti=[],fine=_fine();
+  Object.entries(SER).forEach(([k,d])=>{
+    let visti=0,segn=0,senza=0;
+    for(let i=0;i<12;i++){
+      const t=fine-i,y=Math.floor(t/12),m=t%12+1,v=d.g(y,m);if(v==null)continue;
+      const b=_base(d.g,y,m,d.minN||1);if(!b){senza++;continue}visti++;
+      const diff=v-b.b,pc=d.tipo==="punti"?null:(b.b?diff/b.b*100:null);
+      const sup=d.tipo==="punti"?Math.abs(diff)>=d.min:(pc!=null&&Math.abs(pc)>=d.pct&&Math.abs(diff)>=d.min);
+      if(!sup)continue;segn++;
+      const alta=d.tipo==="punti"?Math.abs(diff)>=2*d.min:Math.abs(pc)>=50;
+      const r=d.nota?null:(k==="fvprod"?D.fv.find(x=>x.anno===y&&x.mese===m):null);
+      const nota=r&&/revamping|guasto|fermo/i.test(r.note||"")?(r.note.match(/[^.;]*(revamping|guasto|fermo)[^.;]*/i)||[""])[0].trim():"";
+      out.push({k,y,m,v,b:b.b,n:b.n,diff,pc,alta,nota,t});
+    }
+    if(visti&&!segn)ok.push(k);if(!visti&&senza)corti.push(k);
+  });
+  out.sort((a,c)=>(c.alta-a.alta)||(c.t-a.t)||(Math.abs(c.pc||c.diff)-Math.abs(a.pc||a.diff)));
+  return{out,ok,corti};
+}
+function vAnom(){
+  const {out,ok,corti}=trovaAnomalie(),al=out.filter(x=>x.alta).length;
+  const riga=a=>{const d=SER[a.k],dir=a.diff>0?"▲":"▼",bad=d.buonoSu?a.diff<0:a.diff>0;
+    return`<tr><td class="l"><span class="sev ${a.alta?"alta":"media"}">${a.alta?"alta":"media"}</span></td><td class="l">${MESI[a.m-1]} ${a.y}</td><td class="l">${esc(d.n)}</td>
+    <td>${_fmtS(a.k,a.v)} ${d.um}</td><td>${_fmtS(a.k,a.b)}</td><td class="${bad?"up":"down"}">${dir} ${d.tipo==="punti"?NF(Math.abs(a.diff),1)+" punti":NF(Math.abs(a.pc),0)+"%"}</td><td class="l muted">${esc(a.nota)}</td></tr>`};
+  return`<div class="grid"><div class="card kpi"><h3>Anomalie negli ultimi 12 mesi</h3><div class="v">${out.length}</div><div class="s">${al} di gravità alta (oltre il 50% o il doppio della soglia)</div></div>
+   <div class="card kpi"><h3>Serie senza anomalie</h3><div class="v">${ok.length} su ${Object.keys(SER).length}</div><div class="s">${ok.length?esc(ok.map(k=>SER[k].n.replace(/ \(.*/,"")).join(", ")):"nessuna"}</div></div></div>
+  <div class="card" style="margin-top:14px"><h2>Cosa si discosta dal solito</h2>
+   <p class="muted" style="margin-bottom:8px">Ogni mese degli ultimi 12 è confrontato con la <b>media dello stesso mese dei tre anni precedenti</b> (dove i dati ci sono). Si segnala se la differenza supera una soglia in % <i>e</i> una soglia assoluta, così i piccoli valori non fanno rumore. ▲ rosso = più del solito (per la produzione fotovoltaica è il contrario). Un valore anomalo non è per forza un errore: va spiegato (cantiere, clima, revamping…).</p>
+   ${out.length?`<div class="scroll"><table><thead><tr><th class="l">Gravità</th><th class="l">Mese</th><th class="l">Misura</th><th>Valore</th><th>Atteso</th><th>Scostamento</th><th class="l">Nota</th></tr></thead><tbody>${out.map(riga).join("")}</tbody></table></div>`:`<p>Nessuna anomalia sopra soglia negli ultimi 12 mesi.</p>`}</div>
+  <p class="muted" style="margin-top:10px">Serie controllate: ${Object.values(SER).map(d=>esc(d.n)).join(" · ")}. Per vedere l'andamento di una serie: scheda <b>Andamento</b>.</p>${corti.length?`<p class="muted" style="margin-top:6px">Storico insufficiente per il confronto (servono almeno 2 anni): ${esc(corti.map(k=>SER[k].n).join(", "))}.</p>`:""}`;
+}
+/* ---------- Andamento ---------- */
+let ANDK="elettrico";
+function _serieMesi(k,da,a){const d=SER[k],o=[];for(let t=da;t<=a;t++){const y=Math.floor(t/12),m=t%12+1;o.push({t,y,m,v:d.g(y,m)})}return o}
+function _agg(k,vals){const d=SER[k],v=vals.filter(x=>x!=null);if(!v.length)return null;const s=v.reduce((a,c)=>a+c,0);return d.agg==="media"?s/v.length:s}
+function vAnd(){
+  const d=SER[ANDK],fine=_fine(),y1=Math.floor(fine/12),m1=fine%12+1;
+  const ult12=_serieMesi(ANDK,fine-11,fine).map(x=>x.v),prec12=_serieMesi(ANDK,fine-23,fine-12).map(x=>x.v);
+  const a12=_agg(ANDK,ult12),p12=_agg(ANDK,prec12),n12=ult12.filter(x=>x!=null).length,np=prec12.filter(x=>x!=null).length;
+  const ytd=_agg(ANDK,_serieMesi(ANDK,y1*12,fine).map(x=>x.v)),ytdp=_agg(ANDK,_serieMesi(ANDK,(y1-1)*12,(y1-1)*12+m1-1).map(x=>x.v));
+  const vm=d.g(y1,m1),vmp=d.g(y1-1,m1);
+  const dl=(a,b)=>a!=null&&b?(d.tipo==="punti"?`<span class="${a>b?"up":"down"}">${a>b?"▲":"▼"} ${NF(Math.abs(a-b),1)} punti</span>`:delta(pct(a,b))):"";
+  const u=d.agg==="media"?"media":"totale";
+  const kp=(t,v,s)=>`<div class="card kpi"><h3>${t}</h3><div class="v">${_fmtS(ANDK,v)} <small style="font-size:.9rem">${d.um}</small></div><div class="s">${s}</div></div>`;
+  // schema anno × mese: colore = scostamento dalla media dello stesso mese negli altri anni
+  const ys=[...new Set(Array.from({length:60},(_,i)=>Math.floor((fine-i)/12)))].filter(y=>_serieMesi(ANDK,y*12,y*12+11).some(x=>x.v!=null)).sort((a,b)=>b-a).slice(0,6);
+  const media={};for(let m=1;m<=12;m++){const v=ys.map(y=>d.g(y,m)).filter(x=>x!=null);media[m]=v.length>=2?v.reduce((a,c)=>a+c,0)/v.length:null}
+  const heat=ys.map(y=>`<tr><th class="l">${y}</th>${Array.from({length:12},(_,i)=>{const m=i+1,v=d.g(y,m);if(v==null)return`<td class="muted">–</td>`;
+    const b=media[m],p=b?(v-b)/Math.abs(b)*100:0,a=Math.min(55,Math.abs(p)*(d.tipo==="punti"?3:1));
+    return`<td style="background:color-mix(in srgb,var(${p>0?"--c2":"--c1"}) ${a.toFixed(0)}%,var(--card))" title="${esc(MESI[i]+" "+y)}: ${_fmtS(ANDK,v)} ${d.um}${b?" · "+(p>0?"+":"")+NF(p,0)+"% sulla media del mese":""}">${_fmtS(ANDK,v)}</td>`}).join("")}</tr>`).join("");
+  const sel=Object.entries(SER).map(([k,x])=>`<option value="${k}" ${k===ANDK?"selected":""}>${esc(x.n)}</option>`).join("");
+  return`<div class="tools"><label>Serie <select id="andS" style="padding:7px 10px;border-radius:8px;border:1px solid var(--border);background:var(--card);color:var(--text);max-width:100%">${sel}</select></label></div>
+  <div class="grid">${kp("Ultimi 12 mesi ("+u+")",a12,(n12<12?n12+" mesi con dati · ":"")+(p12!=null?dl(a12,p12)+" vs i 12 mesi precedenti"+(np<12?" ("+np+" mesi con dati)":""):"nessun confronto"))}
+   ${kp(y1+" da gennaio a "+MESI[m1-1].toLowerCase(),ytd,ytdp!=null?dl(ytd,ytdp)+" vs stesso periodo "+(y1-1):"nessun confronto")}
+   ${kp(MESI[m1-1]+" "+y1,vm,vmp!=null?dl(vm,vmp)+" vs "+MESI[m1-1]+" "+(y1-1):"nessun confronto")}</div>
+  <div class="grid wide" style="margin-top:14px">${box("an1","Ultimi 36 mesi e media mobile","La linea sottile è la media mobile di 12 mesi: mostra la tendenza senza la stagionalità.")}${box("an2","Stesso mese, anni a confronto")}</div>
+  <div style="margin-top:14px">${box("an3","Scostamento sullo stesso mese dell'anno prima (%)","Arancio = più dell'anno prima, blu = meno.")}</div>
+  <div style="margin-top:14px"><div class="card"><h2>Schema anno per mese</h2><p class="muted" style="margin-bottom:6px">Ogni casella è più colorata quanto più si discosta dalla media di quel mese negli anni mostrati (arancio = sopra, blu = sotto). Passa il mouse per il dettaglio.</p><div class="scroll"><table class="heat"><thead><tr><th class="l"></th>${MESI.map(x=>`<th>${x}</th>`).join("")}</tr></thead><tbody>${heat}</tbody></table></div></div></div>`;
+}
+function dAnd(){
+  document.getElementById("andS").onchange=e=>{ANDK=e.target.value;render()};
+  const d=SER[ANDK],c=COL(),fine=_fine(),M=_serieMesi(ANDK,fine-35,fine),lab=x=>MESI[x.m-1]+" "+String(x.y).slice(2);
+  const mm=M.map((x,i)=>{const w=_serieMesi(ANDK,x.t-11,x.t).map(q=>q.v);const n=w.filter(q=>q!=null).length;if(n<12)return null;const s=w.reduce((a,b)=>a+b,0);return d.agg==="media"?s/12:s});
+  const rel=d.agg==="somma"; // la media mobile di una somma è il totale a 12 mesi: si porta a media mensile per confrontarla con le barre
+  chart("an1",{type:"line",data:{labels:M.map(lab),datasets:[{label:d.um+" al mese",data:M.map(x=>x.v),borderColor:c[0],backgroundColor:c[0],tension:.2,pointRadius:2,borderWidth:2,spanGaps:false},
+     {label:"Media mobile 12 mesi",data:mm.map(v=>v==null?null:rel?v/12:v),borderColor:c[1],backgroundColor:c[1],borderWidth:1.5,pointRadius:0,tension:.3}]},options:{scales:{y:{title:{display:true,text:d.um}},x:{ticks:{maxTicksLimit:12}}}}});
+  const ys=[...new Set(Array.from({length:60},(_,i)=>Math.floor((fine-i)/12)))].filter(y=>_serieMesi(ANDK,y*12,y*12+11).some(x=>x.v!=null)).sort().slice(-5);
+  chart("an2",{type:"line",data:{labels:MESI,datasets:ys.map((y,i)=>({label:y,data:Array.from({length:12},(_,m)=>d.g(y,m+1)),borderColor:c[ys.length-1-i],backgroundColor:c[ys.length-1-i],tension:.25,pointRadius:2,spanGaps:false,borderWidth:i===ys.length-1?3:1.6}))},options:{scales:{y:{title:{display:true,text:d.um}}}}});
+  const V=_serieMesi(ANDK,fine-23,fine).map(x=>{const p=d.g(x.y-1,x.m);return{x,p:x.v!=null&&p!=null&&p!==0?(d.tipo==="punti"?x.v-p:(x.v-p)/Math.abs(p)*100):null}});
+  chart("an3",{type:"bar",data:{labels:V.map(o=>lab(o.x)),datasets:[{label:d.tipo==="punti"?"punti":"%",data:V.map(o=>o.p),backgroundColor:V.map(o=>o.p==null?c[4]:o.p>0?c[1]:c[0])}]},options:{plugins:{legend:{display:false}},scales:{y:{title:{display:true,text:d.tipo==="punti"?"punti":"% sull'anno prima"}},x:{ticks:{maxTicksLimit:12}}}}});
+}
+const VIEWS={pan:[vPan,dPan],anom:[vAnom,()=>{}],and:[vAnd,dAnd],conf:[vConf,dConf],el:[vEl,dEl],gas:[vGas,dGas],acq:[vAcq,dAcq],carb:[vCarb,dCarb],fv:[vFv,dFv],let:[vLett,dLett],inv:[vInv,dInv],emi:[vEmi,dEmi],flotta:[vFlotta,()=>{}],mon:[vMon,dMon],ins:[vIns,dIns],dati:[vDati,dDati],rif:[vRif,dRif],note:[vNote,()=>{}]};
 function render(){
   charts.forEach(c=>c.destroy());charts=[];
   const [v,d]=VIEWS[tab];

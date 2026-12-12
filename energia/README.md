@@ -6,6 +6,14 @@ Dashboard dei consumi energetici aziendali (elettricità, gas, carburanti, fotov
 
 ## Uso
 
+**Struttura (v2.9, 12/12/2026):** cinque sezioni, con le schede sotto ognuna.
+- **Panoramica**: cruscotto, scadenze e riquadro delle anomalie sui consumi.
+- **Consumi**: Elettricità, Fotovoltaico, Gas, Acqua, Carburanti, Flotta.
+- **Analisi e obiettivi**: **Anomalie** (ogni mese degli ultimi 12 confrontato con la media dello stesso mese dei 3 anni precedenti, soglia in % e assoluta; serie: prelievo, consumo totale, produzione FV, quota F3, potenza, prezzo, gas anche per grado giorno, carburanti, contatori interni), **Andamento** (una serie alla volta: ultimi 12 mesi, da gennaio, ultimo mese, grafico a 36 mesi con media mobile, stesso mese tra gli anni, scostamento sull'anno prima, schema anno per mese), Confronto, Emissioni, Monitoraggio.
+- **Raccolta dati**: ＋ Inserisci mese, Letture contatori, Letture ricevute, Archivio dati (più «Costi da Mago» e i caricamenti dei file).
+- **Riferimenti**: Riferimenti, Note e dubbi.
+
+
 - **Panoramica, Elettricità, Gas, Carburanti, Fotovoltaico, Flotta**: grafici e indicatori, sempre calcolati sui dati inseriti. **Fotovoltaico** comprende la produzione, l'immissione e l'autoconsumo dell'impianto da 20 kW (scambio sul posto), la produzione e i ricavi dell'impianto da 30 kW (ritiro dedicato), lo storico annuo dal 2008, gli avvisi automatici quando un mese produce meno della metà dello stesso mese degli anni precedenti e i **pagamenti GSE incassati** (incentivo lordo, ritenuta del 4%, vendita in ritiro dedicato, scambio sul posto, trattenute e netto per anno e impianto, con l'elenco dei bonifici) e la simulazione del nuovo impianto con accumulo. La scheda segnala anche quando il consumo totale della sede (prelievo + autoconsumo FV) supera del 25% lo stesso mese dell'anno prima, e il **registro degli interventi** sugli impianti (es. revamping) fa sì che un calo di produzione in quei mesi sia mostrato come atteso e non come guasto.
 - **Riferimenti**: il registro di tutti gli identificativi (POD e forma GSE, PDR, numeri cliente, codici offerta, matricole e codici dei contatori con le sostituzioni, codici impianto, convenzioni e ID del GSE, utenza dell'acqua, carte carburante), raggruppati per fornitura o impianto, con ricerca, **Copia** di ogni codice, **＋ codice** per aggiungerne e 🗑 per toglierne, ed **Esporta CSV**. In testa alle schede Elettricità, Gas, Acqua, Carburanti e Fotovoltaico compare la riga con gli identificativi principali dei dati che si stanno guardando.
 - **Versione**: in fondo a ogni pagina compaiono la versione della pagina, l'archivio in uso (servizio condiviso o solo questo dispositivo) e l'ultimo mese con dati. Il numero (`VERSIONE` all'inizio dello script di `index.html`) va aumentato a ogni modifica.
