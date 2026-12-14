@@ -37,6 +37,9 @@ Q = {
                         "FROM Vw_EstrattoContoVariantiFATT WHERE Annullato = 0 "
                         "AND EnumTipoDocumento IN (6684684, 6684685, 6684707, 6684681, 6684706, 6684703, 6684772) "
                         "GROUP BY CommessaAcq, DtaDocAcq, EnumTipoDocumento, ActionOnEconomicAnalysis"),
+    # Ordini a fornitore ancora aperti (righe non consegnate): è la voce «Ordinato Fornitore» della Cronostoria
+    "ordini_fornitore_aperti": ("SELECT CommessaAcq, SUM(ImponibileAcq) FROM Vw_EstrattoContoVariantiFATT "
+                                "WHERE Annullato = 0 AND EnumTipoDocumento = 6684687 AND Consegnato = 0 GROUP BY CommessaAcq"),
     # Ore dei rapportini: ore (in secondi) / 3600 x tariffa oraria registrata sul rapportino
     "costi_rapportini": ("SELECT d.Job, r.WorkingReportDate, SUM(d.OrdinaryHours/3600.0*d.OrdinaryCost "
                          "+ d.OvertimeHours/3600.0*d.OvertimeCost + d.TravelHours/3600.0*d.TravelCost "
@@ -215,6 +218,7 @@ def _leggi_una_volta(conn, cfg):
         fatt_ordini=_select(conn, "fatturato_su_ordini"),
         costi_documenti=_select(conn, "costi_documenti"),
         costi_rapportini=_select(conn, "costi_rapportini"),
+        ordini_fornitore_aperti=_select(conn, "ordini_fornitore_aperti"),
         fatture_emesse=_select(conn, "fatture_emesse"),
         acconti=_select(conn, "acconti_emessi", (s["doc_vendita_acconto"],)),
         storni_acconto=_select(conn, "storni_acconto", (s["doc_vendita_acconto"],)),
@@ -510,6 +514,10 @@ def costruisci(raw, cfg, override=None, oggi=None):
     gruppo = lambda cod: cod[:5]
     # movimenti economici per commessa (ogni riga = job, anno, mese, tipo documento)
     mov_job = defaultdict(lambda: dict(costi=0.0, ricavi=0.0, righe=0))
+    of_job = defaultdict(float)
+    for job, imp in raw.get("ordini_fornitore_aperti", []):
+        if job:
+            of_job[job] += _f(imp)
     mensile = defaultdict(lambda: defaultdict(lambda: [0.0, 0.0]))        # gruppo -> 'aaaa-mm' -> [ricavi, costi]
     errate = defaultdict(lambda: dict(righe=0, costi=0.0))
     ultimo_per = {}
@@ -677,6 +685,11 @@ def costruisci(raw, cfg, override=None, oggi=None):
             fm=fm, fm_fonte="riepilogo", ordine_totale_sql=round(o["ordine"], 2) if o else 0.0,
             fatt_ordini_sql=round(fat_ord.get(g, 0.0), 2),
         )
+        # ordini a fornitore aperti e ricarico, come la Cronostoria (ricarico = (ricavi - costi) / costi)
+        c["ordini_fornitore_aperti"] = round(sum(of_job.get(j["job"], 0.0) for j in jobs), 2)
+        c["costi_previsti"] = round(costi + c["ordini_fornitore_aperti"], 2)
+        c["ricarico_pct"] = round(mlc / costi * 100, 2) if costi > 0 else None
+        c["ricarico_previsto_pct"] = round((ricavi - c["costi_previsti"]) / c["costi_previsti"] * 100, 2) if c["costi_previsti"] > 0 else None
         acconti = sorted(acc_g.get(g, []), key=lambda r: (r[0] or "", r[1]))
         da_stornare = round(max(0.0, sum(r[3] for r in acconti) - storni_g.get(g, 0.0)), 2) if acconti else 0.0
         c["acconti"], c["acconti_da_stornare"] = acconti, da_stornare

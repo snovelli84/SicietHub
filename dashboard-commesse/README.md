@@ -39,7 +39,7 @@ In fondo a ogni pagina: `Versione maggiore.minore.build · generata il …`. La 
 - `override.json`: per commessa, «dato da verificare» e note (es. S1469).
 
 ## Regole
-Economia (SM, SL, SF) esclusa; padre + varianti accorpati per `codice[:5]`; aperta se almeno una riga non è Chiusa;
+Economia (SM, SL, SF, SC) esclusa; padre + varianti accorpati per `codice[:5]`; aperta se almeno una riga non è Chiusa;
 residuo = ordini − fatturato sugli ordini, vuoto e «da chiudere» se entro 5 €. Costi dai documenti di Mago.
 
 ## Controlli

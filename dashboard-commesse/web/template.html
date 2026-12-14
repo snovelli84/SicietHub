@@ -147,6 +147,45 @@ tbody tr[data-cod]{cursor:pointer} tbody tr[data-cod]:focus-visible{outline:2px 
   .griglia{gap:.4rem}
   main{padding:.25rem}
 }
+
+/* Stampa di una scheda commessa (A4 verticale) e dell'elenco del Dettaglio (A4 orizzontale): le regole valgono solo con la classe sul body */
+.solo-stampa{display:none}
+@media print{
+  body.st-scheda header,body.st-scheda main,body.st-scheda footer,body.st-scheda #cf{display:none!important}
+  body.st-scheda{background:#fff;font-size:11px}
+  body.st-scheda #dett{display:block!important;position:static;width:100%;max-width:none;max-height:none;overflow:visible;border:0;background:#fff;color:#000;margin:0}
+  body.st-scheda #dett::backdrop{display:none}
+  body.st-scheda #dett .dh{position:static;border:0;border-bottom:2px solid #1f4e8c;padding:0 0 .4rem;background:#fff}
+  body.st-scheda #dett button,body.st-scheda #dett .no-print{display:none!important}
+  body.st-scheda #dett .dc{padding:.5rem 0;gap:.6rem}
+  body.st-scheda .dcard,body.st-scheda .gauge,body.st-scheda .dkpi>div{break-inside:avoid;border-color:#aaa;background:#fff}
+  body.st-scheda .gauges{grid-template-columns:repeat(3,1fr);gap:.5rem}
+  body.st-scheda .dkpi{grid-template-columns:repeat(4,1fr);gap:.4rem}
+  body.st-scheda .dcols{grid-template-columns:1fr;gap:.6rem}
+  body.st-scheda #dett .chart{height:200px;width:100%}
+  body.st-scheda #dett .chart canvas{width:100%!important;height:200px!important}
+  body.st-scheda #dett .tab-wrap{max-height:none!important;overflow:visible!important}
+  body.st-scheda #dett tr{break-inside:avoid}
+  body.st-scheda #dett thead{display:table-header-group}
+  body.st-scheda #dett .solo-stampa{display:block;font-size:.8rem;color:#444;margin-top:.5rem;text-align:right}
+
+  body.st-elenco header,body.st-elenco footer,body.st-elenco #dett,body.st-elenco #cf,
+  body.st-elenco section:not(#p-dettaglio),body.st-elenco #p-dettaglio .filtri,body.st-elenco #p-dettaglio .nota{display:none!important}
+  body.st-elenco{background:#fff;font-size:10px}
+  body.st-elenco main{padding:0;max-width:none}
+  body.st-elenco #p-dettaglio{display:block!important}
+  body.st-elenco #p-dettaglio h2{margin:0 0 .2rem;font-size:1.2rem}
+  body.st-elenco .solo-stampa{display:block;font-size:.85rem;color:#333;margin:0 0 .5rem}
+  body.st-elenco #p-dettaglio .tab-wrap{max-height:none!important;overflow:visible!important}
+  body.st-elenco table{width:100%;font-size:9px}
+  body.st-elenco th,body.st-elenco td{padding:.15rem .3rem;white-space:normal}
+  body.st-elenco thead{display:table-header-group}
+  body.st-elenco tr{break-inside:avoid}
+  body.st-elenco .tab-wrap th,body.st-elenco .tab-wrap td{display:table-cell!important}
+  body.st-elenco td.n,body.st-elenco td[data-c]{white-space:nowrap}
+  body.st-elenco td[data-c=descrizione],body.st-elenco td[data-c=cliente],body.st-elenco td[data-c=stato]{white-space:normal}
+  body.st-elenco .tab-wrap th,body.st-elenco .tab-wrap td{position:static}
+}
 #gate{max-width:420px;margin:12vh auto;padding:0 1rem}
 #gate form{display:flex;flex-direction:column;gap:.6rem}
 #gate input{min-width:0;width:100%}
@@ -287,6 +326,7 @@ body.bloccato header,body.bloccato main,body.bloccato footer{display:none}
 
 <section id="p-dettaglio" hidden>
   <h2>Dettaglio commesse</h2>
+  <div class="solo-stampa" id="d-intest"></div>
   <div class="filtri no-print">
     <label>Cerca <input type="search" id="d-q" placeholder="codice, descrizione, cliente"></label>
     <label>Capo <select id="d-capo"></select></label>
@@ -295,6 +335,7 @@ body.bloccato header,body.bloccato main,body.bloccato footer{display:none}
     <label>Anno apertura <select id="d-aa"></select></label>
     <label>Anno chiusura <select id="d-ac"></select></label>
     <button class="btn" id="d-xls">Esporta Excel</button>
+    <button class="btn sec" id="d-stampa" title="Stampa l'elenco filtrato in orizzontale (salva come PDF)">Stampa elenco</button>
   </div>
   <p class="nota" id="d-conta"></p>
   <div class="tab-wrap" style="max-height:70vh"><table id="d-tab"></table></div>
@@ -306,9 +347,9 @@ body.bloccato header,body.bloccato main,body.bloccato footer{display:none}
 </section>
 
 </main>
-<dialog id="dett" aria-labelledby="dett-t"><div class="dh"><div><h2 id="dett-t"></h2><div class="sub" id="dett-s"></div></div><button type="button" id="dett-x" aria-label="Chiudi il dettaglio">Chiudi ✕</button></div><div class="dc" id="dett-c"></div></dialog>
+<dialog id="dett" aria-labelledby="dett-t"><div class="dh"><div><h2 id="dett-t"></h2><div class="sub" id="dett-s"></div></div><div style="margin-left:auto;display:flex;gap:.5rem;align-items:flex-start"><button type="button" id="dett-stampa" title="Stampa questa scheda su A4 (salva come PDF)" style="margin-left:0">Stampa</button><button type="button" id="dett-x" aria-label="Chiudi il dettaglio" style="margin-left:0">Chiudi ✕</button></div></div><div class="dc" id="dett-c"></div><div class="solo-stampa" id="dett-pie"></div></dialog>
 <dialog id="cf" aria-labelledby="cf-t"><div class="dh"><div><h2 id="cf-t"></h2><div class="sub" id="cf-s"></div></div><button type="button" id="cf-x" aria-label="Chiudi il cash flow">Chiudi ✕</button></div><div class="dc" id="cf-c"></div></dialog>
-<footer class="nota" id="fonte" style="max-width:var(--largo);margin:0 auto;padding:1rem">Fonte: database Mago4 (SQL Server), lettura diretta in sola lettura. Commesse in economia (SM, SL, SF) escluse. Ricavi dal riepilogo di Mago; costi dai documenti (come la Cronostoria).<br><strong>Versione __VERSIONE__</strong> · dati aggiornati al <span id="ver-agg"></span></footer>
+<footer class="nota" id="fonte" style="max-width:var(--largo);margin:0 auto;padding:1rem">Fonte: database Mago4 (SQL Server), lettura diretta in sola lettura. Commesse in economia (SM, SL, SF, SC) escluse. Ricavi dal riepilogo di Mago; costi dai documenti (come la Cronostoria).<br><strong>Versione __VERSIONE__</strong> · dati aggiornati al <span id="ver-agg"></span></footer>
 
 <script>
 /*CHART*/</script>
@@ -446,7 +487,7 @@ function barreOrizz(id, etichette, valori, extra){
 const COL = {
   codice:["Commessa","t"], descrizione:["Descrizione","d"], capo:["Capo","t"], cliente:["Cliente","t"],
   apertura:["Apertura","dt"], chiusura:["Chiusura","dc"], stato:["Stato","st"],
-  ricavi:["Ricavi","e"], costi:["Costi diretti","e"], mlc:["MLC","e"], mlc_pct:["MLC %","p"],
+  ricavi:["Ricavi","e"], costi:["Costi diretti","e"], mlc:["MLC","e"], mlc_pct:["MLC %","p"], ricarico_pct:["Ricarico %","p"],
   fatturato:["Fatturato","e"], scostamento:["Scostamento","e"], ordine:["Ordine cliente (atteso)","e"], residuo:["Residuo da fatturare","e"],
   incassato:["Incassato","e"], da_incassare:["Da incassare","e"], scaduto:["Scaduto","e"], ritardo_max:["Ritardo max (giorni)","g"]
 };
@@ -735,17 +776,17 @@ function dettaglio(){
     &&(!st||(st==="dc"?c.da_chiudere:st==="av"?c.in_avvio:c.stato===st))&&(!aa||anno(c.apertura)===aa)&&(!ac||annoChiusura(c)===ac));
   $("#d-conta").textContent=`${dettaglio.L.length} commesse su ${C.length}. Clic sull'intestazione per ordinare.`;
   const el=$("#d-tab").parentElement; const t=document.createElement("div"); t.className="completa"; el.innerHTML=""; el.appendChild(t);
-  tabella(t,dettaglio.L,["codice","descrizione","capo","cliente","apertura","chiusura","stato","ricavi","costi","mlc","mlc_pct","fatturato","scostamento","ordine","residuo"],{ordina:"ricavi",dir:-1});
+  tabella(t,dettaglio.L,["codice","descrizione","capo","cliente","apertura","chiusura","stato","ricavi","costi","mlc","ricarico_pct","fatturato","scostamento","ordine","residuo"],{ordina:"ricavi",dir:-1});
   t.querySelector("table").id="d-tab";
 }
 function esporta(){
   const righe=dettaglio.L.map(c=>({"Commessa":c.codice,"Descrizione":c.descrizione,"Capo commessa":c.capo,"Cliente":c.cliente,
     "Data apertura":dt(c.apertura),"Data chiusura":c.chiusura?dt(c.chiusura):"n.d.","Chiusura stimata (ultima attività)":c.chiusura?"":dt(c.chiusura_stimata),"Stato":c.stato,
-    "Ricavi":c.ricavi,"Costi diretti":c.costi,"MLC":c.mlc,"MLC %":c.mlc_pct,"Fatturato":c.fatturato,"Scostamento (Ricavi−Fatturato)":c.scostamento,
+    "Ricavi":c.ricavi,"Costi diretti":c.costi,"MLC":c.mlc,"MLC %":c.mlc_pct,"Ricarico %":c.ricarico_pct,"Ordini a fornitore aperti":c.ordini_fornitore_aperti,"Ricarico con ordini aperti %":c.ricarico_previsto_pct,"Fatturato":c.fatturato,"Scostamento (Ricavi−Fatturato)":c.scostamento,
     "Ordine cliente (atteso)":c.ordine,"Residuo da fatturare":c.residuo,"Da chiudere":c.da_chiudere?"sì":"","In avvio / senza movimenti":c.in_avvio?"sì":"",
     "Dato da verificare":c.dato_da_verificare?"sì":"","Note":c.note,"Anomalie":c.anomalie.join(", ")}));
   const ws=XLSX.utils.json_to_sheet(righe), wb=XLSX.utils.book_new();
-  ws["!cols"]=[{wch:10},{wch:50},{wch:22},{wch:30}].concat(Array(17).fill({wch:16}));
+  ws["!cols"]=[{wch:10},{wch:50},{wch:22},{wch:30}].concat(Array(20).fill({wch:16}));
   XLSX.utils.book_append_sheet(wb,ws,"Commesse");
   XLSX.writeFile(wb,`SICIET_commesse_${DATI.oggi}.xlsx`);
 }
@@ -780,7 +821,7 @@ function qualita(){
     <li><strong>Costi:</strong> calcolati dai documenti di Mago (bolle di carico, fatture di acquisto, DDT, ore dei rapportini), come la Cronostoria.</li>
     ${dv.map(c=>`<li><strong>${esc(c.codice)}</strong> (${esc(c.cliente)}): ${esc(c.note)}</li>`).join("")}
     <li><strong>Fatture fuori ordine:</strong> lo scostamento tra ricavi e ordini può essere legittimo.</li>
-    <li><strong>Escluse dalla dashboard:</strong> ${DATI.escluse.interne||0} commesse interne, ${DATI.escluse.sospese||0} sospese senza movimenti e ${DATI.escluse.capi_non_attivi||0} senza movimenti di capi commessa non più in azienda; commesse in economia (SM, SL, SF) sempre escluse.</li></ul></div>`);
+    <li><strong>Escluse dalla dashboard:</strong> ${DATI.escluse.interne||0} commesse interne, ${DATI.escluse.sospese||0} sospese senza movimenti e ${DATI.escluse.capi_non_attivi||0} senza movimenti di capi commessa non più in azienda; commesse in economia (SM, SL, SF, SC) sempre escluse.</li></ul></div>`);
   $("#qual").innerHTML=out.join("");
   Object.keys(ANOM).forEach(k=>{ const L=C.filter(c=>c.anomalie.includes(k)); if(L.length) tab("q-"+k,L,["codice","descrizione","cliente","capo","stato","ricavi","costi","mlc_pct","ordine","residuo"],{ordina:"ricavi"}); });
 }
@@ -809,10 +850,11 @@ function apriDettaglio(cod){
   $("#dett-t").textContent=c.codice+" · "+c.descrizione;
   $("#dett-s").innerHTML=`${esc(c.cliente)} · capo commessa: ${esc(c.capo)}<br>${stati(c)} · apertura ${dt(c.apertura)} · chiusura ${c.chiusura?dt(c.chiusura):(c.stato==="Chiusa"?"n.d.":"—")}`;
   const g=[];
-  /* 1. margine */
+  /* 1. ricarico (come la Cronostoria): (ricavi - costi) / costi. Le soglie restano quelle del margine, convertite */
   const m=c.mlc_pct, mmin=S.margine_minimo_pct, mver=S.margine_verde_pct;
-  g.push(gauge("Margine (MLC %)", m, 0, 40, [[0,mmin,"crit"],[mmin,mver,"att"],[mver,40,"ok"]], m==null?"n.d.":pct(m),
-      m==null?"":m<0?"in perdita":m<mmin?"sotto il minimo":m<mver?"accettabile":"buono", [mmin,mver,40]));
+  const rc=x=>x/(100-x)*100, ric=c.ricarico_pct, rmin=Math.round(rc(mmin)), rver=Math.round(rc(mver)), rmax=70;
+  g.push(gauge("Ricarico", ric, 0, rmax, [[0,rmin,"crit"],[rmin,rver,"att"],[rver,rmax,"ok"]], ric==null?"n.d.":pct(ric),
+      m==null?"":m<0?"in perdita":m<mmin?"sotto il minimo":m<mver?"accettabile":"buono", [rmin,rver,rmax]));
   /* 2. avanzamento fatturazione sugli ordini */
   const ot=c.ordine_totale_sql, fo=c.ricavi;
   const av = ot>0 ? fo/ot*100 : null;
@@ -822,7 +864,10 @@ function apriDettaglio(cod){
   const inc = c.ricavi>0 ? c.costi/c.ricavi*100 : null, soOk=100-mver, soAtt=100-mmin;
   g.push(gauge("Costi sui ricavi", inc, 0, 120, [[0,soOk,"ok"],[soOk,soAtt,"att"],[soAtt,120,"crit"]], inc==null?"n.d.":pct(inc),
       inc==null?"":inc>100?"costi oltre i ricavi":inc>soAtt?"critico":inc>soOk?"attenzione":"nei limiti", [soOk,soAtt,100]));
-  const k=[["Ricavi",eur(c.ricavi)],["Costi diretti",eur(c.costi)],["MLC",eur(c.mlc)],["Ordine cliente",ot>0&&sql?eur(ot):(c.ordine!=null?eur(c.ordine):"—")],
+  const k=[["Ricavi",eur(c.ricavi)],["Costi diretti",eur(c.costi)],["MLC",eur(c.mlc)],
+    ["Ordini a fornitore aperti",c.ordini_fornitore_aperti!=null?`<span title="Righe di ordine fornitore non ancora consegnate: come «Ordinato Fornitore» della Cronostoria">${eur(c.ordini_fornitore_aperti)}</span>`:"—"],
+    ["Costi consuntivati e previsti",c.costi_previsti!=null?eur(c.costi_previsti):"—"],
+    ["Ricarico con ordini aperti",c.ricarico_previsto_pct!=null?`<span title="Ricarico calcolato sui costi consuntivati più gli ordini a fornitore aperti">${pct(c.ricarico_previsto_pct)}</span>`:"—"],["Ordine cliente",ot>0&&sql?eur(ot):(c.ordine!=null?eur(c.ordine):"—")],
     ["Fatturato netto",sql?eur(fo)+(c.fatt_non_collegato>1?`<div class="sub" title="Righe di fattura che in Mago non richiamano l'ordine">di cui ${eur(c.fatt_non_collegato)} non collegato a ordini</div>`:""):eur(c.fatt_su_ordini)],["Residuo da fatturare",c.residuo!=null?eur(c.residuo):(c.da_chiudere?"da chiudere":"—")]];
   if(Array.isArray(c.fatture_incassi)){ k.push(["Incassato",eur(c.incassato)],["Da incassare",eur(c.da_incassare)],
     ["Scaduto",c.scaduto>0.005?`<span class="neg">${eur(c.scaduto)}</span> · ${c.ritardo_max} gg`:eur(0)]); }
@@ -911,6 +956,32 @@ $("#cf-x").addEventListener("click",()=>$("#cf").close());
 $("#cf").addEventListener("click",e=>{ if(e.target===$("#cf")) $("#cf").close(); });
 $("#cf").addEventListener("close",()=>{ if(charts["ch-cf"]){ charts["ch-cf"].destroy(); delete charts["ch-cf"]; } });
 $("#dett-x").addEventListener("click",()=>$("#dett").close());
+/* ---------- STAMPA (scheda singola A4 verticale; elenco del Dettaglio A4 orizzontale) ---------- */
+function stampaCon(classe, formato, prima, dopo){
+  const html=document.documentElement, tema=html.getAttribute("data-theme");
+  const stile=document.createElement("style"); stile.textContent=`@page{size:${formato};margin:10mm}`;
+  html.setAttribute("data-theme","light");                       // la stampa è sempre su fondo bianco, anche con il tema scuro
+  document.head.appendChild(stile); if(prima) prima();
+  document.body.classList.add(classe);
+  const fine=()=>{ document.body.classList.remove(classe); stile.remove(); if(tema) html.setAttribute("data-theme",tema); else html.removeAttribute("data-theme");
+    window.removeEventListener("afterprint",fine); if(dopo) dopo(); };
+  window.addEventListener("afterprint",fine);
+  setTimeout(()=>{ try{ Object.values(Chart.instances).forEach(c=>c.resize()); }catch(e){} window.print(); },400);                            // il tempo ai grafici di ridisegnarsi
+}
+function stampaScheda(){
+  const cod=(($("#dett-t").textContent||"").split(" · ")[0]||"").trim(); if(!cod) return;
+  $("#dett-pie").textContent=`SICIET Commesse · scheda ${cod} · dati aggiornati al ${$("#ver-agg").textContent} · stampata il ${new Date().toLocaleDateString("it-IT")}`;
+  stampaCon("st-scheda","A4 portrait",()=>apriDettaglio(cod));
+}
+function stampaElenco(){
+  const sel=(id,etic)=>{ const e=$(id); return e&&e.value?`${etic}: ${e.options[e.selectedIndex].text}`:null; };
+  const filtri=[$("#d-q").value.trim()?`ricerca «${$("#d-q").value.trim()}»`:null,sel("#d-capo","capo"),sel("#d-cli","cliente"),sel("#d-stato","stato"),sel("#d-aa","anno apertura"),sel("#d-ac","anno chiusura")].filter(Boolean);
+  $("#d-intest").textContent=`${dettaglio.L.length} commesse${filtri.length?" · "+filtri.join(" · "):" · nessun filtro"} · dati aggiornati al ${$("#ver-agg").textContent} · stampato il ${new Date().toLocaleDateString("it-IT")}`;
+  stampaCon("st-elenco","A4 landscape");
+}
+$("#d-stampa").addEventListener("click",stampaElenco);
+$("#dett-stampa").addEventListener("click",stampaScheda);
+
 $("#dett").addEventListener("click",e=>{ if(e.target===$("#dett")) $("#dett").close(); });
 $("#dett").addEventListener("close",()=>{ if(charts["ch-dett"]){ charts["ch-dett"].destroy(); delete charts["ch-dett"]; } });
 

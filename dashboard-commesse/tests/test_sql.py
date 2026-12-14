@@ -24,7 +24,7 @@ def db():
     CREATE TABLE IM_JobsCostsRevenuesSummary (Job, PeriodYear, PeriodMonth, DocumentType, TotalCosts, TotalRevenues, ComponentType, TBModified);
     CREATE TABLE IM_WorkingReportsDetails (Job, WorkingReportId, TotalHours, OrdinaryHours, OrdinaryCost, OvertimeHours, OvertimeCost, TravelHours, TravelCost, VacationLeaveHours, VacationLeaveCost, SickLeaveHours, SickLeaveCost, IsOnJobEconomicAnalysis);
     CREATE TABLE IM_WorkingReports (WorkingReportId, WorkingReportDate, TBModified);
-    CREATE TABLE Vw_EstrattoContoVariantiFATT (CommessaAcq, DtaDocAcq, EnumTipoDocumento, ActionOnEconomicAnalysis, Annullato, ImponibileAcq, NrDocAcq);
+    CREATE TABLE Vw_EstrattoContoVariantiFATT (CommessaAcq, DtaDocAcq, EnumTipoDocumento, ActionOnEconomicAnalysis, Annullato, ImponibileAcq, NrDocAcq, Consegnato);
     CREATE TABLE MA_SaleDoc (TBModified, SaleDocId, DocumentType, DocNo, DocumentDate, PymtSchedId);
     CREATE TABLE MA_PyblsRcvbls (PymtSchedId, TotalAmount, Settled, CreditNote);
     CREATE TABLE MA_PyblsRcvblsDetails (PymtSchedId, InstallmentType, InstallmentDate, Amount, InstallmentNo, PaymentTerm);
@@ -80,6 +80,7 @@ def db():
         ("S1002", "2026-11-05", 6684685, 6291457, 0, 200.0), ("S1002", "2026-11-06", 6684681, 6291458, 0, 50.0),   # DDT che sottrae
         ("S1003", "2026-05-10", 6684685, 6291457, 0, 100.0), ("S1003", "2026-05-11", 6684685, 6291457, 0, 700.0),  # 700 € oltre il riepilogo
     ])
+    c.execute("INSERT INTO Vw_EstrattoContoVariantiFATT (CommessaAcq, DtaDocAcq, EnumTipoDocumento, ActionOnEconomicAnalysis, Annullato, ImponibileAcq, Consegnato) VALUES ('S1001', '2026-02-01', 6684687, 0, 0, 1234.5, 0)")
     c.execute("UPDATE Vw_EstrattoContoVariantiFATT SET NrDocAcq = 'F/12' WHERE EnumTipoDocumento = 6684677")
     c.execute("UPDATE Vw_EstrattoContoVariantiFATT SET NrDocAcq = 'NC/3' WHERE EnumTipoDocumento = 6684678")
     c.execute("INSERT INTO IM_WorkingReports VALUES (1, '2026-11-20', '2026-11-30 09:05:23'), (2, '1820-01-01', NULL)")
@@ -143,6 +144,10 @@ class SqlTest(unittest.TestCase):
         self.assertEqual(c["data_errata"]["righe"], 2)
         self.assertEqual(c["fm"], {"2021-06": 1000.0, "2022-02": -100.0})
         self.assertEqual(c["cliente"], "RAI SPA")          # il cliente, non il fornitore con lo stesso codice
+        # come la Cronostoria: ricarico = (ricavi - costi) / costi; ordini a fornitore aperti = righe non consegnate
+        self.assertAlmostEqual(c["ricarico_pct"], -226.0 / 1126.0 * 100, places=1)
+        self.assertAlmostEqual(c["ordini_fornitore_aperti"], 1234.5)
+        self.assertAlmostEqual(c["costi_previsti"], 1126.0 + 1234.5)
 
     def test_chiusura_da_storico_e_stato(self):
         c = self.c["S1001"]

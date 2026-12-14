@@ -9,7 +9,7 @@ Dati letti da Mago4 (SQL Server) in sola lettura. Aggiornati al {aggiornato}. Ri
 
 ## Perimetro
 - Le commesse sono accorpate per i primi 5 caratteri del codice (padre + varianti). Cliente e data di apertura vengono dalla commessa principale.
-- Sono escluse: commesse in economia (SM, SL, SF), commesse interne (cliente 00010), sospese senza movimenti, e quelle di capi commessa non più in azienda.
+- Sono escluse: commesse in economia (SM, SL, SF, SC), commesse interne (cliente 00010), sospese senza movimenti, e quelle di capi commessa non più in azienda.
 - Capi commessa attuali: {capi}.
 - Una commessa è **Aperta** se almeno una delle sue righe non è chiusa; **Chiusa** altrimenti. La data di chiusura è quella registrata in Mago (ultimo passaggio a «Chiusa»): se manca, è «n.d.».
 

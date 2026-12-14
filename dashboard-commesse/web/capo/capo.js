@@ -9,6 +9,7 @@ var CTX=null;
 
 function esc(s){ return String(s==null?"":s).replace(/[&<>"]/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c];}); }
 function giorniDa(iso){ if(!iso) return null; var d=new Date(iso.slice(0,10)+"T00:00:00"); return Math.floor((Date.now()-d.getTime())/864e5); }
+function rcar(m){ return m/(100-m)*100; }   // margine % sui ricavi -> ricarico % sui costi
 function k(f,x){ return x==null?"—":f.nf0.format(Math.round(x))+" €"; }
 
 /* ---------- stato di una commessa, in parole ---------- */
@@ -18,8 +19,8 @@ function valuta(c,S,f,conVarianti){
   if(conVarianti===false){ var v=varSomma(c); ric=c.ricavi-v.ricavi; cos=c.costi-v.costi; mlcp=ric>0?(ric-cos)/ric*100:null; }
   var aperta=c.stato==="Aperta";
   if(ric>0&&cos>ric) add("crit","In perdita: i costi ("+f.eur(cos)+") superano i ricavi ("+f.eur(ric)+").");
-  else if(mlcp!=null&&ric>0&&mlcp<S.margine_minimo_pct) add("crit","Margine "+f.pct(mlcp)+", sotto il minimo del "+f.nf0.format(S.margine_minimo_pct)+" %.");
-  else if(mlcp!=null&&ric>0&&mlcp<S.margine_verde_pct) add("att","Margine "+f.pct(mlcp)+", sotto l'obiettivo del "+f.nf0.format(S.margine_verde_pct)+" %.");
+  else if(mlcp!=null&&ric>0&&mlcp<S.margine_minimo_pct) add("crit","Ricarico "+f.pct(rcar(mlcp))+", sotto il minimo del "+f.pct(rcar(S.margine_minimo_pct))+".");
+  else if(mlcp!=null&&ric>0&&mlcp<S.margine_verde_pct) add("att","Ricarico "+f.pct(rcar(mlcp))+", sotto l'obiettivo del "+f.pct(rcar(S.margine_verde_pct))+".");
   if(c.scaduto>0.005) add((c.ritardo_max||0)>=60?"crit":"att",f.eur(c.scaduto)+" di fatture scadute da incassare"+(c.ritardo_max?" (la più vecchia da "+c.ritardo_max+" giorni)":"")+".");
   if(aperta&&c.da_chiudere) add("att","Tutto l'ordine è stato fatturato: la commessa è da chiudere.");
   if((c.anomalie||[]).indexOf("aperta_senza_ordini")>=0&&aperta) add("att","Nessun ordine del cliente registrato: il residuo da fatturare non si può calcolare.");
@@ -147,7 +148,7 @@ function scheda(c,S,f){
     +'<div class="ds">'+esc(c.descrizione)+'</div><div class="cl">'+esc(c.cliente)+'</div>'
     +'<div class="perche">'+esc(perche)+(v.motivi.length>1?' <span class="nota">(+'+(v.motivi.length-1)+')</span>':'')+'</div>'
     +'<div class="mm">'
-    +'<div><div class="l">Margine</div><div class="v'+(c.mlc_pct!=null&&c.mlc_pct<0?' neg':'')+'">'+(c.mlc_pct==null?'—':f.pct(c.mlc_pct))+'</div></div>'
+    +'<div><div class="l">Ricarico</div><div class="v'+(c.mlc_pct!=null&&c.mlc_pct<0?' neg':'')+'">'+(c.ricarico_pct==null?'—':f.pct(c.ricarico_pct))+'</div></div>'
     +'<div><div class="l">Da incassare</div><div class="v">'+k(f,inc)+(c.scaduto>0.005?'<div class="neg" style="font-size:.78rem;font-weight:600">di cui scaduto '+k(f,c.scaduto)+'</div>':'')+'</div></div>'
     +'<div><div class="l">Fatturato sull\'ordine</div><div class="v">'+(av==null?'—':Math.round(av)+' %')+'</div>'+(av==null?'':barra(av))+'</div>'
     +'<div><div class="l">Residuo da fatturare</div><div class="v">'+(c.residuo!=null?k(f,c.residuo):(c.da_chiudere?'da chiudere':'—'))+'</div></div>'
@@ -240,7 +241,7 @@ function costruisciTesta(c,S,f,conVar){
   var mcl=v.mlc_pct==null?"":v.mlc_pct<S.margine_minimo_pct?"crit":v.mlc_pct<S.margine_verde_pct?"att":"ok";
   var inc=Array.isArray(c.fatture_incassi)?c.da_incassare:null;
   var tiles='<div class="capo-tiles">'
-    +tessera(mcl,"Margine",v.mlc_pct==null?"—":f.pct(v.mlc_pct),f.eur(v.ricavi-v.costi)+" su "+f.eur(v.ricavi)+" di ricavi"+varNote)
+    +tessera(mcl,"Ricarico",v.costi>0?f.pct((v.ricavi-v.costi)/v.costi*100):"—",f.eur(v.ricavi-v.costi)+" su "+f.eur(v.costi)+" di costi"+(c.ordini_fornitore_aperti>0.005?" · ordini a fornitore aperti "+f.eur(c.ordini_fornitore_aperti):"")+varNote)
     +tessera("","Fatturato sull'ordine",av==null?"—":Math.round(av)+" %",(av==null?"Nessun ordine registrato":f.eur(c.fatt_ordini_sql)+" su "+f.eur(c.ordine_totale_sql))+(av==null?"":barra(av)))
     +tessera(c.scaduto>0.005?"crit":"","Da incassare",inc==null?"—":f.eur(inc),c.scaduto>0.005?'<span class="neg">di cui scaduto '+f.eur(c.scaduto)+'</span>':"nulla di scaduto")
     +tessera("","Residuo da fatturare",c.residuo!=null?f.eur(c.residuo):(c.da_chiudere?"da chiudere":"—"),c.residuo!=null?"ancora da emettere sull'ordine":(c.da_chiudere?"tutto fatturato":""))

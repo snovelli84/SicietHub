@@ -132,7 +132,7 @@ class Tools:
         mp = _pct(c["mlc_pct"])
         return (f"{c['codice']} · {c['descrizione'][:60]} · {c['cliente']} · capo {c['capo']} · {c['stato']} · tipologia {c.get('tipologia_descr') or c.get('tipologia') or 'n.d.'} · "
                 f"aperta {_data(c.get('apertura'))} · chiusa {_data(c.get('chiusura'))} · "
-                f"ricavi {_eur(c['ricavi'])} · costi {_eur(c['costi'])} · MLC {_eur(c['mlc'])} ({mp})")
+                f"ricavi {_eur(c['ricavi'])} · costi {_eur(c['costi'])} · MLC {_eur(c['mlc'])} (margine {mp}, ricarico {_pct(c.get('ricarico_pct'))})")
 
     def _testata(self, d):
         f = d.get("freschezza") or {}
@@ -283,7 +283,7 @@ class Tools:
         :param anno: anno o anni di fatturazione, es. '2025', '2024-2026'; vuoto = tutti.
         :param tipologia: una sola tipologia (codice o parte della descrizione); vuoto = tutte.
         :param periodo: 'anno', 'trimestre' o 'mese'.
-        :param includi_economia: True per includere le commesse in economia (SM, SL, SF).
+        :param includi_economia: True per includere le commesse in economia (SM, SL, SF, SC).
         :param includi_altre: True per includere le commesse fuori dal perimetro della dashboard (capi non più in azienda, sospese).
         """
         d = self._carica(__user__); ft = d.get("fatturato_tipologie")
@@ -397,7 +397,9 @@ class Tools:
         ff = "\n".join(f"  - {_data(r[0])} {r[1]} {r[2]}: {_eur(r[3])}" for r in f[-12:]) or "  nessuna"
         return (f"{self._testata(d)}\n{c['codice']} · {c['descrizione']}\nCliente {c['cliente']} · capo {c['capo']} · {c['stato']} · aperta il {_data(c['apertura'])} · chiusa il {_data(c['chiusura'])}"
                 f" · tipologia {c.get('tipologia_descr') or c.get('tipologia') or 'n.d.'}\n"
-                f"Ricavi {_eur(c['ricavi'])} · costi {_eur(c['costi'])} · MLC {_eur(c['mlc'])} ({_pct(c['mlc_pct'])})\n"
+                f"Ricavi {_eur(c['ricavi'])} · costi {_eur(c['costi'])} · MLC {_eur(c['mlc'])} (margine {_pct(c['mlc_pct'])} sui ricavi)\n"
+                f"Ricarico {_pct(c.get('ricarico_pct'))} (come la Cronostoria: MLC diviso i costi) · ordini a fornitore aperti {_eur(c.get('ordini_fornitore_aperti'))}"
+                f" · costi consuntivati e previsti {_eur(c.get('costi_previsti'))} · ricarico con ordini aperti {_pct(c.get('ricarico_previsto_pct'))}\n"
                 f"Ordine cliente {_eur(c.get('ordine_totale_sql'))} · fatturato su ordini {_eur(c.get('fatt_ordini_sql'))} · residuo {_eur(c.get('residuo'))}"
                 f"{' (da chiudere)' if c.get('da_chiudere') else ''}\n"
                 + (f"Fatture di acconto: {'; '.join(f'{_data(a[0])} {a[1]} {_eur(a[3])}' for a in c['acconti'])} · "
