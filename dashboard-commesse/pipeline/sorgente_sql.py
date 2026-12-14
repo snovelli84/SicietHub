@@ -35,7 +35,7 @@ Q = {
     # fatture acconto, DDT e resi a fornitore; il segno viene da ActionOnEconomicAnalysis (6291457 somma, 6291458 sottrae).
     "costi_documenti": ("SELECT CommessaAcq, DtaDocAcq, EnumTipoDocumento, ActionOnEconomicAnalysis, SUM(ImponibileAcq) "
                         "FROM Vw_EstrattoContoVariantiFATT WHERE Annullato = 0 "
-                        "AND EnumTipoDocumento IN (6684684, 6684685, 6684707, 6684681, 6684706) "
+                        "AND EnumTipoDocumento IN (6684684, 6684685, 6684707, 6684681, 6684706, 6684703, 6684772) "
                         "GROUP BY CommessaAcq, DtaDocAcq, EnumTipoDocumento, ActionOnEconomicAnalysis"),
     # Ore dei rapportini: ore (in secondi) / 3600 x tariffa oraria registrata sul rapportino
     "costi_rapportini": ("SELECT d.Job, r.WorkingReportDate, SUM(d.OrdinaryHours/3600.0*d.OrdinaryCost "
@@ -144,7 +144,8 @@ def connetti(cfg_sql):
 
 
 TIPI_COSTO = {6684684: "Materiali (bolle di carico)", 6684685: "Fatture di acquisto", 6684707: "Fatture acconto",
-              6684681: "DDT (prelievi da magazzino)", 6684706: "Resi a fornitore"}
+              6684681: "DDT (prelievi da magazzino)", 6684706: "Resi a fornitore", 6684703: "Resi da cliente",
+              6684772: "Spese e materiali da rapportino"}
 TIPI_FATTURA = {6684677: "Fattura", 6684678: "Nota di credito", 6684679: "Fattura accompagnatoria"}
 
 
@@ -554,13 +555,15 @@ def costruisci(raw, cfg, override=None, oggi=None):
         ultimo_per[g] = max(ultimo_per.get(g, 0), per)
 
     if costi_da_doc:
-        azioni_ok = {s.get("azione_somma", 6291457): 1.0, s.get("azione_sottrae", 6291458): -1.0}
+        azioni_ok = {s.get("azione_somma", 6291457): 1.0, s.get("azione_sottrae", 6291458): -1.0, 16842752: 1.0}   # 16842752: righe spesa dei rapportini (come la Cronostoria)
         for job, dtd, tipo, azione, imp in raw["costi_documenti"]:
             if not job or job.startswith(pref):
                 continue
             if azione not in azioni_ok:
                 avvisi.append(f"azione {azione} sconosciuta sul tipo documento {tipo}: contata come somma")
             v = azioni_ok.get(azione, 1.0) * _f(imp)
+            if tipo == 6684703:      # reso da cliente: come la Cronostoria, si toglie dai costi
+                v = -abs(v)
             g = gruppo(job)
             y, m = periodo(g, _data(dtd), v)
             mov_job[job]["costi"] += v
