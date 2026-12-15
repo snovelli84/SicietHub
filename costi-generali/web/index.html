@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SICIET Costi Generali</title>
+<link rel="icon" type="image/png" href="/design/logo/favicon-32.png">
+<link rel="stylesheet" href="/design/siciet.css">
+<style>
+.catena{display:flex;flex-wrap:wrap;gap:.4rem;align-items:center}
+.chip{display:inline-flex;gap:.35rem;align-items:center;border:1px solid var(--line);border-radius:999px;padding:.2rem .35rem .2rem .7rem;background:var(--card);font-weight:600}
+.chip i{width:.7rem;height:.7rem;border-radius:50%;display:inline-block}
+.chip button{border:0;background:none;color:var(--muted);cursor:pointer;font-size:1rem;line-height:1;padding:0 .3rem}
+.chip.p{border-color:var(--brand)}
+.sel{display:inline-flex;gap:.8rem;flex-wrap:wrap;align-items:center}
+.sel label{display:inline-flex;gap:.3rem;align-items:center;cursor:pointer}
+.k4{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(230px,100%),1fr));gap:.8rem;margin:1rem 0}
+.k4 .card{margin:0}
+.badge{display:inline-block;font-size:.72rem;padding:.05rem .5rem;border-radius:999px;background:var(--att-bg);color:var(--att);font-weight:600;margin-left:.3rem}
+.badge.ok{background:var(--ok-bg);color:var(--ok)}
+.grafico{width:100%;height:auto;display:block}
+.legenda{display:flex;gap:1rem;flex-wrap:wrap;margin-top:.4rem;font-size:.88rem}.legenda i{display:inline-block;width:.8rem;height:.8rem;border-radius:2px;margin-right:.3rem;vertical-align:-1px}
+tr.classe td{background:var(--bg);font-weight:700;cursor:pointer}
+tr.classe.imp td{color:var(--muted)}
+tr.conto td:first-child{padding-left:1.8rem}
+tr.conto.dis td:first-child::after{content:" (disabilitato)";color:var(--muted);font-size:.75rem}
+tr.tot td{font-weight:700;border-top:2px solid var(--line);background:var(--card)}
+td.v{cursor:pointer}td.v:hover{background:var(--att-bg)}
+td.sm{color:var(--muted);font-size:.8rem}
+.t-sc{max-height:none}
+.cerca{padding:.4rem .6rem;border:1px solid var(--line);border-radius:8px;min-width:240px}
+dialog{border:1px solid var(--line);border-radius:10px;width:min(980px,96vw);max-height:88vh;padding:1rem}
+dialog::backdrop{background:rgba(0,0,0,.35)}
+.fr{cursor:pointer;margin-right:.4rem}
+[hidden]{display:none!important}
+.nota{color:var(--muted);font-size:.85rem}
+.dopo{color:var(--muted);font-style:italic}
+</style>
+</head>
+<body>
+<header><div class="top"><h1><span class="lockup"><img alt="" src="/design/logo/mark.png"><span class="rule" aria-hidden="true"></span><img class="scritta" alt="" src="/design/logo/costi-generali.svg"></span><span class="sr">SICIET Costi Generali</span></h1>
+<span class="agg" id="agg">Caricamento…</span> <button class="pulsante vuoto" id="b-agg" type="button">Aggiorna da Mago</button></div></header>
+<main>
+<div class="riquadro">
+  <div class="comandi" style="gap:1.4rem">
+    <div class="catena"><b>Anni a confronto</b> <span id="chips" class="catena"></span> <select id="aggiungi" title="Aggiungi un anno al confronto"></select></div>
+    <div class="sel"><b>Periodo</b> <select id="per"><option value="default">Anno in corso fino a oggi · anni passati interi</option><option value="intero">Tutti gli anni interi (1 gen – 31 dic)</option><option value="stesso">Tutti dal 1 gen a oggi (stesso periodo)</option><option value="custom">Personalizzato…</option></select>
+      <span id="custom" hidden>dal <input type="date" id="dal"> al <input type="date" id="al"></span></div>
+    <div class="sel"><b>Imposte sul reddito</b> <label><input type="radio" name="imp" value="1" checked> Comprese</label> <label><input type="radio" name="imp" value="0"> Escluse</label></div>
+  </div>
+</div>
+<div id="avviso"></div>
+<div class="k4" id="kpi"></div>
+<div class="riquadro"><h2>Mese per mese <span class="nota" style="font-weight:400">· senza imposte sul reddito (si contabilizzano a fine anno)</span></h2><div id="graf"></div><div class="legenda" id="leg"></div></div>
+<div class="riquadro">
+  <div class="comandi" style="justify-content:space-between"><h2 style="margin:0">Costi per classe e per conto</h2>
+    <span class="comandi"><input class="cerca" id="q" placeholder="Cerca un conto o una descrizione…"> <button class="pulsante vuoto" id="b-tutte" type="button">Apri tutte le classi</button></span></div>
+  <p class="nota" id="nota-tab"></p>
+  <div class="tab t-sc"><table id="tab"></table></div>
+</div>
+<details class="riquadro" id="vol"><summary><b>Volume d'affari per anno</b> <span class="nota">(serve per l'incidenza dei costi)</span></summary>
+  <p class="nota">Per ora viene dal file Excel di Simone (2008–2025); si può correggere o inserire qui l'anno in corso. In futuro sarà calcolato in automatico dalla dichiarazione IVA.</p>
+  <div class="tab" style="max-height:340px"><table id="tvol"></table></div></details>
+<p class="nota" id="note-fondo"></p>
+</main>
+<dialog id="dlg"><div class="comandi" style="justify-content:space-between"><h3 id="d-t" style="margin:0"></h3><button class="pulsante vuoto" id="d-x" type="button">Chiudi</button></div><p class="nota" id="d-n"></p><div class="tab" style="max-height:62vh"><table id="d-tab"></table></div></dialog>
+<script>
+const $=s=>document.querySelector(s), esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const nf=new Intl.NumberFormat("it-IT",{maximumFractionDigits:0,useGrouping:"always"}), nf2=new Intl.NumberFormat("it-IT",{minimumFractionDigits:2,maximumFractionDigits:2,useGrouping:"always"});
+const eur=v=>v==null?"—":nf.format(Math.round(v))+" €", eur2=v=>nf2.format(v)+" €", pc=v=>v==null?"—":(v>0?"+":"")+v.toFixed(1).replace(".",",")+"%";
+const COL=["#1f4e8c","#9bb6d8","#2f9e6f","#d98a1f","#8e5bb5","#c0504d","#4a9fb5","#7a7f87"];
+const MESI=["Gen","Feb","Mar","Apr","Mag","Giu","Lug","Ago","Set","Ott","Nov","Dic"];
+let D=null, anni=[], aperte=new Set(), forza=false;
+try{const s=JSON.parse(localStorage.getItem("cg_sel")||"null"); if(s&&Array.isArray(s.anni)) anni=s.anni.filter(Number.isInteger); if(s){ if(s.per) $("#per").value=s.per; if(s.dal) $("#dal").value=s.dal; if(s.al) $("#al").value=s.al; if(s.imp) document.querySelector(`input[name=imp][value="${s.imp}"]`).checked=true; }}catch(_){}
+const per=()=>$("#per").value, imp=()=>document.querySelector("input[name=imp]:checked").value;
+async function api(u,corpo){const r=await fetch(u,corpo?{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(corpo)}:undefined);let j={};try{j=await r.json()}catch(_){}if(!r.ok)throw new Error(j.errore||"Errore");return j}
+async function carica(){
+  $("#custom").hidden=per()!=="custom";
+  if(per()==="custom"){const y=(D?D.oggi:new Date().toISOString()).slice(0,4); for(const [id,def] of [["dal",y+"-01-01"],["al",y+"-12-31"]]){const e=$("#"+id); e.min=y+"-01-01"; e.max=y+"-12-31"; if(!e.value||!e.value.startsWith(y)) e.value=def}}
+  $("#agg").textContent="Lettura da Mago…";
+  try{
+    D=await api(`/api/dati?anni=${anni.join(",")}&periodo=${per()}${per()==="custom"?`&dal=${$("#dal").value.slice(5)}&al=${$("#al").value.slice(5)}`:""}&imposte=${imp()}${forza?"&forza=1":""}`); forza=false;
+    anni=D.anni; try{localStorage.setItem("cg_sel",JSON.stringify({anni,per:per(),dal:$("#dal").value,al:$("#al").value,imp:imp()}))}catch(_){}
+    $("#agg").innerHTML=`Dati letti da Mago alle <b>${esc(D.aggiornato)}</b> · ${D.n_conti} conti`;
+    disegna();
+  }catch(e){ $("#agg").textContent=""; $("#avviso").innerHTML=`<div class="avvisi"><p class="crit">${esc(e.message)}</p></div>`; }
+}
+const dmy=iso=>iso.split("-").reverse().join("/"), oggiTxt=()=>{const [a,m,g]=D.oggi.split("-");return `${+g} ${["gen","feb","mar","apr","mag","giu","lug","ago","set","ott","nov","dic"][+m-1]}`};
+function stato(a){return D.chiusi.includes(a)?'<span class="badge ok">chiuso</span>':'<span class="badge">in corso</span>'}
+function disegna(){
+  $("#avviso").innerHTML="";
+  const curY=+D.oggi.slice(0,4), gm=iso=>{const [m,g]=[+iso.slice(5,7),+iso.slice(8,10)];return `${g} ${["gen","feb","mar","apr","mag","giu","lug","ago","set","ott","nov","dic"][m-1]}`};
+  const etich=a=>D.periodo==="intero"?"anno intero":D.periodo==="stesso"?`1 gen–${oggiTxt()}`:D.periodo==="custom"?`${gm("2000-"+D.dal)}–${gm("2000-"+D.al)}`:(a===curY?`1 gen–${oggiTxt()}`:"anno intero");
+  window.etich=etich;
+  $("#chips").innerHTML=anni.map((a,i)=>`<span class="chip${i==0?" p":""}"><i style="background:${COL[i%COL.length]}"></i>${a}<button type="button" data-rm="${a}" title="Togli ${a}" ${anni.length<2?"hidden":""}>×</button></span>`).join("");
+  const resto=D.disponibili.filter(a=>!anni.includes(a)).sort((x,y)=>y-x);
+  $("#aggiungi").innerHTML='<option value="">+ aggiungi anno</option>'+resto.map(a=>`<option>${a}</option>`).join(""); $("#aggiungi").hidden=!resto.length||anni.length>=8;
+  const [a1,a2]=anni, T=D.totale, diversi=new Set(anni.map(etich)).size>1;
+  const d12=a2!=null?T[a1]-T[a2]:null, p12=a2!=null&&T[a2]?d12/T[a2]*100:null;
+  const inc=a=>D.incidenza[a], volTxt=a=>D.volume[a]?`volume d'affari ${eur(D.volume[a].valore)}`:"volume d'affari non inserito";
+  $("#kpi").innerHTML=`
+   <div class="card"><div class="et">Costi generali ${a1} · ${etich(a1)} ${stato(a1)}</div><div class="val">${eur(T[a1])}</div><div class="sub">${D.con_imposte?"imposte comprese":"imposte escluse"}</div></div>
+   ${a2!=null?`<div class="card"><div class="et">${a2} · ${etich(a2)} ${stato(a2)}</div><div class="val">${eur(T[a2])}</div><div class="sub">${etich(a2)!=="anno intero"?"anno intero: "+eur(D.totale_intero[a2]):""}</div></div>
+   <div class="card"><div class="et">Differenza ${a1} − ${a2}</div><div class="val ${d12>0?"neg":"pos"}">${d12>0?"+":""}${eur(d12)}</div><div class="sub">${pc(p12)} ${d12>0?"(costi in aumento)":"(costi in calo)"}${diversi?" · attenzione: periodi di durata diversa ("+etich(a1)+" contro "+etich(a2)+")":""}</div></div>`:""}
+   <div class="card"><div class="et">Incidenza sul volume d'affari (anno intero)</div>${anni.slice(0,4).map(a=>`<div style="display:flex;justify-content:space-between;gap:.6rem;margin-top:.25rem"><span>${a}</span><b>${inc(a)==null?"—":inc(a).toFixed(1).replace(".",",")+"%"}</b></div><div class="sub" style="margin:0 0 .2rem">${volTxt(a)}</div>`).join("")}</div>`;
+  grafico(); tabella(); volume();
+  $("#note-fondo").innerHTML=`Costi = saldo dei conti del piano dei conti di Mago con nota «GENERALE» (${D.n_conti} conti; Giannutri esclusa), per data di registrazione, escluse le scritture di chiusura dei conti (causale BCE). Un anno è «chiuso» quando in Mago c'è la sua scrittura di chiusura. Le «imposte sul reddito» sono la classe 0620.`;
+}
+function grafico(){
+  const W=980,H=260,L=64,B=26,T=14, n=anni.length, mx=Math.max(1,...anni.flatMap(a=>D.mensile[a])), pas=(W-L-10)/12, bw=Math.min(26,(pas-8)/n);
+  const sc=v=>(H-B-T)*(1-v/mx)+T; let s=`<svg class="grafico" viewBox="0 0 ${W} ${H}" role="img" aria-label="Costi generali mese per mese">`;
+  for(let i=0;i<=4;i++){const v=mx*i/4,y=sc(v);s+=`<line x1="${L}" x2="${W-6}" y1="${y}" y2="${y}" stroke="var(--line)"/><text x="${L-6}" y="${y+4}" text-anchor="end" font-size="11" fill="var(--muted)">${nf.format(v/1000)}k</text>`}
+  for(let m=0;m<12;m++){const x0=L+m*pas+(pas-bw*n)/2; s+=`<text x="${L+m*pas+pas/2}" y="${H-8}" text-anchor="middle" font-size="11" fill="var(--muted)">${MESI[m]}</text>`;
+    anni.forEach((a,i)=>{const v=D.mensile[a][m]; if(v>0){const y=sc(v);s+=`<rect x="${x0+i*bw}" y="${y}" width="${bw-2}" height="${H-B-y}" rx="3" fill="${COL[i%COL.length]}"><title>${a} ${MESI[m]}: ${eur2(v)}</title></rect>`}})}
+  $("#graf").innerHTML=s+"</svg>"; $("#leg").innerHTML=anni.map((a,i)=>`<span><i style="background:${COL[i%COL.length]}"></i>${a}</span>`).join("");
+}
+function tabella(){
+  const q=$("#q").value.trim().toLowerCase(), [a1,a2]=anni, conDiff=anni.length>1;
+  let h=`<tr><th>Classe / conto</th>${anni.map((a,i)=>`<th class="n"><span style="color:${COL[i%COL.length]}">●</span> ${a}<div class="sm" style="font-weight:400">${etich(a)}</div></th>`).join("")}${conDiff?`<th class="n">Δ ${a1}−${a2}</th><th class="n">Δ %</th>`:""}</tr>`;
+  const cella=(v,vi,f)=>(Math.abs(v)<0.5&&Math.abs(vi)>=0.5)?`<span class="dopo" title="Registrato fuori dal periodo scelto (ammortamenti, imposte e simili si registrano il 31 dicembre): non è nel totale">(${f(vi)})</span>`:f(v);
+  const dif=(x,y)=>conDiff?`<td class="n ${x-y>0?"neg":"pos"}">${Math.abs(x-y)<0.5?"–":(x-y>0?"+":"")+eur(x-y)}</td><td class="n">${y?pc((x-y)/Math.abs(y)*100):"—"}</td>`:"";
+  for(const c of D.classi){
+    const righe=c.conti.filter(x=>!q||(x.conto+" "+x.descrizione+" "+c.descrizione).toLowerCase().includes(q)); if(!righe.length) continue;
+    const ap=aperte.has(c.codice)||!!q;
+    h+=`<tr class="classe${c.imposte&&!D.con_imposte?" imp":""}" data-cl="${c.codice}"><td>${ap?"▾":"▸"} ${c.codice} · ${esc(c.descrizione)}${c.imposte&&!D.con_imposte?" (esclusa dal totale)":""}</td>${anni.map(a=>`<td class="n">${cella(c.totali[a],c.totali_interi[a],eur)}</td>`).join("")}${dif(c.totali[a1],c.totali[a2]??0)}</tr>`;
+    if(ap) for(const x of righe) h+=`<tr class="conto${x.disabilitato?" dis":""}"><td>${x.conto} · ${esc(x.descrizione)}</td>${anni.map(a=>`<td class="n v" data-cv="${x.conto}|${a}" title="Vedi i movimenti ${a}">${cella(x.valori[a],x.interi[a],eur2)}</td>`).join("")}${dif(x.valori[a1],x.valori[a2]??0)}</tr>`;
+  }
+  const T=D.totale; h+=`<tr class="tot"><td>Totale costi generali ${D.con_imposte?"(con imposte)":"(senza imposte)"}</td>${anni.map(a=>`<td class="n">${eur(T[a])}</td>`).join("")}${dif(T[a1],T[a2]??0)}</tr>`;
+  h+=`<tr><td class="sm">Volume d'affari</td>${anni.map(a=>`<td class="n sm">${D.volume[a]?eur(D.volume[a].valore):"—"}</td>`).join("")}${conDiff?"<td></td><td></td>":""}</tr>`;
+  h+=`<tr><td class="sm">Incidenza sul volume d'affari (anno intero)</td>${anni.map(a=>`<td class="n sm">${D.incidenza[a]==null?"—":D.incidenza[a].toFixed(1).replace(".",",")+"%"}</td>`).join("")}${conDiff?"<td></td><td></td>":""}</tr>`;
+  $("#tab").innerHTML=h; $("#nota-tab").innerHTML="Clicca una classe per aprirla; clicca un importo per vedere i movimenti di quel conto nell'anno."+(D.periodo!=="intero"?" <b>Gli importi grigi tra parentesi</b> sono registrati fuori dal periodo scelto (ammortamenti, imposte e simili si registrano il 31 dicembre): non sono nei totali; con «Tutti gli anni interi» entrano.":"");
+}
+function volume(){
+  const righe=D.disponibili.slice().sort((x,y)=>y-x).map(a=>{const v=D.volume[a];
+    return `<tr><td>${a}</td><td class="n"><input type="number" step="1" min="0" data-va="${a}" value="${v?Math.round(v.valore):""}" style="width:9rem;text-align:right" placeholder="da inserire"></td><td>${esc(v?v.fonte:"—")}</td><td class="sm">${v&&v.chi?esc(v.chi)+", "+esc((v.quando||"").replace("T"," ").slice(0,16)):""}</td><td><button class="pulsante vuoto" type="button" data-vs="${a}">Salva</button></td></tr>`}).join("");
+  $("#tvol").innerHTML=`<tr><th>Anno</th><th class="n">Volume d'affari (€)</th><th>Fonte</th><th>Modificato</th><th></th></tr>`+righe;
+}
+document.addEventListener("click",async e=>{
+  const b=e.target.closest("button"), r=e.target.closest("tr.classe"), c=e.target.closest("[data-cv]");
+  if(b&&b.dataset.rm){anni=anni.filter(a=>a!=+b.dataset.rm);return carica()}
+  if(b&&b.id==="b-agg"){forza=true;return carica()}
+  if(b&&b.id==="b-tutte"){const tutte=D.classi.every(c=>aperte.has(c.codice));aperte=tutte?new Set():new Set(D.classi.map(c=>c.codice));b.textContent=tutte?"Apri tutte le classi":"Chiudi tutte le classi";return tabella()}
+  if(b&&b.id==="d-x")return $("#dlg").close();
+  if(b&&b.dataset.vs){const a=b.dataset.vs,inp=document.querySelector(`[data-va="${a}"]`);const nota=prompt(`Volume d'affari ${a}: da dove viene questo dato? (facoltativo, resta nel registro)`,"");if(nota===null)return;
+    try{await api("/api/volume",{anno:+a,valore:inp.value,nota});await carica();$("#vol").open=true}catch(x){alert(x.message)}return}
+  if(c){const [conto,anno]=c.dataset.cv.split("|");$("#d-t").textContent=`Movimenti ${conto} · ${anno}`;$("#d-n").textContent="Caricamento…";$("#d-tab").innerHTML="";$("#dlg").showModal();
+    try{const m=await api(`/api/movimenti?conto=${conto}&anno=${anno}`);$("#d-t").textContent=`${m.conto} · ${m.descrizione} · ${m.anno}`;
+      $("#d-n").textContent=`${m.movimenti.length} movimenti · totale ${eur2(m.totale)}${m.troncato?" · elenco troncato ai primi 3000":""}`;
+      $("#d-tab").innerHTML=`<tr><th>Data</th><th>Causale</th><th>Documento</th><th>Fornitore</th><th>Note</th><th class="n">Importo</th></tr>`+m.movimenti.map(x=>`<tr><td>${dmy(x.data)}</td><td>${esc(x.causale)}</td><td>${esc(x.documento||x.registrazione)}</td><td>${esc(x.fornitore)}</td><td>${esc(x.note)}</td><td class="n ${x.importo<0?"pos":""}">${eur2(x.importo)}</td></tr>`).join("")
+    }catch(x){$("#d-n").textContent=x.message}return}
+  if(r){const k=r.dataset.cl;aperte.has(k)?aperte.delete(k):aperte.add(k);tabella()}
+});
+document.addEventListener("change",e=>{
+  if(e.target.id==="aggiungi"&&e.target.value){anni.push(+e.target.value);return carica()}
+  if(e.target.id==="per"||e.target.name==="imp"||e.target.id==="dal"||e.target.id==="al")carica();
+});
+$("#q").addEventListener("input",()=>D&&tabella());
+carica();
+</script>
+</body>
+</html>

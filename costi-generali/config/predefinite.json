@@ -1,0 +1,9 @@
+{
+ "porta": 8093,
+ "nota_conti": "GENERAL",
+ "classe_imposte": "0620",
+ "causale_chiusura": "BCE",
+ "cache_secondi": 30,
+ "segno_dare": 4980736,
+ "_nota_conti": "prefisso della nota del conto (in Mago c'è anche «GENERALI»): vale GENERALE e GENERALI, maiuscole o minuscole"
+}

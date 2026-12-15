@@ -1,0 +1,24 @@
+{
+ "_nota": "Volume d'affari dal file Excel «Spese_Generali_2008_2025.xlsx» (inserito a mano da Simone; il 2025 era provvisorio). Verificato con il Foglio2 per 2008–2020. In futuro: calcolo automatico dalla dichiarazione IVA.",
+ "fonte": "Excel Spese Generali 2008-2025",
+ "valori": {
+  "2008": 5202345,
+  "2009": 6221485,
+  "2010": 8537507,
+  "2011": 6372906,
+  "2012": 5302059,
+  "2013": 4848998,
+  "2014": 5525022,
+  "2015": 5908223,
+  "2016": 9444527,
+  "2017": 8708035,
+  "2018": 4095810,
+  "2019": 4482992,
+  "2020": 3855979,
+  "2021": 4305250,
+  "2022": 7130561,
+  "2023": 8978779,
+  "2024": 15243529,
+  "2025": 19740570
+ }
+}
