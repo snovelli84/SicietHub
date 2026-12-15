@@ -72,7 +72,7 @@ dl.dati{display:grid;grid-template-columns:max-content 1fr;gap:.25rem .9rem;marg
 <dialog id="dlg"><div class="testa"><div><h3 id="d-t"></h3><div class="muto" id="d-s"></div></div><button type="button" class="pulsante" id="d-x">Chiudi ✕</button></div><div class="corpo" id="d-c"></div></dialog>
 <script>
 const $=s=>document.querySelector(s);
-const nf2=new Intl.NumberFormat("it-IT",{minimumFractionDigits:2,maximumFractionDigits:2}), nf0=new Intl.NumberFormat("it-IT",{maximumFractionDigits:0});
+const nf2=new Intl.NumberFormat("it-IT",{minimumFractionDigits:2,maximumFractionDigits:2,useGrouping:"always"}), nf0=new Intl.NumberFormat("it-IT",{maximumFractionDigits:0,useGrouping:"always"});   // «always»: l'italiano di solito non raggruppa i numeri da 4 cifre (1000,00)
 const eur=n=>n==null?"—":nf2.format(n)+" €", eur0=n=>n==null?"—":nf0.format(Math.round(n))+" €";
 const dt=s=>s?s.slice(8,10)+"/"+s.slice(5,7)+"/"+s.slice(0,4):"—";
 const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
@@ -269,6 +269,7 @@ async function caricaDoc(id){
     h+=`<details id="d-mail"><summary>Prepara la mail di richiesta documenti al fornitore</summary>
       <div class="carica-doc"><label>Mese di riferimento<input type="month" id="m-mese" value="${esc(mp)}"></label>
         <label><input type="checkbox" id="m-acconto"> La fattura è un acconto</label></div>
+      ${j.email_fornitore?`<div class="comandi" style="margin:.4rem 0">A: <input id="m-a" readonly value="${esc(j.email_fornitore)}" size="38" style="font:inherit"> <button type="button" class="pulsante vuoto" data-mail-copia-a="1">Copia l'indirizzo</button></div>`:""}
       <textarea id="m-testo" rows="18" style="width:100%;font:inherit"></textarea>
       <div class="comandi"><button type="button" class="pulsante" data-mail-copia="1">Copia il testo</button> <span class="muto" id="m-esito"></span></div></details>`; }
   const reg2=j.registro||[];
@@ -301,7 +302,8 @@ function aggiornaMail(){ if(!window.DOCJ||!$("#m-testo")) return; const f=D.fatt
 document.addEventListener("input",e=>{ if(e.target.id==="m-mese"||e.target.id==="m-acconto") aggiornaMail(); });
 document.addEventListener("change",e=>{ if(e.target.id==="m-acconto") aggiornaMail(); });
 document.addEventListener("toggle",e=>{ if(e.target.id==="d-mail"&&e.target.open&&!$("#m-testo").value) aggiornaMail(); },true);
-document.addEventListener("click",async e=>{ if(!e.target.closest("[data-mail-copia]")) return; const t=$("#m-testo");
+document.addEventListener("click",async e=>{ if(e.target.closest("[data-mail-copia-a]")){ const a=$("#m-a"); try{ await navigator.clipboard.writeText(a.value); }catch(_){ a.select(); document.execCommand("copy"); } $("#m-esito").textContent="Indirizzo copiato."; return; }
+  if(!e.target.closest("[data-mail-copia]")) return; const t=$("#m-testo");
   try{ await navigator.clipboard.writeText(t.value); $("#m-esito").textContent="Copiato."; }catch(_){ t.select(); document.execCommand("copy"); $("#m-esito").textContent="Copiato."; } });
 async function postDoc(url,corpo){
   const r=await fetch(url,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({...corpo,identita:chi()||"Amministrazione"})}), j=await r.json();

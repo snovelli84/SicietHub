@@ -343,7 +343,9 @@ class Gestore(BaseHTTPRequestHandler):
                     cd = CTR.carica()
                     if cd["disponibile"]:
                         cf = CTR.contratto_fattura(f, CTR.per_fornitore(f["fornitore"], cd))
-                return self._invia(200, dict(fattura_id=f["id"], piva=piva, contratto_fattura=cf, soggetta=DOC.soggetta(f, reg), valutazione=self._valuta(f),
+                from pagamenti import mago as _mago
+                return self._invia(200, dict(fattura_id=f["id"], piva=piva, email_fornitore=_mago.email_fornitore(piva) if piva else "",
+                                             contratto_fattura=cf, soggetta=DOC.soggetta(f, reg), valutazione=self._valuta(f),
                                              documenti=docs, personale=DOC.personale(f["id"]), commesse=[q["commessa"] for q in f.get("commesse") or []], regime=reg.get(piva), tipi=DOC.CFG["tipi_documento"],
                                              registro=DOC.registro(piva=piva or None, n=40) if piva else []))
             if u.path == "/api/impostazioni":

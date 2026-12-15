@@ -322,6 +322,24 @@ def cerca_fornitori(testo, n=15):
         conn.close()
 
 
+def email_fornitore(piva):
+    """L'indirizzo mail del fornitore dall'anagrafica di Mago (sola lettura), per proporlo come destinatario; vuoto se manca o Mago non risponde."""
+    piva = (piva or "").strip()
+    if not piva:
+        return ""
+    try:
+        conn = connetti()
+        try:
+            c = conn.cursor()
+            c.execute("SELECT TOP (1) EMail FROM MA_CustSupp WHERE CustSuppType = ? AND TaxIdNumber = ? AND EMail <> ''", (M["tipo_fornitore"], piva))
+            r = c.fetchone()
+            return _s(r[0]).strip() if r else ""
+        finally:
+            conn.close()
+    except Exception:
+        return ""
+
+
 def dettaglio(documento_id):
     tipi_r = {int(k): v for k, v in M["tipi_riga"].items()}
     conn = connetti()
