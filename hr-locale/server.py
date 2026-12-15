@@ -24,8 +24,9 @@ import incrocio as I
 import paghe as P
 import quartaevo as Q
 import riepilogo as R
+import scheda as SCH
 
-VERSIONE = "3.1 (04/12/2026)"
+VERSIONE = "3.3 (14/12/2026)"
 QUI = Path(__file__).resolve().parent
 DESIGN = QUI.parent / "design"
 _spec = importlib.util.spec_from_file_location("veste", DESIGN / "aziende.py")      # selettore SICIET / ICEM
@@ -83,7 +84,8 @@ def mese_completo(mese):
         p["proposte"] = [dict(codice=c, nome=nomi[c]) for c in I.simili(orig, nomi)] if p["da_abbinare"] else []
     return dict(mese=mese, persone=persone, caricato_il=(cart or {}).get("caricato_il", ""), stampato_il=(cart or {}).get("stampato_il", ""),
                 riepilogo_il=(riep or {}).get("caricato_il", ""),
-                mago_letto_il=datetime.now().isoformat(timespec="seconds"), causali=I.CAUSALI)
+                mago_letto_il=datetime.now().isoformat(timespec="seconds"), causali=I.CAUSALI,
+                festivi=sorted(d for d in I.festivita(int(mese[:4])) if d.startswith(mese)))
 
 
 def schede_paghe(mese, azienda):
@@ -115,9 +117,20 @@ def schede_paghe(mese, azienda):
     return dict(mese=mese, schede=sorted(out, key=lambda x: x["nome"]))
 
 
-def vede_costi(indirizzo, utente=""):
+def funzioni_hub(richiesta):
+    """Le pagine di HR consentite alla persona, decise dall'HUB (Gestione accessi). None = richiesta non passata dall'HUB:
+    valgono le regole locali di prima (elenchi in data/)."""
+    v = richiesta.headers.get("X-Hub-Funzioni")
+    if v is None or richiesta.client_address[0] != "127.0.0.1":
+        return None
+    return {x for x in unquote(v).split(",") if x}
+
+
+def vede_costi(indirizzo, utente="", funzioni=None):
     """I costi orari sono dati riservati e HR non ha password: solo dal Mac mini, più le postazioni
     elencate in data/postazioni_costi.json (es. ["10.10.60.20"])."""
+    if funzioni is not None:                           # deciso dall'HUB
+        return "paghe" in funzioni
     if utente and utente.lower() in {u.lower() for u in A._leggi("utenti_senza_paghe.json", [])}:
         return False                                  # persone abilitate a HR ma senza costi e paghe
     return indirizzo in {"127.0.0.1", "::1", *A._leggi("postazioni_costi.json", [])}
@@ -216,14 +229,25 @@ def chi_hub(richiesta):
 
 def puo_documenti(richiesta):
     """Documenti delle persone: solo chi è elencato in data/utenti_documenti.json (via HUB), o il Mac mini stesso."""
+    f = funzioni_hub(richiesta)
+    if f is not None:
+        return "documenti" in f
     chi = login_hub(richiesta)
     if chi_hub(richiesta) or chi:
         return chi in {u.lower() for u in A._leggi("utenti_documenti.json", [])}
     return richiesta.client_address[0] in {"127.0.0.1", "::1"}
 
 
+def puo_scheda(richiesta):
+    f = funzioni_hub(richiesta)
+    return "scheda" in f if f is not None else puo_ferie(richiesta)
+
+
 def puo_ferie(richiesta):
     """Stato ferie e permessi: solo chi è in data/utenti_ferie.json (via HUB), o il Mac mini stesso."""
+    f = funzioni_hub(richiesta)
+    if f is not None:
+        return "ferie" in f
     chi = login_hub(richiesta)
     if chi_hub(richiesta) or chi:
         return chi in {u.lower() for u in A._leggi("utenti_ferie.json", [])}
@@ -231,8 +255,26 @@ def puo_ferie(richiesta):
 
 
 def solo_documenti(richiesta):
-    """Persone abilitate a HR solo per i Documenti (data/utenti_solo_documenti.json): nient'altro."""
+    """Persone abilitate a HR solo per i Documenti (data/utenti_solo_documenti.json): nient'altro. Solo regole locali (senza HUB)."""
+    if funzioni_hub(richiesta) is not None:
+        return False
     return login_hub(richiesta) in {u.lower() for u in A._leggi("utenti_solo_documenti.json", [])}
+
+
+PAGINE_PERCORSI = {"documenti": r"/(documenti|api/documenti|api/documenti-zip)\b", "ferie": r"/(ferie|api/ferie)\b", "scheda": r"/(scheda|api/scheda)\b",
+                   "paghe": r"/(paghe|api/paghe)\b"}
+
+
+def limitato(richiesta):
+    """Pagine consentite quando la persona NON ha «Presenze» (la vista base): vede solo quelle. None = nessun limite."""
+    f = funzioni_hub(richiesta)
+    return f if f is not None and "presenze" not in f else None
+
+
+def consentito_a(percorso, funzioni):
+    if re.match(r"/(design/|api/stato$)", percorso):
+        return True
+    return any(re.match(PAGINE_PERCORSI[p], percorso) for p in funzioni if p in PAGINE_PERCORSI)
 
 
 def percorso_consentito(percorso):
@@ -271,6 +313,14 @@ class Gestore(BaseHTTPRequestHandler):
             return
         azienda, percorso = VESTE.separa(self.path)
         u = urlparse(percorso)
+        lim = limitato(self)
+        if lim is not None and not consentito_a(u.path, lim):
+            if u.path == "/" and lim:
+                self.send_response(302)
+                self.send_header("Location", next(p for p in ("documenti", "ferie", "scheda", "paghe") if p in lim))
+                self.end_headers()
+                return
+            return self._invia(403, {"error": "Pagina non abilitata per te."})
         if solo_documenti(self) and not percorso_consentito(u.path):
             if u.path == "/":
                 self.send_response(302)
@@ -284,10 +334,10 @@ class Gestore(BaseHTTPRequestHandler):
                 return self._invia(200, VESTE.vesti((QUI / "web/index.html").read_text(encoding="utf-8"), azienda).encode("utf-8"), "text/html; charset=utf-8")
             if u.path == "/api/stato":
                 return self._invia(200, {"versione": VERSIONE, "mesi": mesi_disponibili(),
-                                         "paghe": vede_costi(self.client_address[0], login_hub(self)),
-                                         "documenti": puo_documenti(self), "ferie": puo_ferie(self)})
+                                         "paghe": vede_costi(self.client_address[0], login_hub(self), funzioni_hub(self)),
+                                         "documenti": puo_documenti(self), "ferie": puo_ferie(self), "scheda": puo_scheda(self)})
             if u.path in ("/paghe", "/api/paghe"):          # stesse postazioni dei costi orari
-                if not vede_costi(self.client_address[0], login_hub(self)):
+                if not vede_costi(self.client_address[0], login_hub(self), funzioni_hub(self)):
                     return self._invia(403, {"error": "Scheda paghe riservata: postazione non autorizzata."})
                 if u.path == "/api/paghe":
                     return self._invia(200, schede_paghe(mese, azienda))
@@ -298,6 +348,15 @@ class Gestore(BaseHTTPRequestHandler):
                 if u.path == "/ferie":
                     return self._invia(200, VESTE.vesti((QUI / "web/ferie.html").read_text(encoding="utf-8"), azienda).encode("utf-8"), "text/html; charset=utf-8")
                 return self._invia(200, FER.carica(parse_qs(u.query).get("periodo", [""])[0]))
+            if u.path in ("/scheda", "/api/scheda"):         # come le ferie, ma con la propria pagina nei permessi
+                if not puo_scheda(self):
+                    return self._invia(403, {"error": "Scheda dipendente: accesso non abilitato."})
+                if u.path == "/scheda":
+                    return self._invia(200, VESTE.vesti((QUI / "web/scheda.html").read_text(encoding="utf-8"), azienda).encode("utf-8"), "text/html; charset=utf-8")
+                nome = parse_qs(u.query).get("persona", [""])[0].strip()[:80]
+                if not nome:
+                    return self._invia(400, {"error": "Manca la persona."})
+                return self._invia(200, SCH.scheda(nome, login_hub(self) or chi_hub(self) or "mac mini", self.client_address[0]))
             if u.path in ("/documenti", "/api/documenti"):
                 if not puo_documenti(self):
                     return self._invia(403, {"error": "Documenti delle persone: accesso non abilitato."})
@@ -308,7 +367,7 @@ class Gestore(BaseHTTPRequestHandler):
             if u.path == "/api/mese":
                 return self._invia(200, mese_completo(mese))
             if u.path == "/api/anagrafica":
-                return self._invia(200, anagrafica(azienda, vede_costi(self.client_address[0], login_hub(self))))
+                return self._invia(200, anagrafica(azienda, vede_costi(self.client_address[0], login_hub(self), funzioni_hub(self))))
             if u.path == "/api/commesse":
                 q = parse_qs(u.query)
                 persona, giorno = q.get("persona", [""])[0], q.get("giorno", [""])[0]
@@ -335,6 +394,9 @@ class Gestore(BaseHTTPRequestHandler):
 
     def do_POST(self):
         percorso = urlparse(VESTE.separa(self.path)[1]).path
+        lim = limitato(self)
+        if lim is not None and not consentito_a(percorso, lim):
+            return self._invia(403, {"error": "Pagina non abilitata per te."})
         if solo_documenti(self) and not percorso_consentito(percorso):
             return self._invia(403, {"error": "Accesso limitato ai documenti."})
         if percorso not in ("/api/cartellini", "/api/riepilogo", "/api/persona", "/api/causale", "/api/paghe", "/api/documenti-zip", "/api/ferie"):
@@ -381,7 +443,7 @@ class Gestore(BaseHTTPRequestHandler):
                 A.salva_riepilogo(r, chi, da)
                 return self._invia(200, {"mese": r["mese"], "persone": len(r["persone"]), "cartellini": r["mese"] in mesi_disponibili()})
             if percorso == "/api/paghe":
-                if not vede_costi(da, login_hub(self)):
+                if not vede_costi(da, login_hub(self), funzioni_hub(self)):
                     return self._invia(403, {"error": "Scheda paghe riservata: postazione non autorizzata."})
                 mese, badge, azione = str(d.get("mese")), str(d.get("badge")), d.get("azione")
                 if azione not in ("salva", "chiudi", "riapri"):

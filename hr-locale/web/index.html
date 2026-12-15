@@ -50,6 +50,7 @@ button.nome:hover{color:var(--brand);text-decoration:underline}
 .g b{font-size:1rem}.g small{font-size:.74rem;line-height:1.25}
 .g[aria-pressed="true"]{border-color:var(--brand)}
 div.g{cursor:default;background:none;color:var(--muted);border:1px dashed var(--line)}
+.g.fest b,.g.fest small{color:var(--crit)}div.g.fest{background:var(--crit-bg);border:1px solid var(--crit)}
 @media (max-width:900px){.g small{display:none}.g{min-height:3.2rem}}
 dl{display:grid;grid-template-columns:auto 1fr;gap:.35rem .8rem;margin:.5rem 0}
 dt{color:var(--muted)}dd{margin:0;font-variant-numeric:tabular-nums}
@@ -103,7 +104,7 @@ const SETT=["Lu","Ma","Me","Gi","Ve","Sa","Do"],SETTE=["lunedì","martedì","mer
 const oreMin=m=>`${Math.floor(m/60)}:${String(m%60).padStart(2,"0")}`;
 const oreDec=h=>oreMin(Math.round(h*60));
 const ls={get(k){try{return localStorage.getItem(k)||""}catch(e){return ""}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
-let D=null,vista="pan",badge="",data="";
+let PUO_SCHEDA=false;let D=null,vista="pan",badge="",data="";
 const AZIENDA=location.pathname.startsWith("/icem")?"icem":"siciet";
 async function api(url,corpo){
   const r=await fetch(url,corpo?{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({operatore:$("chi").value.trim(),...corpo})}:undefined);
@@ -163,7 +164,7 @@ function matrice(){
     }).join("")}</tr>`}).join("")}</tbody></table>`:'<p class="nota">Nessuno da mostrare con questo filtro.</p>';
 }
 function legenda(){
-  $("legenda").innerHTML=[["s-r","R","manca rapportino"],["s-t","T","timbratura da sistemare"],["s-r","RT","mancano entrambi"],["s-ok","✓","in regola"],["s-f","SR","solo rapportino"],["s-g","G","giustificato"],["s-v","…","in attesa del cartellino"]]
+  $("legenda").innerHTML=[["s-r","R","manca rapportino"],["s-t","T","timbratura da sistemare"],["s-r","RT","mancano entrambi"],["s-ok","✓","in regola"],["s-f","SR","solo rapportino"],["s-g","G","giustificato"],["s-v","…","in attesa del cartellino"],["s-r","","festivo/domenica: niente è atteso"]]
     .map(([c,s,t])=>`<span><span class="q ${c}">${s}</span> ${t}</span>`).join("");
 }
 
@@ -179,12 +180,12 @@ function scheda(){
   const G=Object.fromEntries(p.giorni.map(g=>[g.data,g]));
   const vuoti=settimana(iso(1));
   const caselle=[...Array(giorniMese())].map((_,i)=>{
-    const d=iso(i+1),g=G[d];
-    if(!g)return `<div class="g"><b>${i+1}</b></div>`;
+    const d=iso(i+1),g=G[d],fe=(D.festivi||[]).includes(d)||settimana(d)===6;
+    if(!g)return fe?`<div class="g fest" title="Festivo: rapportino e timbratura non sono attesi"><b>${i+1}</b><small>festivo</small></div>`:`<div class="g"><b>${i+1}</b></div>`;
     const [c,s,t]=aspetto(g);
     const breve=g.giustificato?g.causale:g.dettaglio||(g.riposo&&c==="s-ok"&&g.minuti_certi?`timbrate ${oreMin(g.minuti_certi)}`:"")||({"✓":"in regola",R:"manca rapportino",T:"manca timbratura",RT:"mancano entrambi",SR:"solo rapportino","…":"in attesa","≠":"ore nel festivo"})[s]||t;
     const sopra=g.manca_rapportino&&g.manca_timbratura?"manca rapportino":g.manca_rapportino&&!p.amministrativo?"manca rapportino":"";
-    return `<button class="g ${c}" data-d="${d}" aria-pressed="${d===data}" aria-label="${i+1}: ${esc(t)}"><b>${i+1} <span style="float:right;font-size:.8rem">${s}</span></b><small>${esc(sopra||breve)}</small>${g.ore_rapportino?`<small>Mago ${g.ore_rapportino} h</small>`:""}${g.diff?'<small>Excel ≠ Mago</small>':""}</button>`;
+    return `<button class="g ${c}${fe?" fest":""}" data-d="${d}" aria-pressed="${d===data}" aria-label="${i+1}: ${esc(t)}"><b>${i+1} <span style="float:right;font-size:.8rem">${s}</span></b><small>${esc(sopra||breve)}</small>${g.ore_rapportino?`<small>Mago ${g.ore_rapportino} h</small>`:""}${g.diff?'<small>Excel ≠ Mago</small>':""}</button>`;
   }).join("");
   $("persona").innerHTML=`<div class="testa"><h2>${esc(nome(p))}${p.sede?` <span class="tag">${esc(p.sede)}</span>`:""}</h2><button class="btn vuoto" data-passo="-1" aria-label="Dipendente precedente">‹</button><button class="btn vuoto" data-passo="1" aria-label="Dipendente successivo">›</button></div>
   <div class="testa"><span class="stato ${n(p,"rapportino")?"s-r":"s-v"}">${n(p,"rapportino")} rapportini mancanti</span><span class="stato ${n(p,"timbratura")?"s-t":"s-v"}">${D.caricato_il?n(p,"timbratura"):"—"} timbrature da sistemare</span><span class="stato s-v">${n(p,"giustificato")} giustificati</span>${p.amministrativo?'<span class="nota">amministrativo: niente rapportini</span>':p.esente?'<span class="nota">non timbra e non fa rapportini: nessun controllo</span>':p.senza_cartellino?'<span class="nota">non timbra: si controllano solo i rapportini</span>':""}</div>
@@ -233,7 +234,7 @@ const itd=s=>s?s.split("-").reverse().join("/"):"—";
 const euro=v=>v.toLocaleString("it-IT",{minimumFractionDigits:2,maximumFractionDigits:2})+" €";
 function tabAnagrafica(){
   const q=$("cerca3").value.trim().toLowerCase(),c=ANA.costi_visibili,l=ANA.persone.filter(p=>!q||p.nome.toLowerCase().includes(q)).sort(confronto());
-  $("ana").innerHTML=`<table><thead><tr><th>Dipendente</th><th>Presenze</th><th>Sede</th><th>Badge Sfera</th><th>Codice Mago</th><th>Qualifica</th><th>Assunzione</th><th>Ultimo rapportino</th>${c?'<th class="n">Costo orario</th>':""}</tr></thead><tbody>${l.map(p=>`<tr><td>${esc(p.nome)}</td><td>${p.tipo==="non timbra"?'<span class="tag att">non timbra</span>':esc(p.tipo)}</td><td>${esc(p.sede)||"—"}</td><td>${esc(p.badge_sfera)||"—"}</td><td>${esc(p.codici.join(", "))||"—"}</td><td>${esc(p.qualifica)||"—"}${p.categoria?` <span class="nota">${esc(p.categoria)}</span>`:""}${p.disabilitato?' <span class="tag crit">disabilitato in Mago</span>':""}</td><td>${itd(p.assunto)}</td><td>${itd(p.ultimo)}</td>${c?`<td class="n">${p.costi.map(x=>`${euro(x.costo)} <span class="nota">${esc(x.azienda)}</span>`).join("<br>")||"—"}</td>`:""}</tr>`).join("")}</tbody></table>`;
+  $("ana").innerHTML=`<table><thead><tr><th>Dipendente</th><th>Presenze</th><th>Sede</th><th>Badge Sfera</th><th>Codice Mago</th><th>Qualifica</th><th>Assunzione</th><th>Ultimo rapportino</th>${c?'<th class="n">Costo orario</th>':""}</tr></thead><tbody>${l.map(p=>`<tr><td>${PUO_SCHEDA?`<a href="scheda?persona=${encodeURIComponent(p.nome)}">${esc(p.nome)}</a>`:esc(p.nome)}</td><td>${p.tipo==="non timbra"?'<span class="tag att">non timbra</span>':esc(p.tipo)}</td><td>${esc(p.sede)||"—"}</td><td>${esc(p.badge_sfera)||"—"}</td><td>${esc(p.codici.join(", "))||"—"}</td><td>${esc(p.qualifica)||"—"}${p.categoria?` <span class="nota">${esc(p.categoria)}</span>`:""}${p.disabilitato?' <span class="tag crit">disabilitato in Mago</span>':""}</td><td>${itd(p.assunto)}</td><td>${itd(p.ultimo)}</td>${c?`<td class="n">${p.costi.map(x=>`${euro(x.costo)} <span class="nota">${esc(x.azienda)}</span>`).join("<br>")||"—"}</td>`:""}</tr>`).join("")}</tbody></table>`;
   $("anaInfo").textContent=`${l.length} dipendenti ${AZIENDA.toUpperCase()}`;
   $("anaNota").textContent=(ANA.quartaevo?"Data di assunzione da Quartaevo. ":"Quartaevo non risponde: date di assunzione non disponibili. ")+c?"Costo orario e qualifica dall'anagrafica dipendenti di Mago. Il costo dell'altra azienda compare se la persona vi ha fatto rapportini quest'anno.":"I costi orari sono riservati: si vedono solo dal Mac mini o dalle postazioni autorizzate.";
 }
@@ -246,7 +247,7 @@ async function stato(scegli){
   const s=await api("/api/stato");
   $("l-paghe").hidden=!s.paghe;
   $("l-doc").hidden=!s.documenti;
-  $("l-fer").hidden=!s.ferie;
+  $("l-fer").hidden=!s.ferie;PUO_SCHEDA=!!s.scheda;
   $("ver").textContent="SICIET HR · versione "+s.versione;
   $("mese").innerHTML=s.mesi.map(m=>`<option value="${m}">${MESI[+m.slice(5)-1]} ${m.slice(0,4)}</option>`).join("");
   if(scegli)$("mese").value=scegli;

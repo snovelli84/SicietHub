@@ -222,3 +222,29 @@ class Assunzione(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class PagineDaHub(unittest.TestCase):
+    """Le pagine di HR decise dall'HUB (X-Hub-Funzioni) valgono al posto degli elenchi locali."""
+    def richiesta(self, funzioni=None, ip="127.0.0.1"):
+        class R:
+            headers = {} if funzioni is None else {"X-Hub-Funzioni": ",".join(sorted(funzioni))}
+            client_address = (ip, 1)
+        return R()
+
+    def test_pagine(self):
+        import server as S
+        r = self.richiesta({"presenze", "paghe", "documenti"})
+        self.assertTrue(S.puo_documenti(r) and not S.puo_ferie(r) and not S.puo_scheda(r))
+        self.assertTrue(S.vede_costi("127.0.0.1", "x", S.funzioni_hub(r)))
+        self.assertIsNone(S.limitato(r))
+        solo_doc = self.richiesta({"documenti"})
+        self.assertEqual(S.limitato(solo_doc), {"documenti"})
+        self.assertTrue(S.consentito_a("/api/documenti", {"documenti"}) and not S.consentito_a("/api/ferie", {"documenti"}))
+        self.assertFalse(S.consentito_a("/api/cartellini", {"documenti"}))
+        self.assertFalse(S.vede_costi("127.0.0.1", "x", S.funzioni_hub(solo_doc)))
+
+    def test_senza_hub_valgono_le_regole_locali(self):
+        import server as S
+        self.assertIsNone(S.funzioni_hub(self.richiesta(None)))
+        self.assertIsNone(S.funzioni_hub(self.richiesta({"documenti"}, ip="10.10.60.20")))     # l'intestazione conta solo dal Mac mini
