@@ -50,6 +50,7 @@ class Documenti(unittest.TestCase):
         f = fattura()
         self.carica(f, "durc", emesso_il="2026-11-01")
         self.carica(f, "durf", emesso_il="2026-10-15")
+        self.carica(f, "visura", emesso_il="2026-10-01")                                  # dal 14/12 la visura è richiesta
         self.carica(f, "retributiva", periodo="2026-11")
         self.carica(f, "contributiva", periodo="2026-11")
         self.assertEqual(self.val(f)["semaforo"], "verde")
@@ -60,6 +61,7 @@ class Documenti(unittest.TestCase):
         f1, f2 = fattura(1), fattura(2, data="2026-11-28")
         self.carica(f1, "durc", emesso_il="2026-11-01")
         self.carica(f1, "durf", emesso_il="2026-10-15")
+        self.carica(f1, "visura", emesso_il="2026-10-01")
         self.carica(f1, "retributiva", periodo="2026-11")
         self.carica(f1, "contributiva", periodo="2026-11")
         self.assertEqual(self.val(f1)["semaforo"], "verde")

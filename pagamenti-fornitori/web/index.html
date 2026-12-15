@@ -220,7 +220,7 @@ async function caricaDoc(id){
   const r=await fetch("/api/documenti/"+id), j=await r.json();
   if(!$("#d-doc")||APERTA!==id) return;
   if(!r.ok){ box.textContent=j.errore||"Errore"; return; }
-  const f=D.fatture.find(x=>x.id===id), reg=j.regime||{}, extra=reg.extra||[]; window.REGIME=j.regime;
+  const f=D.fatture.find(x=>x.id===id), reg=j.regime||{}, extra=reg.extra||[]; window.REGIME=j.regime; window.DOCJ=j;
   const byId=Object.fromEntries(j.documenti.map(d=>[d.id,d]));
   let h="";
   if(!j.soggetta){
@@ -255,13 +255,54 @@ async function caricaDoc(id){
           <button type="button" class="pulsante" data-carica="${esc(t.id)}">Carica</button></div></div>`; }).join("");
     h+=`<details><summary>Impostazioni del fornitore</summary><p class="muto" style="margin:.4rem 0">Il fornitore è soggetto al controllo perché ha fatture in reverse charge. Se non fa subappalto (solo materiali o servizi) puoi escluderlo.</p>
       <label><input type="checkbox" id="r-polizza" ${extra.includes("polizza")?"checked":""}> Richiedi anche la polizza RCT/RCO per questo fornitore</label><br>
+      <label><input type="checkbox" id="r-cassa" ${extra.includes("cassa_edile")?"checked":""}> È un'impresa edile: richiedi il pagamento della Cassa Edile</label><br>
       <label><input type="checkbox" id="r-escludi"> Escludi questo fornitore dal controllo (non è subappalto)</label>
       <div class="comandi" style="margin-top:.4rem"><input type="text" id="r-nota" placeholder="Nota (facoltativa)" maxlength="200" size="30" value="${esc(reg.nota||"")}"><button type="button" class="pulsante vuoto" data-regime="2">Salva</button></div></details>`;
   }
+  { const pers=j.personale||[], cm=j.commesse||[];
+    h+=`<div class="docs-tipo"><h4>Personale sulla commessa <span class="muto" style="font-weight:400">nominativi dei dipendenti del fornitore collegati a questa fattura</span></h4>
+      ${pers.length?pers.map(x=>`<div class="doc-riga"><strong>${esc(x.nome)}</strong> <span class="muto">commessa ${esc(x.commessa)} · inserito da ${esc(x.chi)} il ${dt((x.quando||"").slice(0,10))}</span> <button type="button" class="pulsante vuoto" data-pers-togli="${x.id}">Togli</button></div>`).join(""):'<div class="muto doc-riga">Nessun nominativo inserito.</div>'}
+      <div class="carica-doc"><label>Commessa<select class="pc">${cm.map(c=>`<option>${esc(c)}</option>`).join("")}</select></label>
+        <label>Nominativi (uno per riga)<textarea class="pn" rows="3" cols="28"></textarea></label>
+        <button type="button" class="pulsante" data-pers-aggiungi="1">Aggiungi</button></div></div>`; }
+  if(j.soggetta&&j.valutazione){ const mp=(()=>{ const d=new Date((f.data||"").slice(0,10)+"T12:00:00"); d.setMonth(d.getMonth()-1); return isNaN(d)?"":d.toISOString().slice(0,7); })();
+    h+=`<details id="d-mail"><summary>Prepara la mail di richiesta documenti al fornitore</summary>
+      <div class="carica-doc"><label>Mese di riferimento<input type="month" id="m-mese" value="${esc(mp)}"></label>
+        <label><input type="checkbox" id="m-acconto"> La fattura è un acconto</label></div>
+      <textarea id="m-testo" rows="18" style="width:100%;font:inherit"></textarea>
+      <div class="comandi"><button type="button" class="pulsante" data-mail-copia="1">Copia il testo</button> <span class="muto" id="m-esito"></span></div></details>`; }
   const reg2=j.registro||[];
   h+=`<details><summary>Registro delle operazioni sui documenti (${reg2.length})</summary>${reg2.length?`<ul class="storia">${reg2.map(x=>`<li>${esc(x.quando.replace("T"," ").slice(0,16))} · ${esc(x.chi)}: ${esc(x.azione)}${x.dettaglio?" · "+esc(x.dettaglio):""}</li>`).join("")}</ul>`:'<p class="muto">Nessuna operazione.</p>'}</details>`;
   box.classList.remove("muto"); box.innerHTML=h;
 }
+function testoMail(j,f){
+  const MESI=["gennaio","febbraio","marzo","aprile","maggio","giugno","luglio","agosto","settembre","ottobre","novembre","dicembre"];
+  const m=$("#m-mese").value, ac=$("#m-acconto").checked, mm=m?MESI[+m.slice(5,7)-1]+" "+m.slice(0,4):"";
+  const cf=j.contratto_fattura, ctr=cf&&cf.contratti.length?cf.contratti.map(c=>c.id).join(", "):"";
+  const q=(f.commesse||[])[0]||{}, nomi=(j.personale||[]).map(x=>x.nome);
+  const mancano=j.valutazione.tipi.filter(t=>t.stato!=="ok");
+  const righe=mancano.map(t=>{ const mens=t.periodicita==="mensile", sc=t.stato==="scaduto"||t.stato==="non_valido";
+    let r="• "+({retributiva:"Documentazione attestazione della regolarità retributiva a favore dei dipendenti: estratto del Libro Unico del Lavoro",
+      durc:"Regolarità contributiva e assicurativa (D.U.R.C.)",
+      contributiva:"Copia della denuncia contributiva mod. DM/10, copia quietanza mod. F24 e copia della “distinta del contenuto del file Uniemens”",
+      durf:"DURF o documentazione equipollente",visura:"Certificato camerale (visura)",cassa_edile:"Pagamento della Cassa Edile",
+      polizza:"Polizza RCT/RCO quietanzata"}[t.id]||t.nome);
+    if(t.id==="retributiva") r+=` del mese di riferimento${mm?" ("+mm+")":""}, comprensivo delle presenze, del totale delle buste paga e dei bonifici effettuati`;
+    else if(mens&&mm) r+=` relativi al mese di ${mm}`;
+    if(sc) r+=` (${t.nota||"scaduto"})`;
+    return r; });
+  if(!righe.length) return "Tutti i documenti richiesti risultano presenti: non serve inviare la richiesta.";
+  let t=`Buongiorno,\nin riferimento alla vostra fattura nr. ${f.numero_fornitore||f.numero} del ${dt(f.data)}${ctr?", nostro contratto nr. "+ctr:""}, relativa al lavoro «${q.descrizione||""}» (commessa ${q.commessa||""}), per procedere al pagamento abbiamo la necessità dei seguenti documenti:\n\n${righe.join("\n")}\n`;
+  if(nomi.length) t+=`\nI documenti relativi al personale (libro unico, buste paga, bonifici, ${"F24/Uniemens"}) devono riguardare i seguenti dipendenti impiegati sulla commessa${mm?" nel mese di "+mm:""}:\n${nomi.map(n=>"- "+n).join("\n")}\n`;
+  if(ac) t+=`\nTrattandosi di un acconto, vi chiediamo inoltre di inviarci la documentazione di tutti i pagamenti di riferimento effettuati fino ad oggi per questo lavoro.\n`;
+  return t+`\nRestiamo in attesa e porgiamo cordiali saluti.`;
+}
+function aggiornaMail(){ if(!window.DOCJ||!$("#m-testo")) return; const f=D.fatture.find(x=>x.id===APERTA); $("#m-testo").value=testoMail(window.DOCJ,f); }
+document.addEventListener("input",e=>{ if(e.target.id==="m-mese"||e.target.id==="m-acconto") aggiornaMail(); });
+document.addEventListener("change",e=>{ if(e.target.id==="m-acconto") aggiornaMail(); });
+document.addEventListener("toggle",e=>{ if(e.target.id==="d-mail"&&e.target.open&&!$("#m-testo").value) aggiornaMail(); },true);
+document.addEventListener("click",async e=>{ if(!e.target.closest("[data-mail-copia]")) return; const t=$("#m-testo");
+  try{ await navigator.clipboard.writeText(t.value); $("#m-esito").textContent="Copiato."; }catch(_){ t.select(); document.execCommand("copy"); $("#m-esito").textContent="Copiato."; } });
 async function postDoc(url,corpo){
   const r=await fetch(url,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({...corpo,identita:chi()||"Amministrazione"})}), j=await r.json();
   if(!r.ok){ alert(j.errore||"Errore"); return false; }
@@ -278,6 +319,10 @@ document.addEventListener("click",async e=>{
     const r=await fetch("/api/documenti/carica?"+q,{method:"POST",headers:{"Content-Type":"application/octet-stream"},body:file}), j=await r.json();
     if(!r.ok){ alert(j.errore||"Errore"); await carica(); if(APERTA===id) caricaDoc(id); return; }
     await carica(); if(APERTA===id){ aggiornaTitolo(); caricaDoc(id); } return; }
+  const pa=e.target.closest("[data-pers-aggiungi]");
+  if(pa){ const b=pa.closest(".docs-tipo"); return postDoc("/api/documenti/personale",{fattura_id:APERTA,commessa:b.querySelector(".pc").value,nomi:b.querySelector(".pn").value}); }
+  const pt=e.target.closest("[data-pers-togli]");
+  if(pt) return postDoc("/api/documenti/personale-togli",{fattura_id:APERTA,id:+pt.dataset.persTogli});
   const cl=e.target.closest("[data-coll]");
   if(cl) return postDoc("/api/documenti/collega",{fattura_id:APERTA,doc_id:+cl.dataset.coll,collega:cl.dataset.si==="1"});
   const ds=e.target.closest("[data-doc-stato]");
@@ -285,7 +330,7 @@ document.addEventListener("click",async e=>{
     return postDoc("/api/documenti/stato",{doc_id:+ds.dataset.doc,stato:ds.dataset.docStato,motivo}); }
   const rg=e.target.closest("[data-regime]");
   if(rg){ const corpo={fattura_id:APERTA};
-    if(rg.dataset.regime==="1") corpo.soggetto=true; else { corpo.soggetto=$("#r-escludi").checked?false:(window.REGIME&&window.REGIME.soggetto===1?true:null); corpo.extra=$("#r-polizza").checked?["polizza"]:[]; corpo.nota=$("#r-nota").value; }
+    if(rg.dataset.regime==="1") corpo.soggetto=true; else { corpo.soggetto=$("#r-escludi").checked?false:(window.REGIME&&window.REGIME.soggetto===1?true:null); corpo.extra=[...($("#r-polizza").checked?["polizza"]:[]),...($("#r-cassa").checked?["cassa_edile"]:[])]; corpo.nota=$("#r-nota").value; }
     return postDoc("/api/documenti/regime",corpo); }
 });
 function aggiornaTitolo(){ const f=D.fatture.find(x=>x.id===APERTA), h=document.querySelector("#d-c .riquadro:has(#d-doc) h2"); if(h&&f) h.innerHTML=`Documenti del subappaltatore ${semaforo(f)}`; }

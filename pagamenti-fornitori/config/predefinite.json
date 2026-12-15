@@ -77,10 +77,17 @@
       {
         "id": "visura",
         "nome": "Visura camerale",
-        "descrizione": "Certificato camerale, richiesto all'inizio del rapporto",
-        "richiesto": "no",
+        "descrizione": "Certificato camerale (visura)",
+        "richiesto": "si",
         "periodicita": "scadenza",
         "durata_mesi": 6
+      },
+      {
+        "id": "cassa_edile",
+        "nome": "Pagamento Cassa Edile",
+        "descrizione": "Quietanza del pagamento alla Cassa Edile del mese di riferimento (solo per le imprese edili)",
+        "richiesto": "dipende",
+        "periodicita": "mensile"
       },
       {
         "id": "polizza",

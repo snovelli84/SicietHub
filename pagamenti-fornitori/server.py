@@ -30,6 +30,7 @@ from pagamenti import documenti as DOC
 from pagamenti import quartaevo as QTE
 from pagamenti import contratti as CTR
 from pagamenti import cassa as CASSA
+from pagamenti import da_fare as DAFARE
 
 RADICE = Path(__file__).resolve().parent
 DATI, WEB = RADICE / "data", RADICE / "web"
@@ -187,8 +188,28 @@ class Gestore(BaseHTTPRequestHandler):
         mie = set(identita_hub(self, {r for x in fatt for r in x["responsabili"]}) or [])
         return mie, vista_capo(fatt, mie)
 
+    def _da_fare(self):
+        """Stesso conteggio della schermata di apertura: il capo conta le sue fatture, Amministrazione e Direzione tutte."""
+        d = _json(aziende.percorso(F_FATT))
+        if not d or aziende.corrente() != "siciet":
+            return []
+        fatt = d["fatture"]
+        DEC.applica_riassegnazioni(fatt)
+        valide = [DEC.SENZA_CAPO] + sorted({r for f in fatt for r in f["responsabili"]} - {DEC.SENZA_CAPO})
+        mie = identita_hub(self, valide)
+        if mie is None:                                      # non passa dall'HUB: nessuna identità
+            return []
+        capo = solo_mie(self)
+        if capo and not mie:
+            return []
+        gruppi = set(unquote(self.headers.get("X-Hub-Gruppi") or "").split(","))
+        amm = not capo and bool(gruppi & {"R_Amministrazione"})
+        dec, soglia, azioni = DEC.attive(), float(impostazioni()["soglia_euro"]), DEC.ultime_azioni_amm()
+        stati = {f["id"]: DEC.stato(f, dec, azioni, soglia) for f in fatt}
+        return DAFARE.voci(fatt, soglia, stati, mie=set(mie) if capo else None, amministrazione=amm)
+
     def _permesso_al_capo(self, percorso):
-        if percorso in ("/", "/index.html", "/api/fatture") or percorso.startswith("/design/"):
+        if percorso in ("/", "/index.html", "/api/fatture", "/api/hub/da-fare") or percorso.startswith("/design/"):
             return True
         m = re.fullmatch(r"/api/(storico|fattura|allegato)/(\d{1,10})", percorso)
         if not m:
@@ -210,6 +231,8 @@ class Gestore(BaseHTTPRequestHandler):
             if u.path.startswith("/design/"):
                 d = file_design(u.path[len("/design/"):])
                 return self._invia(200, d[0], d[1]) if d else self._invia(404, {"errore": "file non trovato"})
+            if u.path == "/api/hub/da-fare":                  # voci «Da fare» per l'Area riservata (identità dall'HUB)
+                return self._invia(200, dict(voci=self._da_fare()))
             if u.path == "/api/fatture":
                 d = _json(aziende.percorso(F_FATT))
                 if d is None:
@@ -321,7 +344,7 @@ class Gestore(BaseHTTPRequestHandler):
                     if cd["disponibile"]:
                         cf = CTR.contratto_fattura(f, CTR.per_fornitore(f["fornitore"], cd))
                 return self._invia(200, dict(fattura_id=f["id"], piva=piva, contratto_fattura=cf, soggetta=DOC.soggetta(f, reg), valutazione=self._valuta(f),
-                                             documenti=docs, regime=reg.get(piva), tipi=DOC.CFG["tipi_documento"],
+                                             documenti=docs, personale=DOC.personale(f["id"]), commesse=[q["commessa"] for q in f.get("commesse") or []], regime=reg.get(piva), tipi=DOC.CFG["tipi_documento"],
                                              registro=DOC.registro(piva=piva or None, n=40) if piva else []))
             if u.path == "/api/impostazioni":
                 return self._invia(200, dict(impostazioni=impostazioni(), registro=registro()))
@@ -428,6 +451,14 @@ class Gestore(BaseHTTPRequestHandler):
                 if not f:
                     raise ValueError("fattura non trovata")
                 DOC.collega(f, int(d.get("doc_id") or 0), bool(d.get("collega")), self._chi_documenti(d), post)
+            elif p in ("/api/documenti/personale", "/api/documenti/personale-togli"):
+                f = self._fattura_per_documenti(int(d.get("fattura_id") or 0))
+                if not f:
+                    raise ValueError("fattura non trovata")
+                if p.endswith("togli"):
+                    DOC.personale_togli(f, int(d.get("id") or 0), self._chi_documenti(d), post)
+                else:
+                    DOC.personale_aggiungi(f, d.get("commessa"), re.split(r"[\n;]+", str(d.get("nomi") or "")), self._chi_documenti(d), post)
             elif p == "/api/documenti/stato":
                 DOC.imposta_stato(int(d.get("doc_id") or 0), d.get("stato"), d.get("motivo"), self._chi_documenti(d), post)
             else:

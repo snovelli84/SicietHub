@@ -37,6 +37,8 @@ CREATE TABLE IF NOT EXISTS regime (piva TEXT PRIMARY KEY, soggetto INTEGER, extr
 CREATE TABLE IF NOT EXISTS avvisi (doc_id INTEGER NOT NULL, tipo TEXT NOT NULL, quando TEXT NOT NULL, PRIMARY KEY (doc_id, tipo));
 CREATE TABLE IF NOT EXISTS registro (id INTEGER PRIMARY KEY, quando TEXT NOT NULL, chi TEXT NOT NULL, postazione TEXT, azione TEXT NOT NULL,
   piva TEXT, fattura_id INTEGER, doc_id INTEGER, dettaglio TEXT);
+CREATE TABLE IF NOT EXISTS personale (id INTEGER PRIMARY KEY, fattura_id INTEGER NOT NULL, commessa TEXT NOT NULL, nome TEXT NOT NULL,
+  chi TEXT NOT NULL, quando TEXT NOT NULL, UNIQUE (fattura_id, commessa, nome));
 """
 
 
@@ -220,6 +222,32 @@ def contenuto(doc_id):
     if _cartella().resolve() not in f.parents or not f.is_file():
         return None
     return dict(nome=r["nome"], estensione=r["estensione"], contenuto=f.read_bytes(), piva=r["piva"])
+
+
+def personale(fattura_id):
+    with _conn() as c:
+        return [dict(r) for r in c.execute("SELECT id, commessa, nome, chi, quando FROM personale WHERE fattura_id = ? ORDER BY commessa, nome", (fattura_id,))]
+
+
+def personale_aggiungi(fattura, commessa, nomi, chi, post):
+    """Nominativi dei dipendenti del subappaltatore collegati alla fattura, per commessa (solo i nomi)."""
+    nomi = [" ".join(str(n).split()).upper()[:80] for n in nomi if str(n).strip()]
+    commessa = str(commessa or "").strip()[:30]
+    if not nomi or not commessa:
+        raise ValueError("servono commessa e almeno un nominativo")
+    with BLOCCO, _conn() as c:
+        for n in nomi:
+            c.execute("INSERT OR IGNORE INTO personale (fattura_id, commessa, nome, chi, quando) VALUES (?,?,?,?,?)", (fattura["id"], commessa, n, chi, _ora()))
+        _log(c, chi, post, "personale+", piva=fattura.get("fornitore_piva"), fattura=fattura["id"], dettaglio=f"{commessa}: " + ", ".join(nomi))
+
+
+def personale_togli(fattura, pid, chi, post):
+    with BLOCCO, _conn() as c:
+        r = c.execute("SELECT commessa, nome FROM personale WHERE id = ? AND fattura_id = ?", (pid, fattura["id"])).fetchone()
+        if not r:
+            raise ValueError("nominativo non trovato")
+        c.execute("DELETE FROM personale WHERE id = ?", (pid,))
+        _log(c, chi, post, "personale-", piva=fattura.get("fornitore_piva"), fattura=fattura["id"], dettaglio=f"{r['commessa']}: {r['nome']}")
 
 
 def collega(fattura, doc_id, si, chi, post):
