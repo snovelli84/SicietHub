@@ -14,11 +14,12 @@ table{border-collapse:collapse;width:100%;margin:8px 0;font-size:10pt;break-insi
 .r{background:#fde8e8;color:#b42318}.a{background:#fff0d6;color:#9a5b00}.g{background:#e3f4e6;color:#1e7a3a}
 ol li,ul li{margin:3px 0}.foot{margin-top:26px;font-size:9pt;color:#6b7280;border-top:1px solid #e5e7eb;padding-top:8px}
 </style><body>
-<div class=top><img src="../design/logo/commesse.svg"><small>Guida · aggiornata al 09/12/2026</small></div>
+<div class=top><img src="../design/logo/commesse.svg"><small>Guida · aggiornata all'11/12/2026</small></div>
 <h1>SICIET Commesse</h1><p class=sub>La guida rapida per i Capi Commessa</p>
 <h2>1. Come si entra</h2>
 <ol><li>Apri <b>hub.siciet.it</b> dal PC aziendale (rete SICIET o VPN): l'accesso è automatico con il tuo utente Windows, <b>senza password</b>.</li>
 <li>Nell'<b>Area riservata</b> clicca <b>SICIET Commesse</b>.</li></ol>
+<div class=box>Questa guida è sempre a portata di mano: in ogni schermata c'è il pulsante <b>«📘 Guida»</b> che la apre in PDF.</div>
 <div class=box>Vedi <b>solo le tue commesse</b> (e le relative varianti). Lo ricorda il badge «Solo le tue commesse». Le altre non sono visibili.</div>
 
 <h2>2. «Le mie commesse»: lo stato a colpo d'occhio</h2>
@@ -38,24 +39,39 @@ ol li,ul li{margin:3px 0}.foot{margin-top:26px;font-size:9pt;color:#6b7280;borde
 <p>Il team lo gestisci direttamente dalla commessa. I dati di apertura (cliente, importi, documenti) li compila l'Amministrazione.</p>
 <ol><li>In «Le mie commesse» apri la commessa e cerca il blocco <b>«Team e cartelle»</b>.</li>
 <li>Clicca <b>«Gestisci il team»</b>: aggiungi o togli persone e per ciascuna scegli l'accesso alle cartelle, <b>lettura e scrittura</b> oppure <b>sola lettura</b>, e se può vedere i <b>dati economici</b>.</li>
-<li>Le modifiche si salvano da sole. Entro <b>circa 5 minuti</b> i permessi sono aggiornati sul server dei file.</li></ol>
+<li>Le modifiche si salvano da sole. Entro <b>circa 5 minuti</b> i permessi sono aggiornati sul server dei file.</li>
+<li>Accanto a ogni persona trovi la colonna <b>«Sul file server»</b>, che ti dice a che punto è:</li></ol>
+<table><tr><td><span class="pill a">in attesa</span></td><td>la modifica è salvata ma il server non l'ha ancora applicata (entro 5 minuti; la pagina si aggiorna da sola).</td></tr>
+<tr><td><span class="pill g">✓ preso in carico</span></td><td>la persona è stata inserita nei gruppi della commessa.</td></tr>
+<tr><td><span class="pill r">⚠ non trovato nel dominio</span></td><td>il nome non corrisponde a nessun utente attivo: scrivi all'IT.</td></tr></table>
 <div class="box warn"><b>Attenzione:</b> la persona aggiunta riceve una mail «Accesso a…». Perché i nuovi permessi siano attivi deve però <b>disconnettersi e riaccedere a Windows</b> (o riavviare il PC).</div>
 
-<h2>5. Richieste all'Amministrazione (novità)</h2>
+<h2>5. Condividere cartelle con colleghi fuori sede (novità)</h2>
+<p>Se qualcuno lavora fuori sede (cantiere, trasferta) puoi dargli accesso a una copia delle cartelle che gli servono, <b>senza VPN</b>, da browser o telefono. Nella stessa pagina del team trovi il blocco <b>«Condivisione con colleghi esterni»</b>:</p>
+<ol><li><b>Spunta le cartelle</b> da condividere (per esempio 08_Foto o 09_Doc_Fin). Quelle con l'etichetta <b>«riservata»</b> (amministrazione, fornitori, sicurezza, documenti finanziari) si condividono solo se le spunti tu, con attenzione.</li>
+<li><b>Aggiungi le persone</b> con il loro indirizzo e-mail aziendale (nome facoltativo). Per ognuna scegli se può <b>caricare file</b>.</li>
+<li>Entro pochi minuti la copia compare su SharePoint e ogni persona riceve una <b>mail con il link</b>. Accede con il suo account Microsoft aziendale.</li></ol>
+<div class=box><b>Come funziona.</b> Le cartelle scelte sono in <b>sola lettura</b> e si aggiornano circa ogni mezz'ora. Dentro ciascuna cartella c'è una sottocartella <b>«Da_Cantiere»</b>: è l'unico posto dove si possono caricare foto e documenti. I file caricati <b>tornano da soli sul server</b>, nella stessa cartella, e non sostituiscono mai file più recenti.</div>
+<div class="box warn"><b>Limiti:</b> massimo <b>10 GB</b> per commessa (oltre, la copia si ferma e lo vedi nella scheda: «Ultima sincronizzazione»). Solo indirizzi aziendali. Per smettere basta togliere la spunta o la persona: la copia viene rimossa da SharePoint.</div>
+
+<h2>6. Richieste all'Amministrazione</h2>
 <p>Nella scheda <b>«Richieste»</b>, in alto accanto a «Elenco commesse», non servono più le mail:</p>
 <table><tr><th>Richiedi nuova commessa</th><td>Compila cliente, descrizione del lavoro, importo previsto e, se vuoi, offerta/ordine, team proposto e note. L'Amministrazione apre la commessa in Mago e ti scrive.</td></tr>
 <tr><th>Comunicazione a fatturare</th><td>Scegli una tua commessa e indica l'importo da fatturare. Sotto vedi ordine, fatturato e residuo: se superi il residuo ti avvisiamo (puoi inviare lo stesso). Aggiungi una nota se serve.</td></tr></table>
+<p>In entrambe le richieste puoi <b>allegare documenti</b> (offerta, ordine, benestare…: PDF, Office, immagini, ZIP; fino a 50 MB l'uno). Per le nuove commesse l'Amministrazione li riporta nel verbale di apertura, quindi allegali subito.</p>
+<p>Hai sbagliato qualcosa? Finché la richiesta è <b>«Inviata»</b> (non ancora presa in carico) puoi <b>Modificarla</b>, <b>Eliminarla</b> e aggiungere o togliere documenti: l'Amministrazione riceve una mail con la modifica. Dopo la presa in carico, rivolgiti all'Amministrazione.</p>
 <p>Sotto il modulo trovi <b>le tue richieste</b> con lo stato (<span class="pill a">Inviata</span> <span class="pill" style="background:#dbe8f6;color:#1f4e8c">In lavorazione</span> <span class="pill g">Aperta / Fatturata</span> <span class="pill r">Rifiutata</span>, con il motivo). Quando cambia lo stato ricevi una mail.</p>
-<h2>6. Le mail che ricevi</h2>
+<h2>7. Le mail che ricevi</h2>
 <ul><li><b>Commessa aperta</b>: arriva alla creazione della struttura con il verbale di apertura.</li>
 <li><b>Esito delle tue richieste</b>: presa in carico, aperta/fatturata o rifiutata.</li>
 <li><b>Revisione</b>: se l'Amministrazione aggiorna i dati di apertura.</li>
+<li><b>Accesso a…</b>: la ricevono le persone che aggiungi al team. <b>Accesso da fuori</b>: la ricevono i colleghi esterni con il link alla copia su SharePoint.</li>
 <li><b>Riepilogo pagamenti fornitori</b>: vedi la guida «SICIET Pagamenti Fornitori».</li></ul>
 
-<h2>7. ARIA</h2>
+<h2>8. ARIA</h2>
 <p>Dall'Area riservata trovi anche <b>ARIA</b>, l'assistente: puoi fare domande in italiano sulle tue commesse («qual è il residuo da fatturare della S1845?»). Risponde solo sui dati che puoi vedere.</p>
 
-<h2>8. Cose da sapere</h2>
+<h2>9. Cose da sapere</h2>
 <ul><li>I dati arrivano da Mago e si aggiornano più volte al giorno (ora in alto: «Dati aggiornati al…»).</li>
 <li>Se una cifra non ti torna, passa sopra a ⓘ e poi segnalacelo: è proprio lo scopo del test.</li>
 <li>Le commesse di cui non sei capo non compaiono: se ne manca una tua, avvisa l'Amministrazione.</li></ul>
