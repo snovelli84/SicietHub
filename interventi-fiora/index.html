@@ -100,7 +100,7 @@ label.riga input{width:auto;min-width:0}
 "use strict";
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const eur=n=>n==null?"":Number(n).toLocaleString("it-IT",{style:"currency",currency:"EUR"});
+const eur=n=>n==null?"":Number(n).toLocaleString("it-IT",{style:"currency",currency:"EUR",useGrouping:"always"});
 const dt=d=>d?d.split("-").reverse().join("/"):"";
 const STATI=["Da confermare apertura","Da eseguire","In corso","Sospeso","Completato"];
 const TAGSTATO={"Da confermare apertura":"crit","Da eseguire":"",  "In corso":"att","Sospeso":"crit","Completato":"ok"};

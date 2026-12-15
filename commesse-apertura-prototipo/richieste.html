@@ -35,7 +35,7 @@ table{width:100%;border-collapse:collapse;margin-top:.6rem}td,th{padding:.4rem;b
 var tipo=new URLSearchParams(location.search).get("t")==="fatturare"?"fatturare":"apertura",conteggi={},io={},commesse=[],righe=[];
 var $=function(i){return document.getElementById(i)};
 function esc(s){return String(s==null?"":s).replace(/[&<>"]/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]})}
-function eur(v){return v==null?"n.d.":Number(v).toLocaleString("it-IT",{minimumFractionDigits:2,maximumFractionDigits:2})+" €"}
+function eur(v){return v==null?"n.d.":Number(v).toLocaleString("it-IT",{minimumFractionDigits:2,maximumFractionDigits:2,useGrouping:"always"})+" €"}
 var ST={inviata:"Inviata",in_lavorazione:"In lavorazione",evasa:"",rifiutata:"Rifiutata"};
 function stato(r){var e=r.stato==="evasa"?(r.tipo==="apertura"?"Aperta":"Fatturata"):ST[r.stato];return '<span class="s '+r.stato+'">'+e+'</span>'}
 function dt(s){return s?s.slice(8,10)+"/"+s.slice(5,7)+"/"+s.slice(0,4):""}

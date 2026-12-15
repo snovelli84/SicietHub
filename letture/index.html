@@ -69,7 +69,7 @@ const $=id=>document.getElementById(id),app=$("app");
 const esc=s=>String(s==null?"":s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const oggi=()=>{const d=new Date(),z=n=>String(n).padStart(2,"0");return d.getFullYear()+"-"+z(d.getMonth()+1)+"-"+z(d.getDate())};
 const itd=s=>s.slice(8,10)+"/"+s.slice(5,7)+"/"+s.slice(0,4);
-const NF=(n,d)=>Number(n).toLocaleString("it-IT",{minimumFractionDigits:d||0,maximumFractionDigits:d||0});
+const NF=(n,d)=>Number(n).toLocaleString("it-IT",{minimumFractionDigits:d||0,maximumFractionDigits:d||0,useGrouping:"always"});
 /* numeri all'italiana: «1.627,172» e «1627,172» sono 1627,172; senza virgola i punti sono migliaia («71.200») */
 function pnum(t){t=String(t==null?"":t).trim().replace(/\s/g,"");if(!t)return null;
   if(!/^[0-9.,]+$/.test(t))return NaN;

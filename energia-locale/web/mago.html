@@ -21,7 +21,7 @@
 <script>
 const MESI=["gen","feb","mar","apr","mag","giu","lug","ago","set","ott","nov","dic"];
 const esc=s=>String(s==null?"":s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
-const eur=v=>v.toLocaleString("it-IT",{minimumFractionDigits:2,maximumFractionDigits:2});
+const eur=v=>v.toLocaleString("it-IT",{minimumFractionDigits:2,maximumFractionDigits:2,useGrouping:"always"});
 const HUB_NOME=decodeURIComponent((document.cookie.match(/(?:^|; )hub_nome=([^;]*)/)||[])[1]||"");
 const nome=()=>{if(HUB_NOME)return HUB_NOME;try{return localStorage.getItem("siciet_energia_nome")||""}catch(e){return ""}};
 async function carica(){

@@ -42,8 +42,8 @@ small{color:var(--muted)}
 <script>
 const $=i=>document.getElementById(i);let dati=null,ord={k:"nome",d:1};
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
-const f=n=>n==null?"–":n.toLocaleString("it-IT",{minimumFractionDigits:2,maximumFractionDigits:2});
-const g=n=>n==null?"":` <small>(${(n/8).toLocaleString("it-IT",{maximumFractionDigits:1})} g)</small>`;
+const f=n=>n==null?"–":n.toLocaleString("it-IT",{minimumFractionDigits:2,maximumFractionDigits:2,useGrouping:"always"});
+const g=n=>n==null?"":` <small>(${(n/8).toLocaleString("it-IT",{maximumFractionDigits:1,useGrouping:"always"})} g)</small>`;
 async function j(u,o){const r=await fetch(u,o);if(!r.ok){let m="Errore";try{m=(await r.json()).error}catch(e){}throw new Error(m)}return r}
 function righe(){
   return Object.entries(dati.persone).filter(([n,p])=>p.stato!=="Cess."||true).map(([n,p])=>{const v=p.voci;

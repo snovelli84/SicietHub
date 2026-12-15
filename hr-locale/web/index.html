@@ -231,7 +231,7 @@ function disegna(){
 }
 let ANA=null;
 const itd=s=>s?s.split("-").reverse().join("/"):"—";
-const euro=v=>v.toLocaleString("it-IT",{minimumFractionDigits:2,maximumFractionDigits:2})+" €";
+const euro=v=>v.toLocaleString("it-IT",{minimumFractionDigits:2,maximumFractionDigits:2,useGrouping:"always"})+" €";
 function tabAnagrafica(){
   const q=$("cerca3").value.trim().toLowerCase(),c=ANA.costi_visibili,l=ANA.persone.filter(p=>!q||p.nome.toLowerCase().includes(q)).sort(confronto());
   $("ana").innerHTML=`<table><thead><tr><th>Dipendente</th><th>Presenze</th><th>Sede</th><th>Badge Sfera</th><th>Codice Mago</th><th>Qualifica</th><th>Assunzione</th><th>Ultimo rapportino</th>${c?'<th class="n">Costo orario</th>':""}</tr></thead><tbody>${l.map(p=>`<tr><td>${PUO_SCHEDA?`<a href="scheda?persona=${encodeURIComponent(p.nome)}">${esc(p.nome)}</a>`:esc(p.nome)}</td><td>${p.tipo==="non timbra"?'<span class="tag att">non timbra</span>':esc(p.tipo)}</td><td>${esc(p.sede)||"—"}</td><td>${esc(p.badge_sfera)||"—"}</td><td>${esc(p.codici.join(", "))||"—"}</td><td>${esc(p.qualifica)||"—"}${p.categoria?` <span class="nota">${esc(p.categoria)}</span>`:""}${p.disabilitato?' <span class="tag crit">disabilitato in Mago</span>':""}</td><td>${itd(p.assunto)}</td><td>${itd(p.ultimo)}</td>${c?`<td class="n">${p.costi.map(x=>`${euro(x.costo)} <span class="nota">${esc(x.azienda)}</span>`).join("<br>")||"—"}</td>`:""}</tr>`).join("")}</tbody></table>`;

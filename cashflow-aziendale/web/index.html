@@ -57,7 +57,7 @@ th.colonna-arretrati{top:0;z-index:3} th.sx{z-index:3}
 <script src="/lib/xlsx.mini.min.js"></script>
 <script>
 const $=s=>document.querySelector(s);
-const nf2=new Intl.NumberFormat("it-IT",{minimumFractionDigits:2,maximumFractionDigits:2}), nf0=new Intl.NumberFormat("it-IT",{maximumFractionDigits:0});
+const nf2=new Intl.NumberFormat("it-IT",{minimumFractionDigits:2,maximumFractionDigits:2,useGrouping:"always"}), nf0=new Intl.NumberFormat("it-IT",{maximumFractionDigits:0,useGrouping:"always"});
 const eur=n=>n==null?"—":nf2.format(n)+" €", eur0=n=>n==null?"—":nf0.format(Math.round(n))+" €";
 const dt=s=>s?s.slice(8,10)+"/"+s.slice(5,7)+"/"+s.slice(0,4):"—";
 const nomeMese=k=>["gen","feb","mar","apr","mag","giu","lug","ago","set","ott","nov","dic"][+k.slice(5,7)-1]+" "+k.slice(2,4);
@@ -105,7 +105,7 @@ function disegna(){
   Chart.defaults.color=css("--muted");if(innerWidth>=2200)Chart.defaults.font.size=15; Chart.defaults.borderColor=css("--line");
   grafico=new Chart($("#ch"),{data:{labels:L,datasets:ds},options:{maintainAspectRatio:false,interaction:{mode:"index",intersect:false},
     plugins:{tooltip:{callbacks:{label:c=>` ${c.dataset.label}: ${eur0(c.parsed.y)}`}}},
-    scales:{x:{stacked:true},y:{stacked:true,ticks:{callback:v=>Math.abs(v)>=1e6?(v/1e6).toLocaleString("it-IT",{maximumFractionDigits:1})+" M€":nf0.format(v/1000)+" k€"}}}}});
+    scales:{x:{stacked:true},y:{stacked:true,ticks:{callback:v=>Math.abs(v)>=1e6?(v/1e6).toLocaleString("it-IT",{maximumFractionDigits:1,useGrouping:"always"})+" M€":nf0.format(v/1000)+" k€"}}}}});
   // tabella mesi (colonna Scaduto prima dei mesi; tutto cliccabile)
   const RR2=[D.scaduto,...D.righe];
   const cl=(v,m,l,c,extra="")=>`<td class="n ${v<0?"neg":""} ${v?"cliccabile":""} ${m==="SCADUTO"?"colonna-arretrati":""} ${extra}" ${v?`data-m="${m}" data-l="${l}" data-c="${esc(c)}"`:""}>${v?eur0(v):"—"}</td>`;

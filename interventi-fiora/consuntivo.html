@@ -30,7 +30,7 @@ thead{display:table-header-group}tr{page-break-inside:avoid}
 <div class="pag" id="pag"></div>
 <script>
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const num=(n,d=2)=>Number(n).toLocaleString("it-IT",{minimumFractionDigits:d,maximumFractionDigits:d});
+const num=(n,d=2)=>Number(n).toLocaleString("it-IT",{minimumFractionDigits:d,maximumFractionDigits:d,useGrouping:"always"});
 const eur=n=>num(n)+" €";
 const dt=d=>d?d.split("-").reverse().join("/"):"";
 (async()=>{

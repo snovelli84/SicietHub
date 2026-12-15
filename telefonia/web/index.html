@@ -29,7 +29,7 @@ dialog{border:1px solid var(--line);border-radius:14px;background:var(--card);co
 <header><h1>SICIET Telefonia</h1><p>SIM, interni e costi di Vodafone e Iliad · riservato a Direzione e Amministrazione</p></header>
 <nav id="tab"></nav><main id="v">Caricamento…</main>
 <script>
-const $=s=>document.querySelector(s),eur=v=>v==null?"—":v.toLocaleString("it-IT",{style:"currency",currency:"EUR"});
+const $=s=>document.querySelector(s),eur=v=>v==null?"—":v.toLocaleString("it-IT",{style:"currency",currency:"EUR",useGrouping:"always"});
 const dt=s=>s?s.slice(8,10)+"/"+s.slice(5,7)+"/"+s.slice(0,4):"";const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const fmtNum=n=>{n=String(n);return n.length===10?n.slice(0,3)+" "+n.slice(3):(n.length===11&&n[0]==="0"?n.slice(0,4)+" "+n.slice(4):n)};
 const TIPO={sim:"SIM",dati:"SIM dati",fisso:"Fisso"},OP=s=>(s.operatore==="vodafone"?"Vodafone":"Iliad")+(s.tipo==="fisso"?" · fisso":s.tipo==="dati"?" · dati":"");
@@ -67,10 +67,10 @@ function linee(){
    <select onchange="soloOp=this.value;linee()"><option value="">Tutti gli operatori</option><option value="vodafone" ${soloOp==="vodafone"?"selected":""}>Vodafone</option><option value="iliad" ${soloOp==="iliad"?"selected":""}>Iliad</option></select>
    <select onchange="soloTipo=this.value;linee()"><option value="">Tutti i tipi</option><option value="sim" ${soloTipo==="sim"?"selected":""}>SIM</option><option value="dati" ${soloTipo==="dati"?"selected":""}>SIM dati</option><option value="fisso" ${soloTipo==="fisso"?"selected":""}>Interni (rete fissa)</option></select>
    <span class="mut">${L.length} linee</span></div><div class="card">${tab(L,s=>[s.operatore,TIPO[s.tipo],fmtNum(s.numero),esc(s.breve),campoAss(s),esc(s.piano),
-   `<span class="n">${eur(s.costo_ultimo)}</span>`,s.operatore==="vodafone"?s.minuti_ultimo+" min · "+s.chiamate_ultimo+" chiamate":'<span class="mut">n.d.</span>',s.operatore==="vodafone"&&s.tipo!=="fisso"?s.sms_ultimo+" SMS · "+s.dati_mb_ultimo.toLocaleString("it-IT")+" MB":"",
+   `<span class="n">${eur(s.costo_ultimo)}</span>`,s.operatore==="vodafone"?s.minuti_ultimo+" min · "+s.chiamate_ultimo+" chiamate":'<span class="mut">n.d.</span>',s.operatore==="vodafone"&&s.tipo!=="fisso"?s.sms_ultimo+" SMS · "+s.dati_mb_ultimo.toLocaleString("it-IT",{useGrouping:"always"})+" MB":"",
    eur(s.costo_totale)+' <span class="mut">('+s.periodi+' per.)</span>',TUTTO()&&s.ferma?'<span class="tag warn">ferma</span>':""],["Operatore","Tipo","Numero","N. breve / interno","Assegnata a","Piano","Ultimo periodo","Chiamate","SMS e dati","Totale storico",""])}</div>`;
   const q2=$("#q");if(q2){q2.focus();q2.setSelectionRange(q2.value.length,q2.value.length)}}
-const gb=mb=>(mb/1024).toLocaleString("it-IT",{maximumFractionDigits:1}),ore=m=>Math.floor(m/60)+" h "+String(m%60).padStart(2,"0")+" min";
+const gb=mb=>(mb/1024).toLocaleString("it-IT",{maximumFractionDigits:1,useGrouping:"always"}),ore=m=>Math.floor(m/60)+" h "+String(m%60).padStart(2,"0")+" min";
 function persone(){
   const per={};D.schede.filter(s=>s.assegnatario).forEach(s=>(per[s.assegnatario]=per[s.assegnatario]||[]).push(s));
   const q=filtro.toLowerCase(),nomi=Object.keys(per).sort((x,y)=>x.localeCompare(y,"it")).filter(n=>!q||n.toLowerCase().includes(q));

@@ -34,7 +34,7 @@ th:first-child,td:first-child{text-align:left}
 const $=i=>document.getElementById(i);
 const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const dt=s=>s?s.split("-").reverse().join("/"):"";
-const n=x=>x==null?"–":x.toLocaleString("it-IT",{minimumFractionDigits:2,maximumFractionDigits:2});
+const n=x=>x==null?"–":x.toLocaleString("it-IT",{minimumFractionDigits:2,maximumFractionDigits:2,useGrouping:"always"});
 const riga=(k,v)=>v?`<dt>${k}</dt><dd>${esc(v)}</dd>`:"";
 const eta=s=>{if(!s)return"";const a=new Date(s),o=new Date();let e=o.getFullYear()-a.getFullYear();if(o<new Date(o.getFullYear(),a.getMonth(),a.getDate()))e--;return e+" anni"};
 const anzi=s=>{if(!s)return"";const a=new Date(s),o=new Date();let m=(o.getFullYear()-a.getFullYear())*12+o.getMonth()-a.getMonth();if(o.getDate()<a.getDate())m--;return Math.floor(m/12)+" anni e "+(m%12)+" mesi"};
@@ -53,7 +53,7 @@ const anzi=s=>{if(!s)return"";const a=new Date(s),o=new Date();let m=(o.getFullY
   }
   const f=d.ferie||[];
   if(f.length){
-    const u=f[f.length-1],v=u.voci,g=x=>x?` <span class="nota">(${(x/8).toLocaleString("it-IT",{maximumFractionDigits:1})} g)</span>`:"";
+    const u=f[f.length-1],v=u.voci,g=x=>x?` <span class="nota">(${(x/8).toLocaleString("it-IT",{maximumFractionDigits:1,useGrouping:"always"})} g)</span>`:"";
     const t=(k)=>v[k]?`<td>${n(v[k].residuo)}${g(v[k].residuo)}</td>`:"<td>–</td>";
     h+=`<h2>Ferie e permessi — prospetto ${esc(u.periodo)}</h2><div class="blocco"><table><thead><tr><th>Voce</th><th>Spettanti/anno</th><th>Maturato/mese</th><th>Residuo</th></tr></thead><tbody>${Object.values(v).map(x=>`<tr><td>${esc(x.descrizione)}</td><td>${n(x.annuo)}</td><td>${n(x.mensile)}</td><td class="${x.residuo<0?"neg":""}">${n(x.residuo)}${g(x.residuo)}</td></tr>`).join("")}</tbody></table>
     ${f.length>1?`<p class="nota">Residuo ferie nei prospetti: ${f.map(x=>esc(x.periodo)+" "+n(x.voci.ferie?.residuo)).join(" · ")}</p>`:""}</div>`;

@@ -57,7 +57,7 @@ pre#anteprima{white-space:pre-wrap;font:inherit;font-size:.88rem;background:var(
 <dialog id="dlg" style="width:min(780px,96vw)"><h3>Anteprima della mail</h3><pre id="anteprima"></pre><p><button type="button" class="pulsante vuoto" id="b-chiudi">Chiudi</button></p></dialog>
 <script>
 const $=s=>document.querySelector(s), esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
-const n2=v=>(v||0).toLocaleString("it-IT",{maximumFractionDigits:2}), eur=v=>(v||0).toLocaleString("it-IT",{minimumFractionDigits:2,maximumFractionDigits:2})+" €";
+const n2=v=>(v||0).toLocaleString("it-IT",{maximumFractionDigits:2,useGrouping:"always"}), eur=v=>(v||0).toLocaleString("it-IT",{minimumFractionDigits:2,maximumFractionDigits:2,useGrouping:"always"})+" €";
 const chi=()=>{const v=$("#chi").value.trim(); try{localStorage.setItem("ore_chi",v)}catch(_){} return v||"Capo commessa"};
 let S=null, G=null;
 async function api(url,corpo){
