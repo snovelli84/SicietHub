@@ -26,6 +26,11 @@
       "da": "notifiche.commesse@siciet.it",
       "nome": "SICIET Backup",
       "prefisso": "[Backup]"
+    },
+    "telecontrollo": {
+      "da": "giannutri@siciet.it",
+      "nome": "SICIET Telecontrollo",
+      "prefisso": "[Telecontrollo]"
     }
   },
   "domini_ammessi": [
