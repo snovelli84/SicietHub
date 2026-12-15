@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SICIET Ore subappaltatori</title>
+<link rel="icon" type="image/png" href="/design/logo/favicon-32.png">
+<link rel="stylesheet" href="/design/siciet.css">
+<style>
+table{border-collapse:collapse;font-size:.9rem}
+th,td{padding:.3rem .45rem;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}
+th{background:var(--card);font-weight:600}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
+.scroll{overflow-x:auto}
+td input.h{width:4.6rem;text-align:right;font:inherit;padding:.2rem .3rem}
+td input.h:disabled{background:none;border-color:transparent;color:inherit}
+tr.tot td{font-weight:700;border-top:2px solid var(--line)}
+.forn{margin:1rem 0}.forn h3{margin:.2rem 0 .5rem}
+.st{display:inline-block;padding:.15rem .6rem;border-radius:99px;font-size:.82rem;font-weight:600}
+.st.ap{background:var(--att-bg);color:var(--att)}.st.ok{background:var(--ok-bg);color:var(--ok)}
+.sm{font-size:.78rem;color:var(--muted);display:block;font-weight:400}
+.add{display:flex;flex-wrap:wrap;gap:.5rem;align-items:end;margin:.5rem 0}.add label{display:grid;gap:.15rem;font-size:.8rem;color:var(--muted)}
+pre#anteprima{white-space:pre-wrap;font:inherit;font-size:.88rem;background:var(--neutro-bg);padding:.7rem;border-radius:8px}
+[hidden]{display:none!important}
+.giorni{display:flex;flex-wrap:wrap;gap:.25rem;margin:.4rem 0}
+.giorni button{min-width:2.6rem;padding:.25rem .3rem;border:1px solid var(--line);background:var(--card);border-radius:6px;font:inherit;font-size:.82rem;cursor:pointer;line-height:1.15}
+.giorni button small{display:block;color:var(--muted);font-size:.7rem}
+.giorni button.sel{outline:2px solid var(--accent,#1f5fbf);font-weight:700}
+.giorni button.fe{color:#c0392b}
+.giorni button.vuoto{opacity:.55}
+</style>
+</head>
+<body>
+<header><div class="top"><h1><span class="lockup"><img alt="" src="/design/logo/mark.png"><span class="rule" aria-hidden="true"></span><img class="scritta" alt="" src="/design/logo/commesse.svg"></span><span class="sr">SICIET Ore subappaltatori</span></h1>
+<label class="comandi">Chi sei <input id="chi" size="18" placeholder="Nome e cognome"></label></div></header>
+<div class="fascia-prova">⚠︎ <strong>Versione di prova:</strong> l'identità si scrive a mano e non è protetta; la mail all'ufficio acquisti non parte finché non viene accesa. <span id="invio"></span></div>
+<main>
+<div class="riquadro comandi">
+  <label>Commessa <select id="com"></select></label>
+  <label>Mese <input type="month" id="mese"></label>
+  <span id="stato"></span>
+  <span style="margin-left:auto" class="comandi">
+    <button type="button" class="pulsante vuoto" id="b-imp">Importa file Excel del mese (con i giorni)</button><input type="file" id="f-imp" accept=".xlsx,.xls" hidden>
+    <button type="button" class="pulsante" id="b-conf">Conferma le ore e avvisa gli acquisti</button>
+    <button type="button" class="pulsante vuoto" id="b-riapri" hidden>Riapri il mese</button>
+  </span>
+</div>
+<div id="giorno" class="riquadro" hidden></div>
+<div id="corpo"><p class="muto">Caricamento…</p></div>
+<details><summary>Aggiungi un subappaltatore o una variante</summary>
+<div class="add"><label>Nome del subappaltatore<input id="nf-nome" size="26"></label><label>Partita IVA<input id="nf-piva" size="14"></label><label>Codice Mago<input id="nf-mago" size="7"></label><label>Tariffa €/h<input id="nf-tar" type="number" step="0.5" value="25" style="width:5rem"></label><button type="button" class="pulsante vuoto" id="b-nf">Aggiungi subappaltatore</button></div>
+<div class="add"><label>Codice variante (es. S1852V32)<input id="nv-cod" size="14"></label><label>Cliente / lavoro<input id="nv-cli" size="20"></label><button type="button" class="pulsante vuoto" id="b-nv">Aggiungi variante</button></div>
+</details>
+<h3>Mail all'ufficio acquisti</h3><div id="mail"></div>
+<details><summary>Registro delle operazioni</summary><div id="reg"></div></details>
+</main>
+<dialog id="dlg" style="width:min(780px,96vw)"><h3>Anteprima della mail</h3><pre id="anteprima"></pre><p><button type="button" class="pulsante vuoto" id="b-chiudi">Chiudi</button></p></dialog>
+<script>
+const $=s=>document.querySelector(s), esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const n2=v=>(v||0).toLocaleString("it-IT",{maximumFractionDigits:2}), eur=v=>(v||0).toLocaleString("it-IT",{minimumFractionDigits:2,maximumFractionDigits:2})+" €";
+const chi=()=>{const v=$("#chi").value.trim(); try{localStorage.setItem("ore_chi",v)}catch(_){} return v||"Capo commessa"};
+let S=null, G=null;
+async function api(url,corpo){
+  const r=await fetch(url,corpo?{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({...corpo,identita:chi()})}:undefined), j=await r.json();
+  if(!r.ok){alert(j.errore||"Errore"); throw new Error(j.errore)} return j;
+}
+async function init(){
+  try{$("#chi").value=localStorage.getItem("ore_chi")||""}catch(_){}
+  const c=await api("/api/commesse"); $("#com").innerHTML=c.commesse.map(x=>`<option>${esc(x)}</option>`).join("");
+  $("#invio").textContent=c.invio_mail?"L'invio a "+c.acquisti.join(", ")+" è acceso.":"Invio spento: a conferma la mail viene solo registrata e mandata in prova.";
+  const d=new Date(); d.setMonth(d.getMonth()-1); $("#mese").value=d.toISOString().slice(0,7); carica();
+}
+async function carica(){
+  S=await api(`/api/scheda?commessa=${$("#com").value}&mese=${$("#mese").value}`); disegna();
+}
+function disegnaGiorno(){
+  const el=$("#giorno"), V=S.varianti, conf=S.stato.stato==="confermato";
+  if(!V.length){el.hidden=true;return}
+  el.hidden=false;
+  const [a,m]=S.mese.split("-").map(Number), nn=new Date(a,m,0).getDate();
+  if(!G||G.slice(0,7)!==S.mese) G=S.mese+"-"+String(Object.keys(S.giorni).sort()[0]||"01").padStart(2,"0");
+  const gs=G.slice(8), pers=S.fornitori.flatMap(f=>f.persone.map(p=>({...p,forn:f.nome})));
+  const tot=d=>{const x=S.giorni[d]||{}; return Object.values(x).reduce((s,o)=>s+Object.values(o).reduce((a,b)=>a+b,0),0)};
+  let bt="";
+  for(let d=1;d<=nn;d++){const k=String(d).padStart(2,"0"), w=new Date(a,m-1,d).getDay(), t=tot(k);
+    bt+=`<button type="button" data-g="${k}" class="${k===gs?"sel ":""}${w===0||w===6?"fe ":""}${t?"":"vuoto"}">${d}<small>${t?n2(t):"–"}</small></button>`;}
+  const dn=["dom","lun","mar","mer","gio","ven","sab"][new Date(a,m-1,+gs).getDay()];
+  const x=S.giorni[gs]||{};
+  let h=`<h3 style="margin:.1rem 0">Ore giorno per giorno</h3><p class="muto" style="margin:.1rem 0">Scegli il giorno: le ore del mese sono la somma dei giorni. Sotto ogni giorno il totale delle ore inserite.</p><div class="giorni">${bt}</div>
+  <h4 style="margin:.6rem 0 .3rem">${dn} ${+gs}/${m}/${a}</h4><div class="scroll"><table><tr><th>Persona</th>${V.map(v=>`<th class="n">${esc(v.codice===S.commessa?"Gen.":v.codice.slice(S.commessa.length))}<span class="sm">${esc(v.cliente)}</span></th>`).join("")}<th class="n">Totale giorno</th></tr>`;
+  let ult="";
+  for(const p of pers){ if(p.forn!==ult){h+=`<tr><td colspan="${V.length+2}"><b>${esc(p.forn)}</b></td></tr>`; ult=p.forn}
+    const o=x[p.id]||{}, t=Object.values(o).reduce((a,b)=>a+b,0);
+    h+=`<tr><td>${esc(p.cognome)} ${esc(p.nome)}<span class="sm">${esc((p.qualifica||"").toLowerCase())}</span></td>${V.map(v=>`<td class="n"><input class="hg" type="number" min="0" max="24" step="0.5" data-p="${p.id}" data-v="${esc(v.codice)}" value="${o[v.codice]??""}" ${conf?"disabled":""}></td>`).join("")}<td class="n"><b>${n2(t)}</b></td></tr>`;}
+  el.innerHTML=h+"</table></div>";
+}
+function disegna(){
+  const conf=S.stato.stato==="confermato", V=S.varianti, mens=conf||S.ha_giorni;
+  $("#stato").innerHTML=conf?`<span class="st ok">Confermato da ${esc(S.stato.chi)} il ${esc((S.stato.quando||"").replace("T"," ").slice(0,16))}</span>`:'<span class="st ap">Aperto: ore in compilazione</span>';
+  $("#b-conf").hidden=conf; $("#b-riapri").hidden=!conf; $("#b-imp").hidden=conf;
+  if(!V.length){ $("#corpo").innerHTML='<p class="muto">Nessuna variante: importa il file Excel del mese oppure aggiungi le varianti qui sotto.</p>'; }
+  else $("#corpo").innerHTML=S.fornitori.map(f=>`<div class="forn riquadro"><h3>${esc(f.nome)} <span class="sm">${f.piva?"P.IVA "+esc(f.piva)+" · ":""}tariffa <input type="number" step="0.5" class="tar" data-f="${f.id}" value="${f.tariffa}" style="width:4.8rem" ${conf?"disabled":""}> €/h</span></h3>
+  <div class="scroll"><table><tr><th>Persona</th>${V.map(v=>`<th class="n">${esc(v.codice===S.commessa?"Gen.":v.codice.slice(S.commessa.length))}<span class="sm">${esc(v.cliente)}</span></th>`).join("")}<th class="n">Totale ore</th><th></th></tr>
+  ${f.persone.map(p=>`<tr><td>${esc(p.cognome)} ${esc(p.nome)}<span class="sm">${esc((p.qualifica||"").toLowerCase())}</span></td>${V.map(v=>`<td class="n"><input class="h" type="number" min="0" step="0.5" data-p="${p.id}" data-v="${esc(v.codice)}" value="${p.ore[v.codice]??""}" ${mens?"disabled":""}></td>`).join("")}<td class="n"><b>${n2(p.totale)}</b></td><td>${conf?"":`<button type="button" class="pulsante vuoto" data-togli="${p.id}" title="Non lavora più su questa commessa">Togli</button>`}</td></tr>`).join("")}
+  <tr class="tot"><td>Ore</td>${V.map(v=>`<td class="n">${n2(f.ore_varianti[v.codice])}</td>`).join("")}<td class="n">${n2(f.ore_totali)}</td><td></td></tr>
+  <tr class="tot"><td>Importo (ore × tariffa)</td>${V.map(v=>`<td class="n">${f.ore_varianti[v.codice]?eur(f.importi[v.codice]):"–"}</td>`).join("")}<td class="n">${eur(f.importo)}</td><td></td></tr></table></div>
+  ${conf?"":`<div class="add"><label>Cognome<input class="ap-c" size="14"></label><label>Nome<input class="ap-n" size="12"></label><label>Qualifica<input class="ap-q" size="12"></label><button type="button" class="pulsante vuoto" data-aggiungi="${f.id}">Aggiungi persona</button></div>`}</div>`).join("");
+  $("#mail").innerHTML=S.mail.length?`<table>${S.mail.map(m=>`<tr><td>${esc(m.quando.replace("T"," ").slice(0,16))}</td><td>${esc(m.oggetto)}</td><td>${esc(m.esito)}</td><td><button type="button" class="pulsante vuoto" data-mail="${m.id}">Vedi</button></td></tr>`).join("")}</table>`:'<p class="muto">Nessuna mail ancora: parte quando confermi le ore.</p>';
+  disegnaGiorno();
+  $("#reg").innerHTML=S.registro.length?`<ul class="storia">${S.registro.map(x=>`<li>${esc(x.quando.replace("T"," ").slice(0,16))} · ${esc(x.chi)}: ${esc(x.azione)}${x.dettaglio?" · "+esc(x.dettaglio):""}</li>`).join("")}</ul>`:"";
+}
+document.addEventListener("change",async e=>{
+  const t=e.target;
+  if(t.classList.contains("h")){ await api("/api/ore",{commessa:S.commessa,mese:S.mese,persona_id:+t.dataset.p,variante:t.dataset.v,ore:t.value}).catch(()=>{}); return carica(); }
+  if(t.classList.contains("hg")){ await api("/api/ore-giorno",{commessa:S.commessa,giorno:G,persona_id:+t.dataset.p,variante:t.dataset.v,ore:t.value}).catch(()=>{}); return carica(); }
+  if(t.classList.contains("tar")){ await api("/api/tariffa",{commessa:S.commessa,fornitore_id:+t.dataset.f,tariffa:t.value}).catch(()=>{}); return carica(); }
+  if(t.id==="com"||t.id==="mese") carica();
+  if(t.id==="f-imp"&&t.files[0]){
+    const f=t.files[0], b=new Uint8Array(await f.arrayBuffer()); let s=""; for(let i=0;i<b.length;i+=0x8000) s+=String.fromCharCode.apply(null,b.subarray(i,i+0x8000));
+    try{ const r=await api("/api/importa",{commessa:S.commessa,mese:S.mese,xls:btoa(s)}); alert(`Importate ${r.persone} persone, ${r.giornate} giornate, ${r.varianti} varianti.`+(r.differenze.length?"\nDifferenze tra giorni e riepilogo:\n"+r.differenze.join("\n"):"")+(r.non_riconosciute.length?"\nColonne non riconosciute: "+r.non_riconosciute.join(", "):"")); }catch(_){}
+    t.value=""; carica();
+  }
+});
+document.addEventListener("click",async e=>{
+  const b=e.target.closest("button"); if(!b) return;
+  const base={commessa:S&&S.commessa,mese:S&&S.mese};
+  if(b.dataset.g){ G=S.mese+"-"+b.dataset.g; return disegnaGiorno(); }
+  if(b.id==="b-imp") return $("#f-imp").click();
+  if(b.id==="b-chiudi") return $("#dlg").close();
+  if(b.id==="b-conf"){ const tot=S.fornitori.reduce((s,f)=>s+f.importo,0);
+    if(!confirm(`Confermi le ore di ${S.mese}? Totale ${eur(tot)}. Dopo la conferma non si modificano più e l'ufficio acquisti riceve il dettaglio dell'ordine da emettere.`)) return;
+    try{ const r=await api("/api/conferma",base); alert("Ore confermate.\n"+r.mail.join("\n")); }catch(_){} return carica(); }
+  if(b.id==="b-riapri"){ const m=prompt("Perché riapri il mese? (resta nel registro)"); if(!m||!m.trim()) return; await api("/api/riapri",{...base,motivo:m}).catch(()=>{}); return carica(); }
+  if(b.dataset.togli){ if(!confirm("Togliere questa persona dall'elenco? Le ore già inserite restano.")) return; await api("/api/persona-togli",{...base,persona_id:+b.dataset.togli}).catch(()=>{}); return carica(); }
+  if(b.dataset.aggiungi){ const bx=b.closest(".add"); await api("/api/persona",{...base,fornitore_id:+b.dataset.aggiungi,cognome:bx.querySelector(".ap-c").value,nome:bx.querySelector(".ap-n").value,qualifica:bx.querySelector(".ap-q").value}).catch(()=>{}); return carica(); }
+  if(b.id==="b-nf"){ await api("/api/fornitore",{...base,nome:$("#nf-nome").value,piva:$("#nf-piva").value,mago:$("#nf-mago").value,tariffa:$("#nf-tar").value}).catch(()=>{}); return carica(); }
+  if(b.id==="b-nv"){ await api("/api/variante",{...base,codice:$("#nv-cod").value,cliente:$("#nv-cli").value}).catch(()=>{}); return carica(); }
+  if(b.dataset.mail){ const m=await api("/api/mail?id="+b.dataset.mail); $("#anteprima").textContent="A: "+m.a+"\nOggetto: "+m.oggetto+"\n\n"+m.corpo; $("#dlg").showModal(); }
+});
+init();
+</script>
+</body>
+</html>

@@ -1,0 +1,13 @@
+{
+  "porta": 8092,
+  "commesse": ["S1852"],
+  "tariffa_oraria_predefinita": 25.0,
+  "acquisti": ["acquisti@siciet.it", "francesco.bizzarri@siciet.it"],
+  "mittente_posta": "commesse",
+  "invio_mail": false,
+  "destinatari_prova": ["simone.novelli@siciet.it"],
+  "fornitori_iniziali": [
+    {"nome": "S-IMPIANTI di Scrima Salvatore", "piva": "01465450458", "mago": "03205", "etichetta": "S.IMPIANTI"},
+    {"nome": "DESA SOLUTION S.R.L.", "piva": "01506090453", "mago": "03564", "etichetta": "DESA"}
+  ]
+}
