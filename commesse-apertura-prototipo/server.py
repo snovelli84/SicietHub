@@ -205,7 +205,8 @@ class Gestore(BaseHTTPRequestHandler):
         nome = self.headers.get("X-Hub-Utente")
         if nome and self.client_address[0] == "127.0.0.1":
             return dict(nome=unquote(nome)[:80], login=unquote(self.headers.get("X-Hub-Login") or "")[:60],
-                        ruolo="capo" if self.headers.get("X-Hub-Solo-Mie") == "1" else "amm")
+                        ruolo="capo" if self.headers.get("X-Hub-Solo-Mie") == "1" else "amm",
+                        admin=self.headers.get("X-Hub-Admin") == "1")        # amministratore dell'HUB: vede sempre tutto
         return dict(nome="", login="", ruolo="ospite")
 
     def _mie(self, io, r):

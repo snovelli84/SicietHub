@@ -50,6 +50,7 @@ def db():
         ("S1008", "Chiusa senza storico ne consegna", "00356", "2023-01-01", "1799-12-31", CHIUSA, "0", "S0066"),
         ("S1009", "Aperta con acconto non stornato", "00356", "2026-09-01", "1799-12-31", INCORSO, "0", "S0066"),
         ("S1010", "Chiusa con acconto stornato", "00356", "2025-04-01", "1799-12-31", CHIUSA, "0", "S0066"),
+        ("S1012", "Capo con codice non in elenco", "00356", "2026-11-01", "1799-12-31", INCORSO, "0", "S9999"),
     ]
     for j, d, cl, cre, con, st, dis, man in jobs:
         c.execute("INSERT INTO MA_Jobs VALUES (?,?,?,?,?,?,?,?,?,?)", (j, d, cl, cre, con, st, dis, 25034752, "", "QUADRIEL" if len(j) > 5 else "INSTALEL"))
@@ -164,6 +165,11 @@ class SqlTest(unittest.TestCase):
         self.assertAlmostEqual(b["ricavi"], 1000.0)
         self.assertEqual(b["acconti_da_stornare"], 0.0)
         self.assertNotIn("acconto_non_stornato", b["anomalie"])
+
+    def test_capo_con_codice_sconosciuto_non_sparisce_in_silenzio(self):
+        self.assertNotIn("S1012", self.c)                                  # resta esclusa come prima…
+        self.assertEqual(self.esc["capo_sconosciuto"], ["S1012|S9999"])    # …ma viene segnalata con il suo codice
+        self.assertNotIn("S1012", self.esc["capi_non_attivi"])
 
     def test_tipologia(self):
         c = self.c["S1001"]                                # principale INSTALEL, variante S1001V01 QUADRIEL

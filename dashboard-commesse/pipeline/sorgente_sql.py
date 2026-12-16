@@ -629,7 +629,7 @@ def costruisci(raw, cfg, override=None, oggi=None):
                                         consegna=_data(dele), stato=nome_stato(st), disabilitata=str(dis) == "1",
                                         tipologia=(resto[0] or "").strip() if resto else ""))
 
-    commesse, escluse = [], dict(interne=[], sospese=[], capi_non_attivi=[], chiuse_senza_movimenti=[])
+    commesse, escluse = [], dict(interne=[], sospese=[], capi_non_attivi=[], chiuse_senza_movimenti=[], capo_sconosciuto=[])
     for g in sorted(jobs_g):
         jobs = jobs_g[g]
         base = next((j for j in jobs if j["job"] == g), jobs[0])
@@ -649,6 +649,12 @@ def costruisci(raw, cfg, override=None, oggi=None):
             escluse["sospese"].append(g); continue
         cod_resp = manager.get(base["job"]) or next((manager.get(j["job"]) for j in jobs if manager.get(j["job"])), "")
         capo = s["responsabili"].get(cod_resp, cod_resp) or "(non assegnato)"
+        if cod_resp and cod_resp not in s["responsabili"] and re.fullmatch(r"[A-Z]\d{4}", cod_resp) \
+                and any(j["stato"] != "Chiusa" and not j["disabilitata"] for j in rilevanti) \
+                and (base["creazione"] or "") >= f"{oggi.year - 2}-01-01":
+            # commessa APERTA e recente il cui responsabile in Mago è un codice operatore che non è nell'elenco di config/soglie.json (sql.responsabili):
+            # senza avviso sparirebbe dalla dashboard (le vecchie commesse di ex capi restano escluse in silenzio, come prima)
+            escluse["capo_sconosciuto"].append(f"{g}|{cod_resp}"); continue
         if capo != "(non assegnato)" and not any(a in _norm_nome(capo) for a in attivi):
             escluse["capi_non_attivi"].append(g); continue
 

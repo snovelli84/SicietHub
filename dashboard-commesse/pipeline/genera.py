@@ -88,6 +88,7 @@ def main(pubblica=True, azienda="siciet"):
     commesse = d["commesse"]
     dati = dict(aggiornato_al=agg.strftime("%d/%m/%Y"), oggi=oggi.isoformat(), soglie=cfg, commesse=commesse,
                 riconciliazione=rec_sint, escluse={k: len(v) for k, v in d.get("escluse", {}).items()},
+                capi_sconosciuti=[x.split("|") for x in d.get("escluse", {}).get("capo_sconosciuto", [])],
                 fatturato_tipologie=d.get("fatturato_tipologie"))
     ver = _versione(avanza=not di_icem)
     dati["versione"] = ver

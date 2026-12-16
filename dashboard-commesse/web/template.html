@@ -567,6 +567,8 @@ function cruscotto(){
   L.push(`<li>${badge(dc?["att","▲","Attenzione"]:["ok","●","In linea"])} ${dc} commesse aperte da chiudere</li>`);
   L.push(`<li>${badge(sen?["att","▲","Attenzione"]:["ok","●","In linea"])} ${sen} commesse aperte senza ordini</li>`);
   L.push(`<li>${badge(["neutro","i","Dati"])} ${nd} commesse chiuse senza data di chiusura; <a href="#qualita" data-vai="qualita">vedi Qualità dati</a></li>`);
+  const cs = DATI.capi_sconosciuti||[];
+  if(cs.length) L.push(`<li>${badge(["crit","■","Critico"])} ${cs.length} commesse escluse perché il capo commessa di Mago non è riconosciuto: ${cs.map(x=>esc(x[0])+" (codice "+esc(x[1])+")").join(", ")}. Aggiungi il codice in config/soglie.json (sql.responsabili) e il capo tra i capi attivi.</li>`);
   const dv = C.filter(c=>c.dato_da_verificare);
   if(dv.length) L.push(`<li>${badge(["att","▲","Attenzione"])} Dato da verificare: ${dv.map(c=>esc(c.codice)).join(", ")}</li>`);
   $("#attenzione").innerHTML = L.join("");
@@ -812,6 +814,7 @@ function qualita(){
     out.push(`<div class="card"><h3>Dati letti direttamente da Mago</h3><p class="nota">Estrazione del ${esc(r.estratto_il.slice(8,10)+"/"+r.estratto_il.slice(5,7)+"/"+r.estratto_il.slice(0,4)+" "+r.estratto_il.slice(11,16))}, sola lettura. Controllo automatico su valori noti (Cronostoria): ${badge(okn===r.verifiche.length?["ok","●","Quadra"]:["crit","■","Differenze"])} ${okn}/${r.verifiche.length} corretti.</p>
       <details><summary>Dettaglio dei controlli</summary><div class="tab-wrap completa"><table><thead><tr><th>Commessa</th><th>Voce</th><th class="n">Atteso</th><th class="n">Ottenuto</th><th>Esito</th></tr></thead><tbody>${r.verifiche.map(v=>`<tr><td>${esc(v.commessa)}</td><td>${esc(v.voce)}</td><td class="n">${eur(v.atteso)}</td><td class="n">${v.ottenuto==null?"—":eur(v.ottenuto)}</td><td>${v.aggiornato?"OK (aggiornato da Mago: commessa aperta)":v.ok?"OK":"<strong class=\"neg\">DIFF</strong>"}</td></tr>`).join("")}</tbody></table></div></details></div>`);
   }
+  if((DATI.capi_sconosciuti||[]).length) out.push(`<div class="card"><h3>Commesse escluse: capo commessa non riconosciuto (${DATI.capi_sconosciuti.length})</h3><p class="nota">In Mago il responsabile è un codice operatore che non è nell'elenco della dashboard, quindi la commessa non compare. Aggiungi il codice in <code>config/soglie.json</code> (<code>sql.responsabili</code>, per esempio «S2614»: «COGNOME NOME») e il capo tra i <code>capi_attivi</code>.</p><ul class="liste">${DATI.capi_sconosciuti.map(x=>`<li><strong>${esc(x[0])}</strong>: codice responsabile <strong>${esc(x[1])}</strong></li>`).join("")}</ul></div>`);
   Object.entries(ANOM).forEach(([k,[tit,desc]])=>{
     const L=C.filter(c=>c.anomalie.includes(k)); if(!L.length) return;
     out.push(`<details class="card" ${k==="dato_da_verificare"||L.length<15?"open":""}><summary>${tit} (${L.length})</summary><p class="nota">${desc}</p><div id="q-${k}"></div></details>`);
