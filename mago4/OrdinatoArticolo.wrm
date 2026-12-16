@@ -68,6 +68,7 @@ PageLayout "default"
 				"Consegna" Alias 60  /* MA_PurchaseOrdDetails_ExpectedDeliveryDate */ Width 68 FormatStyle "Date" ;
 				"Commessa" Alias 26  /* Job */ Width 57 ;
 				"Ann." Alias 38  /* Cancelled */ Width 32 FormatStyle "Bool" ;
+				"IdOrd" Alias 29  /* PurchaseOrdId */ Width 45 ;
 			End
 
 
