@@ -247,6 +247,9 @@ class Gestore(BaseHTTPRequestHandler):
                         q["decisione"] = {k: x[k] for k in ("esito", "motivo", "nota", "chi", "quando")} if x else None
                     f["stato"] = DEC.stato(f, dec, amm, float(imp["soglia_euro"]))
                     f["amministrazione"] = {k: amm[f["id"]][k] for k in ("azione", "nota", "chi", "quando")} if f["id"] in amm else None
+                for fid, c in DOC.incasso_fatture(d["fatture"]).items():          # visibile anche al capo commessa
+                    next(f for f in d["fatture"] if f["id"] == fid)["incasso"] = dict(cliente=c["cliente"], da_incassare=c["da_incassare"], sbloccata=c["sbloccata"],
+                                                                                         nessuna_fattura=c.get("nessuna_fattura", False), commesse=c["commesse"], nota=c["nota"])
                 if puo_documenti(self):
                     val = DOC.valuta_tutte(d["fatture"], {f["id"]: f["stato"] for f in d["fatture"]}, quartaevo=dati_quartaevo())
                     for f in d["fatture"]:
@@ -448,6 +451,19 @@ class Gestore(BaseHTTPRequestHandler):
                 sog = d.get("soggetto")
                 DOC.imposta_regime(f["fornitore_piva"], None if sog is None else bool(sog), d.get("extra") or [], d.get("nota"), self._chi_documenti(d), post,
                                    nome=f.get("fornitore"))
+            elif p == "/api/documenti/incasso":                       # condizione «si paga dopo l'incasso dal cliente» per un fornitore
+                piva = re.sub(r"\W", "", str(d.get("piva") or "")).upper()
+                if not piva:
+                    f = self._fattura_per_documenti(int(d.get("fattura_id") or 0))
+                    piva = (f or {}).get("fornitore_piva") or ""
+                if not piva:
+                    raise ValueError("fattura o partita IVA non trovata")
+                DOC.imposta_incasso(piva, d.get("cliente"), d.get("nota"), self._chi_documenti(d), post, nome=str(d.get("nome") or "")[:120] or None)
+            elif p == "/api/documenti/sblocca-incasso":
+                f = self._fattura_per_documenti(int(d.get("fattura_id") or 0))
+                if not f:
+                    raise ValueError("fattura non trovata")
+                DOC.sblocca_incasso(f["id"], bool(d.get("sblocca")), d.get("motivo"), self._chi_documenti(d), post)
             elif p == "/api/documenti/collega":
                 f = self._fattura_per_documenti(int(d.get("fattura_id") or 0))
                 if not f:

@@ -25,6 +25,16 @@ def carica():
         return {}
 
 
+def carica_clienti():
+    """codice commessa -> dict(cliente, fatture=[fatture emesse al cliente con incassato/residuo]), dal perimetro di SICIET Commesse."""
+    f = COMMESSE / ("dist/ia/commesse.json" if aziende.corrente() == "siciet" else "dist/icem/ia/commesse.json")
+    try:
+        return {c["codice"]: dict(cliente=c.get("cliente") or "", fatture=c.get("fatture_incassi") or [])
+                for c in json.loads(f.read_text(encoding="utf-8"))["commesse"]}
+    except (FileNotFoundError, KeyError, json.JSONDecodeError):
+        return {}
+
+
 def valuta(cf, importo):
     """cf = cash flow della commessa; importo = quota IVA compresa della fattura ancora da pagare."""
     if not cf or importo is None:

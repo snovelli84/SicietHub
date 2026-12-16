@@ -144,7 +144,7 @@ function disegna(){
     .map(([e,v,s])=>`<div class="riquadro"><div class="et">${e}</div><div class="val">${v}</div><div class="muto">${s}</div></div>`).join("");
   $("#t-titolo").textContent=`Fatture da pagare · ${L.length}${$("#f-soglia").checked?` sopra ${eur0(D.impostazioni.soglia_euro)}`:""}`;
   $("#tab").innerHTML=`<table><thead><tr>${COLS().map(([k,n])=>`<th data-k="${k}" class="${["imponibile","da_pagare","allegati"].includes(k)?"n":""}">${n}${ord.k===k?(ord.dir>0?" ▲":" ▼"):""}</th>`).join("")}</tr></thead><tbody>${
-    L.map(f=>`<tr class="riga" data-id="${f.id}"><td>${tagEsito(f.stato)}</td>${D.documenti_abilitato?`<td>${semaforo(f)}</td>`:""}<td>${dt(f.scadenza)}</td><td class="w">${esc(f.fornitore)}</td><td>${esc(f.numero_fornitore)}</td><td>${esc(f.numero)}</td><td>${dt(f.data)}</td>
+    L.map(f=>`<tr class="riga" data-id="${f.id}"><td>${tagEsito(f.stato)}</td>${D.documenti_abilitato?`<td>${semaforo(f)}</td>`:""}<td>${dt(f.scadenza)}</td><td class="w">${esc(f.fornitore)}${f.incasso&&!f.incasso.sbloccata?' <span class="etichetta rosso" title="Si paga solo dopo l\'incasso dal cliente">attesa incasso cliente</span>':''}</td><td>${esc(f.numero_fornitore)}</td><td>${esc(f.numero)}</td><td>${dt(f.data)}</td>
       <td>${f.commesse.map(c=>esc(c.commessa||"—")).join(", ")}</td><td class="w">${f.responsabili.map(esc).join(", ")}</td><td class="n">${eur(f.imponibile)}</td><td class="n">${eur(f.da_pagare)}</td>
       <td class="w">${esc(f.pagamento)}</td><td class="n">${f.allegati.length?"📎 "+f.allegati.length:""}</td><td>${stato(f)}</td></tr>`).join("")||`<tr><td colspan="${COLS().length}">Nessuna fattura con questi filtri.</td></tr>`}</tbody></table>`;
 }
@@ -191,9 +191,14 @@ function cassaHtml(q){ const c=q.cassa; if(!c||c.esito==="nd") return "";
     <tr class="muto"><td>Ancora da incassare dal cliente${c.scaduto_clienti>0?" (di cui scaduto "+eur0(c.scaduto_clienti)+")":""}</td><td class="n">${eur0(c.da_incassare)}</td></tr>
     <tr class="muto"><td>Altri pagamenti in arrivo sulla commessa</td><td class="n">− ${eur0(c.altri_pagamenti)}</td></tr></table>
     <p style="margin:.5rem 0 0"><a class="pulsante vuoto" href="${esc(linkCashFlow(q.commessa))}" target="_blank" rel="noopener">📈 Cash flow completo della commessa (SICIET Commesse)</a></p></div>`; }
+function avvisoIncasso(f){ const ic=f.incasso; if(!ic) return "";
+  const sb=ic.sbloccata, col=sb?"#b26a00":"#c62828";
+  return `<div class="quota" style="border-left:4px solid ${col};padding-left:.7rem"><strong>${sb?"Sbloccata a mano dall'amministrazione":"⛔ Non pagabile finché il cliente non incassa"}</strong>
+    <div class="muto">Questo subappaltatore si paga solo dopo la riscossione dal cliente (${esc(ic.cliente)}), valutata sull'<strong>ultima fattura emessa al cliente</strong>.</div>
+    ${ic.commesse.map(c=>c.ultima?`<div>${esc(c.commessa)}: fattura al cliente n. ${esc(c.ultima.nr)} del ${dt(c.ultima.data)} ${c.ultima.saldata?"incassata":`ancora da incassare <strong>${eur0(c.ultima.residuo)}</strong>${c.ultima.giorni_ritardo>0?` · scaduta da ${c.ultima.giorni_ritardo} giorni`:""}`}</div>`:`<div>${esc(c.commessa)}: nessuna fattura emessa al cliente</div>`).join("")}</div>`; }
 function sezioneAutorizzazione(f){
   const c=chi(), sotto=f.stato==="sotto_soglia", A=D.autorizzazioni;
-  let h=sotto?`<p class="muto">Importo sotto la soglia di ${eur0(D.impostazioni.soglia_euro)}: l'autorizzazione non è richiesta.</p>`:"";
+  let h=avvisoIncasso(f)+(sotto?`<p class="muto">Importo sotto la soglia di ${eur0(D.impostazioni.soglia_euro)}: l'autorizzazione non è richiesta.</p>`:"");
   if(!sotto) h+=f.commesse.map(q=>{ const d=q.decisione, mia=c&&c===q.responsabile;
     return `<div class="quota"><strong>${esc(q.commessa||"senza commessa")}</strong> · ${esc(q.responsabile)} · quota imponibile della fattura ${eur(q.imponibile)}<br>${cassaHtml(q)}
       ${d?`${d.esito==="autorizzata"?'<span class="etichetta verde">autorizzata</span>':'<span class="etichetta rosso">non autorizzata</span>'} da ${esc(d.chi)} il ${esc(d.quando.replace("T"," ").slice(0,16))}${d.motivo?` · motivo: <strong>${esc(d.motivo)}</strong>`:""}${d.nota?` · «${esc(d.nota)}»`:""}`:'<span class="etichetta giallo">da valutare</span>'}
@@ -229,6 +234,7 @@ async function caricaDoc(id){
   } else {
     const v=j.valutazione;
     h=`<p style="margin:.2rem 0 .6rem">${semaforo(f)} ${v&&v.motivi.length?`<span class="muto">· ${esc(v.motivi.join(" · "))}</span>`:'<span class="muto">· documenti in regola e conferma del capo commessa</span>'}</p>`;
+    if(v&&v.incasso&&v.incasso.attiva) h+=incassoHtml(v.incasso);
     const cf=j.contratto_fattura;
     if(cf){ const TX={indicato:["verde","indicato dall'ordine "+cf.ordini.join(", ")],probabile:["giallo","probabile: stessa commessa"],nessuno:["","nessun contratto abbinato"]}[cf.tipo];
       h+=`<div class="docs-tipo"><h4>Contratto di riferimento <span class="etichetta ${TX[0]}">${esc(TX[1])}</span></h4>`+
@@ -256,7 +262,10 @@ async function caricaDoc(id){
     h+=`<details><summary>Impostazioni del fornitore</summary><p class="muto" style="margin:.4rem 0">Il fornitore è soggetto al controllo perché ha fatture in reverse charge. Se non fa subappalto (solo materiali o servizi) puoi escluderlo.</p>
       <label><input type="checkbox" id="r-polizza" ${extra.includes("polizza")?"checked":""}> Richiedi anche la polizza RCT/RCO per questo fornitore</label><br>
       <label><input type="checkbox" id="r-cassa" ${extra.includes("cassa_edile")?"checked":""}> È un'impresa edile: richiedi il pagamento della Cassa Edile</label><br>
-      <label><input type="checkbox" id="r-escludi"> Escludi questo fornitore dal controllo (non è subappalto)</label>
+      <label><input type="checkbox" id="r-escludi"> Escludi questo fornitore dal controllo (non è subappalto)</label><br>
+      <label>Si paga solo dopo l'incasso dal cliente: <input type="text" id="r-inc-cli" size="14" maxlength="40" placeholder="es. RAI" value="${esc(reg.incasso_cliente||"")}"></label>
+      <label>Nota <input type="text" id="r-inc-nota" size="34" maxlength="200" placeholder="es. pagamento condizionato all'incasso da RAI" value="${esc(reg.incasso_nota||"")}"></label>
+      <button type="button" class="pulsante vuoto" data-incasso-salva="1">Salva la condizione</button>
       <div class="comandi" style="margin-top:.4rem"><input type="text" id="r-nota" placeholder="Nota (facoltativa)" maxlength="200" size="30" value="${esc(reg.nota||"")}"><button type="button" class="pulsante vuoto" data-regime="2">Salva</button></div></details>`;
   }
   { const pers=j.personale||[], cm=j.commesse||[];
@@ -305,6 +314,16 @@ document.addEventListener("toggle",e=>{ if(e.target.id==="d-mail"&&e.target.open
 document.addEventListener("click",async e=>{ if(e.target.closest("[data-mail-copia-a]")){ const a=$("#m-a"); try{ await navigator.clipboard.writeText(a.value); }catch(_){ a.select(); document.execCommand("copy"); } $("#m-esito").textContent="Indirizzo copiato."; return; }
   if(!e.target.closest("[data-mail-copia]")) return; const t=$("#m-testo");
   try{ await navigator.clipboard.writeText(t.value); $("#m-esito").textContent="Copiato."; }catch(_){ t.select(); document.execCommand("copy"); $("#m-esito").textContent="Copiato."; } });
+function incassoHtml(ic){
+  const fm=n=>nf2.format(n)+" €", ok=ic.soddisfatta, sb=ic.sbloccata;
+  const etic=ok?etich("verde","cliente ha incassato"):sb?etich("giallo","sbloccata a mano"):etich("rosso","NON PAGABILE: attesa incasso del cliente");
+  return `<div class="docs-tipo" style="border-left:4px solid ${ok?"#2e7d32":sb?"#b26a00":"#c62828"};padding-left:.7rem"><h4>Pagamento dopo l'incasso dal cliente (${esc(ic.cliente)}) ${etic}</h4>
+    ${ic.nota?`<div class="doc-riga"><strong>Nota:</strong> ${esc(ic.nota)}</div>`:""}
+    ${ic.commesse.map(c=>`<div class="doc-riga"><strong>${esc(c.commessa)}</strong> <span class="muto">${esc(c.cliente)}</span> · ${c.da_incassare>0?`ultima fattura al cliente: ancora <strong>${fm(c.da_incassare)}</strong> da incassare`:"l'ultima fattura al cliente è incassata"}
+      ${c.fatture_aperte.map(a=>`<div class="muto" style="margin-left:1rem">ultima fattura al cliente n. ${esc(a.nr)} del ${dt(a.data)}: residuo ${fm(a.residuo)}${a.giorni_ritardo>0?` · ${a.giorni_ritardo} giorni di ritardo`:""}</div>`).join("")}</div>`).join("")}
+    ${sb?`<div class="doc-riga muto">Sbloccata da ${esc(ic.sblocco.chi)} il ${dt((ic.sblocco.quando||"").slice(0,10))}: «${esc(ic.sblocco.motivo)}»</div>`:""}
+    ${ok?"":sb?`<button type="button" class="pulsante vuoto" data-incasso-sblocca="0">Ripristina il blocco</button>`:`<button type="button" class="pulsante vuoto" data-incasso-sblocca="1">Sblocca comunque (motivo obbligatorio)</button>`}</div>`;
+}
 async function postDoc(url,corpo){
   const r=await fetch(url,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({...corpo,identita:chi()||"Amministrazione"})}), j=await r.json();
   if(!r.ok){ alert(j.errore||"Errore"); return false; }
@@ -330,6 +349,12 @@ document.addEventListener("click",async e=>{
   const ds=e.target.closest("[data-doc-stato]");
   if(ds){ let motivo=""; if(ds.dataset.docStato!=="valido"){ motivo=prompt(ds.dataset.docStato==="eliminato"?"Perché lo elimini? (resta nel registro)":"Perché non è valido?")||""; if(!motivo.trim()) return; }
     return postDoc("/api/documenti/stato",{doc_id:+ds.dataset.doc,stato:ds.dataset.docStato,motivo}); }
+  const isb=e.target.closest("[data-incasso-sblocca]");
+  if(isb){ const si=isb.dataset.incassoSblocca==="1"; let motivo="";
+    if(si){ motivo=prompt("Perché si può pagare prima dell'incasso del cliente? (resta nel registro)")||""; if(!motivo.trim()) return; }
+    return postDoc("/api/documenti/sblocca-incasso",{fattura_id:APERTA,sblocca:si,motivo}); }
+  const isv=e.target.closest("[data-incasso-salva]");
+  if(isv) return postDoc("/api/documenti/incasso",{fattura_id:APERTA,cliente:$("#r-inc-cli").value,nota:$("#r-inc-nota").value});
   const rg=e.target.closest("[data-regime]");
   if(rg){ const corpo={fattura_id:APERTA};
     if(rg.dataset.regime==="1") corpo.soggetto=true; else { corpo.soggetto=$("#r-escludi").checked?false:(window.REGIME&&window.REGIME.soggetto===1?true:null); corpo.extra=[...($("#r-polizza").checked?["polizza"]:[]),...($("#r-cassa").checked?["cassa_edile"]:[])]; corpo.nota=$("#r-nota").value; }
@@ -472,6 +497,10 @@ function tabImp(){
   const j=SCH, rg=j.regime||{}, ex=rg.extra||[], reg=j.registro||[];
   $("#fo-tc").innerHTML=`<div class="pannello"><p class="muto">${rg.soggetto===1?"Aggiunto a mano: è sempre soggetto al controllo.":rg.soggetto===0?"Escluso dal controllo.":"Soggetto al controllo perché ha fatture in reverse charge o un contratto valido."}</p>
     <label><input type="checkbox" id="fr-polizza" ${ex.includes("polizza")?"checked":""}> Richiedi anche la polizza RCT/RCO</label>
+    <h3 class="sez">Pagamento dopo l'incasso dal cliente</h3>
+    <p class="muto">Se compilato, le fatture in subappalto di questo fornitore sulle commesse di quel cliente risultano <strong>non pagabili</strong> finché il cliente non ha incassato l'ultima fattura emessa sulla commessa (controllo automatico, sbloccabile a mano con motivo).</p>
+    <div class="comandi"><label>Cliente <input type="text" id="fr-inc-cli" size="14" maxlength="40" placeholder="es. RAI" value="${esc(rg.incasso_cliente||"")}"></label>
+      <input type="text" id="fr-inc-nota" placeholder="Nota (facoltativa)" maxlength="200" size="40" value="${esc(rg.incasso_nota||"")}"><button type="button" class="pulsante vuoto" data-finc="1">Salva la condizione</button></div>
     <div class="comandi" style="margin-top:.5rem"><input type="text" id="fr-nota" placeholder="Nota (facoltativa)" maxlength="200" size="40" value="${esc(rg.nota||"")}">
       <button type="button" class="pulsante vuoto" data-freg="${rg.soggetto===0?"1":"keep"}">${rg.soggetto===0?"Sottoponi al controllo":"Salva"}</button>
       ${rg.soggetto===0?"":`<button type="button" class="pulsante vuoto" data-freg="0">Non è un subappaltatore: escludi</button>`}</div></div>
@@ -528,6 +557,9 @@ $("#dlg-forn").addEventListener("click",async e=>{
     if(!rs.ok) alert(j.errore||"Errore"); await carica(); return schedaForn(PIVA); }
   const ag=e.target.closest("[data-aggiungi]");
   if(ag){ if(await regForn({piva:ag.dataset.aggiungi,nome:ag.dataset.nome,soggetto:true})) return schedaForn(ag.dataset.aggiungi,"doc"); return; }
+  const fi=e.target.closest("[data-finc]");
+  if(fi){ const rs=await fetch("/api/documenti/incasso",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({piva:PIVA,nome:window.FORN_NOME,cliente:$("#fr-inc-cli").value,nota:$("#fr-inc-nota").value,identita:chi()||"Amministrazione"})}), j=await rs.json();
+    if(!rs.ok){ alert(j.errore||"Errore"); return; } await carica(); return schedaForn(PIVA); }
   const fr=e.target.closest("[data-freg]");
   if(fr){ const k=fr.dataset.freg; const soggetto=k==="0"?false:k==="1"?true:(window.FORN_SOGG===undefined?null:window.FORN_SOGG);
     if(k==="0"&&!confirm("Escludere questo fornitore dal controllo dei documenti?")) return;

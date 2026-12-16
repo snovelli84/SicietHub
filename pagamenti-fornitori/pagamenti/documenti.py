@@ -34,6 +34,7 @@ CREATE TABLE IF NOT EXISTS documenti (id INTEGER PRIMARY KEY, piva TEXT NOT NULL
 CREATE INDEX IF NOT EXISTS i_doc ON documenti (piva, tipo, stato);
 CREATE TABLE IF NOT EXISTS doc_fatture (fattura_id INTEGER NOT NULL, doc_id INTEGER NOT NULL, chi TEXT, quando TEXT, PRIMARY KEY (fattura_id, doc_id));
 CREATE TABLE IF NOT EXISTS regime (piva TEXT PRIMARY KEY, soggetto INTEGER, extra TEXT, nota TEXT, chi TEXT NOT NULL, quando TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS sblocchi_incasso (fattura_id INTEGER PRIMARY KEY, motivo TEXT NOT NULL, chi TEXT NOT NULL, postazione TEXT, quando TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS avvisi (doc_id INTEGER NOT NULL, tipo TEXT NOT NULL, quando TEXT NOT NULL, PRIMARY KEY (doc_id, tipo));
 CREATE TABLE IF NOT EXISTS registro (id INTEGER PRIMARY KEY, quando TEXT NOT NULL, chi TEXT NOT NULL, postazione TEXT, azione TEXT NOT NULL,
   piva TEXT, fattura_id INTEGER, doc_id INTEGER, dettaglio TEXT);
@@ -48,8 +49,10 @@ def _conn():
     c = sqlite3.connect(db, timeout=10)
     c.row_factory = sqlite3.Row
     c.executescript(SCHEMA)
-    if "fornitore" not in {r[1] for r in c.execute("PRAGMA table_info(regime)")}:
-        c.execute("ALTER TABLE regime ADD COLUMN fornitore TEXT")
+    colonne = {r[1] for r in c.execute("PRAGMA table_info(regime)")}
+    for nome in ("fornitore", "incasso_cliente", "incasso_nota"):
+        if nome not in colonne:
+            c.execute(f"ALTER TABLE regime ADD COLUMN {nome} TEXT")
     return c
 
 
@@ -120,6 +123,90 @@ def imposta_regime(piva, soggetto, extra, nota, chi, post, nome=None):
                   "fornitore=COALESCE(excluded.fornitore, regime.fornitore)",
                   (piva, None if soggetto is None else int(soggetto), json.dumps(extra), (nota or "")[:300], chi, _ora(), (nome or "")[:120] or None))
         _log(c, chi, post, "regime", piva=piva, dettaglio=json.dumps(dict(soggetto=soggetto, extra=extra, nota=(nota or "")[:300]), ensure_ascii=False))
+
+
+def imposta_incasso(piva, cliente, nota, chi, post, nome=None):
+    """Condizione «si paga solo dopo l'incasso dal cliente» per un fornitore (subappaltatore). `cliente` = parola del nome del cliente (es. «RAI»); vuoto = nessuna condizione."""
+    piva = re.sub(r"\W", "", piva or "").upper()
+    if not piva:
+        raise ValueError("partita IVA mancante")
+    cliente = (cliente or "").strip()[:80]
+    with BLOCCO, _conn() as c:
+        c.execute("INSERT INTO regime (piva, soggetto, extra, nota, chi, quando, fornitore, incasso_cliente, incasso_nota) VALUES (?,NULL,'[]','',?,?,?,?,?) "
+                  "ON CONFLICT(piva) DO UPDATE SET incasso_cliente=excluded.incasso_cliente, incasso_nota=excluded.incasso_nota, chi=excluded.chi, quando=excluded.quando, "
+                  "fornitore=COALESCE(excluded.fornitore, regime.fornitore)",
+                  (piva, chi, _ora(), (nome or "")[:120] or None, cliente or None, (nota or "")[:300] or None))
+        _log(c, chi, post, "condizione incasso", piva=piva, dettaglio=json.dumps(dict(cliente=cliente, nota=(nota or "")[:300]), ensure_ascii=False))
+
+
+def sblocchi_incasso():
+    with BLOCCO, _conn() as c:
+        return {r["fattura_id"]: dict(r) for r in c.execute("SELECT * FROM sblocchi_incasso")}
+
+
+def sblocca_incasso(fattura_id, si, motivo, chi, post):
+    """Sblocco manuale (Amministrazione/Direzione) di una fattura in attesa dell'incasso del cliente; il motivo è obbligatorio."""
+    with BLOCCO, _conn() as c:
+        if si:
+            if not (motivo or "").strip():
+                raise ValueError("motivo obbligatorio")
+            c.execute("INSERT OR REPLACE INTO sblocchi_incasso (fattura_id, motivo, chi, postazione, quando) VALUES (?,?,?,?,?)", (fattura_id, motivo.strip()[:300], chi, post, _ora()))
+        else:
+            c.execute("DELETE FROM sblocchi_incasso WHERE fattura_id=?", (fattura_id,))
+        _log(c, chi, post, "sblocco incasso" if si else "ripristino blocco incasso", fattura=fattura_id, dettaglio=(motivo or "")[:300])
+
+
+def _parola(testo, parola):
+    return bool(re.search(r"(?<![A-Z0-9])" + re.escape(parola.upper().strip()) + r"(?![A-Z0-9])", (testo or "").upper()))
+
+
+def condizione_incasso(f, reg, clienti, sbl, tolleranza=1.0):
+    """None se per questo fornitore non c'è la condizione; altrimenti dict(attiva, soddisfatta, sbloccata, cliente, commesse[...], da_incassare, nota).
+    Regola (Simone, 16/12/2026): per ogni commessa intestata a quel cliente conta SOLO L'ULTIMA FATTURA emessa al cliente (per data): la condizione è
+    soddisfatta quando quella fattura è incassata. Le note di credito non contano. `clienti` = {commessa: dict(cliente, fatture[...])} (cassa.carica_clienti)."""
+    r = reg.get(f.get("fornitore_piva") or "") or {}
+    parola = (r.get("incasso_cliente") or "").strip()
+    if not parola:
+        return None
+    comm, tot, senza = [], 0.0, False
+    for q in f.get("commesse") or []:
+        info = clienti.get(q["commessa"])
+        if not info or not _parola(info["cliente"], parola):
+            continue
+        fatt = [x for x in info["fatture"] if (x.get("tipo") or "Fattura").lower().startswith("fattura")]
+        ultima = max(fatt, key=lambda x: (x.get("data") or "", str(x.get("nr") or ""))) if fatt else None
+        if ultima is None:
+            senza = True
+            comm.append(dict(commessa=q["commessa"], cliente=info["cliente"], da_incassare=0.0, ultima=None, fatture_aperte=[]))
+            continue
+        res = round(ultima.get("residuo") or 0, 2)
+        aperta = res > tolleranza
+        tot += res if aperta else 0.0
+        comm.append(dict(commessa=q["commessa"], cliente=info["cliente"], da_incassare=res if aperta else 0.0,
+                         ultima=dict(nr=ultima.get("nr"), data=ultima.get("data"), residuo=res, scadenza=ultima.get("scadenza"), giorni_ritardo=ultima.get("giorni_ritardo"), saldata=not aperta),
+                         fatture_aperte=[dict(nr=ultima.get("nr"), data=ultima.get("data"), residuo=res, giorni_ritardo=ultima.get("giorni_ritardo"))] if aperta else []))
+    if not comm:
+        return dict(attiva=False, soddisfatta=True, sbloccata=False, cliente=parola, commesse=[], da_incassare=0.0, nota=r.get("incasso_nota") or "")
+    sb = sbl.get(f["id"])
+    soddisfatta = tot <= tolleranza and not senza
+    return dict(attiva=True, soddisfatta=soddisfatta, sbloccata=bool(sb) and not soddisfatta, sblocco=sb, cliente=parola, commesse=comm,
+                da_incassare=round(tot, 2), nessuna_fattura=senza, nota=r.get("incasso_nota") or "")
+
+
+def incasso_fatture(fatture):
+    """{fattura_id: condizione} per le fatture soggette (reverse charge) con condizione attiva e non soddisfatta o sbloccata: serve anche ai capi commessa."""
+    reg = regimi()
+    if not any((r.get("incasso_cliente") or "").strip() for r in reg.values()):
+        return {}
+    from pagamenti import cassa
+    clienti, sbl, out = cassa.carica_clienti(), sblocchi_incasso(), {}
+    for f in fatture:
+        if not soggetta(f, reg):
+            continue
+        c = condizione_incasso(f, reg, clienti, sbl)
+        if c and c["attiva"] and not c["soddisfatta"]:
+            out[f["id"]] = c
+    return out
 
 
 def richiesti(piva, reg):
@@ -309,7 +396,7 @@ def _stato_scadenza(mio, q, oggi):
     return "manca", "non presente"
 
 
-def valuta(f, stato_capo, reg, docs, coll, oggi=None, qte=None):
+def valuta(f, stato_capo, reg, docs, coll, oggi=None, qte=None, incasso=None):
     """-> None se la fattura non è soggetta; altrimenti dict(semaforo, motivi, tipi[...]).
     `docs`: documenti del fornitore; `coll`: {doc_id} collegati a questa fattura; `qte`: {tipo: info} letta da Quartaevo per questo fornitore; `stato_capo`: stato complessivo di DEC.stato."""
     if not soggetta(f, reg):
@@ -343,6 +430,12 @@ def valuta(f, stato_capo, reg, docs, coll, oggi=None, qte=None):
         tipi.append(dict(id=t["id"], nome=t["nome"], descrizione=t["descrizione"], periodicita=t["periodicita"], stato=st, nota=nota,
                          quartaevo=(qte or {}).get(t["id"]),
                          documenti=[d["id"] for d in (buoni if st == "ok" else mio)], disponibili=disponibili))
+    if incasso and incasso["attiva"] and not incasso["soddisfatta"] and not incasso["sbloccata"]:
+        rosso = True
+        motivi.append((f"da pagare solo dopo l'incasso dell'ultima fattura al cliente ({incasso['cliente']}): ancora {incasso['da_incassare']:,.2f} € da incassare" if not incasso.get("nessuna_fattura")
+                       else f"da pagare solo dopo l'incasso dal cliente ({incasso['cliente']}): nessuna fattura emessa al cliente").replace(",", "X").replace(".", ",").replace("X", "."))
+    elif incasso and incasso["sbloccata"]:
+        motivi.append(f"sbloccata a mano da {incasso['sblocco']['chi']} (incasso del cliente non ancora completo)")
     if stato_capo in ("da_bloccare", "bloccata_in_mago"):
         rosso = True
         motivi.append("non autorizzata dal capo commessa")
@@ -350,19 +443,22 @@ def valuta(f, stato_capo, reg, docs, coll, oggi=None, qte=None):
         arancio = True
         motivi.append("manca la conferma del capo commessa" if stato_capo == "da_valutare" else "conferma del capo commessa solo parziale")
     semaforo = "rosso" if rosso else "arancione" if arancio else "verde"
-    return dict(semaforo=semaforo, motivi=motivi, tipi=tipi)
+    return dict(semaforo=semaforo, motivi=motivi, tipi=tipi, incasso=incasso)
 
 
 def valuta_tutte(fatture, stati, oggi=None, quartaevo=None):
     """{fattura_id: valutazione} per le fatture soggette; `stati` = {fattura_id: stato}; `quartaevo` = {piva: {tipo: info}}."""
     reg, docs_all, coll = regimi(), tutti_documenti(), collegamenti()
+    sbl = sblocchi_incasso()
+    from pagamenti import cassa
+    clienti = cassa.carica_clienti() if any((r.get("incasso_cliente") or "").strip() for r in reg.values()) else {}
     per_piva = {}
     for d in docs_all:
         per_piva.setdefault(d["piva"], []).append(d)
     out = {}
     for f in fatture:
         v = valuta(f, stati.get(f["id"], "da_valutare"), reg, per_piva.get(f.get("fornitore_piva"), []), coll.get(f["id"], set()), oggi,
-                   (quartaevo or {}).get(f.get("fornitore_piva")))
+                   (quartaevo or {}).get(f.get("fornitore_piva")), condizione_incasso(f, reg, clienti, sbl))
         if v is not None:
             out[f["id"]] = v
     return out
