@@ -51,7 +51,7 @@ PageLayout "default"
 			Begin
 				Borders (0,0,0,0) ;
 			End
-		Table (43,13) "MA_PurchaseOrdDetails" Alias 27  /* MA_PurchaseOrdDetails */ Origin (19,65) Heights (16,14,18,14) 
+		Table (43,14) "MA_PurchaseOrdDetails" Alias 27  /* MA_PurchaseOrdDetails */ Origin (19,65) Heights (16,14,18,14) 
 		HideTitle
 		EasyView Dynamic 
 			Begin
