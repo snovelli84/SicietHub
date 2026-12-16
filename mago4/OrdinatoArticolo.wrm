@@ -1,0 +1,237 @@
+﻿//==============================================================================
+// Woorm code behind
+//==============================================================================
+
+Release 7 Rect (49,2,1390,2558) 
+PageInfo (2,9,2970,2100,100,1,1,True ) 
+
+FontStyles 
+	Begin
+		"CellNumber"  Facename "Calibri"  Size 8 Style (0,0,0,400,0,0,0,0,3,2,1,34,TextColor (0,0,0) ) ;
+		"CellText"  Facename "Calibri"  Size 8 Style (0,0,0,400,0,0,0,0,3,2,1,34,TextColor (0,0,0) ) ;
+		"SubTotalNumber"  Facename "Calibri"  Size 9 Style (0,0,0,700,255,0,0,0,3,2,1,34,TextColor (0,0,0) ) ;
+		"SummaryTotal"  Facename "Arial"  Size 11 Style (0,0,0,400,255,0,0,0,3,2,1,34,TextColor (0,0,0) ) ;
+	End
+
+PageLayout "default" 
+	Begin
+		Bitmap (1,947,79,1073) "Image.erp.core.images.SICIET2025_Colore_Big.png" 
+			Begin
+				Transparent
+				Borders (0,0,0,0) ;
+			End
+		Field (5,536,33,663) Alias 51  /* DaData */ FormatStyle "Date" 
+			Begin
+				Borders (0,0,0,0) ;
+				Label "DaData" 
+			End
+		Text (11,22,51,283) "Ordinato per Articolo" 
+			Begin
+				Borders (0,0,0,0) ;
+				FontStyle "ListTitle" ;
+			End
+		Field (12,390,30,499) Alias 10  /* DaArticoli */ 
+			Begin
+				Borders (0,0,0,0) ;
+			End
+		Text (13,316,31,380) "Da Articolo:" 
+			Begin
+				Borders (0,0,0,0) ;
+			End
+		Field (37,535,70,660) Alias 52  /* AData */ FormatStyle "Date" 
+			Begin
+				Borders (0,0,0,0) ;
+				Label "AData" 
+			End
+		Text (39,316,57,380) "A Articolo:" 
+			Begin
+				Borders (0,0,0,0) ;
+			End
+		Field (41,390,59,499) Alias 11  /* AArticoli */ 
+			Begin
+				Borders (0,0,0,0) ;
+			End
+		Table (43,13) "MA_PurchaseOrdDetails" Alias 27  /* MA_PurchaseOrdDetails */ Origin (19,65) Heights (16,14,18,14) 
+		HideTitle
+		EasyView Dynamic 
+			Begin
+				"Ordine" Alias 31  /* InternalOrdNo */ Width 56 ;
+				"Data Ord." Alias 36  /* OrderDate */ Width 61 FormatStyle "Date" ;
+				"Fornitore" Alias 34  /* CompanyName */ Width 95 ;
+				"Articolo" Alias 23  /* Item */ Width 103 ;
+				"Descrizione" Alias 22  /* Description */ Width 288 ;
+				"UM" Alias 24  /* UoM */ Width 35 ;
+				"Quantità" Alias 25  /* Qty */ Width 64 FormatStyle "Quantity" ;
+				"Evasa" Alias 37  /* DeliveredQty */ Width 59 FormatStyle "Quantity" ;
+				"Da Evadere" Alias 42  /* E_residuo */ Width 75 FormatStyle "Quantity" ;
+				"Imponibile" Alias 47  /* TaxableAmount */ Width 64 FormatStyle "Money" Total ;
+				"Consegna" Alias 60  /* MA_PurchaseOrdDetails_ExpectedDeliveryDate */ Width 68 FormatStyle "Date" ;
+				"Commessa" Alias 26  /* Job */ Width 57 ;
+				"Ann." Alias 38  /* Cancelled */ Width 32 FormatStyle "Bool" ;
+			End
+
+
+		Text (717,991,742,1067) "Pag. {Page}/{Page Number}" 
+			Begin
+				Borders (0,0,0,0) ;
+				Special
+				FontStyle "SummaryTotal" ;
+			End
+	End
+Links
+	Begin
+		LinkDocument "Document.ERP.PurchaseOrders.Documents.PurchaseOrd" 
+			On InternalOrdNo 
+			Begin
+				Long PurchaseOrdId = PurchaseOrdId ;
+			End
+
+	End
+
+
+Report 
+	Begin NoName
+		Tables
+			MA_PurchaseOrdDetails [43] Alias 27 ;
+		End
+
+		Variables
+			String       DaArticoli [15] Alias 10  Input ;
+			String       AArticoli [15] Alias 11  Input Init = DaArticoli ;
+			String       Description [56] Alias 22  Column ;
+			String       Item [19] Alias 23  Column ;
+			String       UoM [6] Alias 24  Column ;
+			Quantity     Qty [13] Alias 25  Column ;
+			String       Job [10] Alias 26  Column ;
+			Long         PurchaseOrdId [12] Alias 29  Hidden ;
+			String       ExternalOrdNo [21] Alias 30  Hidden ;
+			String       InternalOrdNo [10] Alias 31  Column ;
+			Long         PurchaseOrdId_MA_PurchaseOrd [12] Alias 32  Hidden ;
+			String       SupplierCode [15] Alias 33  Hidden ;
+			String       CompanyName [18] Alias 34  Column ;
+			String       Supplier [21] Alias 35  Hidden ;
+			Date         OrderDate [10] Alias 36  Column ;
+			Quantity     DeliveredQty [13] Alias 37  Column ;
+			Bool         Cancelled [2] Alias 38  Column ;
+			Quantity     F_Residuo [13] Alias 40  Hidden ;
+			Quantity     E_residuo [13] Alias 42  Column ;
+			Quantity     SubTotE_residuo [13] = Csum (E_residuo ) Alias 44  SubTotal ;
+			Money        TaxableAmount [23] Alias 47  Column ;
+			Money        TotTaxableAmount = Csum (TaxableAmount ) Alias 48  ColTotal ;
+			Date         DaData [10] Alias 51  Input Init = Date ( ) ;
+			Date         AData [10] Alias 52  Input Init = Date ( ) ;
+			String       DaCommessa [15,1] Alias 58  Hidden  Input Init = "" ;
+			String       ACommessa [15,1] Alias 59  Hidden  Input Init = "" ;
+			Date         MA_PurchaseOrdDetails_ExpectedDeliveryDate [10] Alias 60  Column ;
+		End
+
+		Rules
+			From MA_PurchaseOrdDetails 
+			Select 
+				Description          Into Description ,
+				Item                 Into Item ,
+				UoM                  Into UoM ,
+				Qty                  Into Qty ,
+				Job                  Into Job ,
+				PurchaseOrdId        Into PurchaseOrdId ,
+				SupplierCode         Into SupplierCode ,
+				Supplier             Into Supplier ,
+				DeliveredQty         Into DeliveredQty ,
+				Cancelled            Into Cancelled ,
+				TaxableAmount        Into TaxableAmount ,
+				ExpectedDeliveryDate Into MA_PurchaseOrdDetails_ExpectedDeliveryDate 
+			Where MA_PurchaseOrdDetails.Item Between DaArticoli And AArticoli
+				and
+				MA_PurchaseOrdDetails.OrderDate Between DaData And AData
+				and
+				MA_PurchaseOrdDetails.Job Between DaCommessa And ACommessa 
+			Order By MA_PurchaseOrdDetails.Item ;
+
+			From MA_PurchaseOrd 
+			Select 
+				ExternalOrdNo        Into ExternalOrdNo ,
+				InternalOrdNo        Into InternalOrdNo ,
+				PurchaseOrdId        Into PurchaseOrdId_MA_PurchaseOrd ,
+				OrderDate            Into OrderDate 
+			Where MA_PurchaseOrd.PurchaseOrdId == PurchaseOrdId ;
+
+			From MA_CustSupp 
+			Select 
+				CompanyName          Into CompanyName 
+			Where MA_CustSupp.CustSupp == Supplier And MA_CustSupp.CustSuppType == { 49 : 1 } ;
+
+			E_residuo = Qty - DeliveredQty ;
+		End
+
+
+		Events
+			FormFeed : Do
+				Before 
+					Begin
+						Display TotTaxableAmount ;
+						Reset TotTaxableAmount ;
+					End
+				After 
+					Begin
+					End
+
+			Report : Do
+				Always 
+					Begin
+						Eval SubTotE_residuo ;
+						Eval TotTaxableAmount ;
+					End
+				Before 
+					Begin
+					End
+				After 
+					Begin
+						Display TotTaxableAmount ;
+					End
+				Finalize 
+					Begin
+						Eval SubTotE_residuo ;
+						Eval TotTaxableAmount ;
+					End
+			CambioOrdine : Breaking PurchaseOrdId  Do
+				Before 
+					Begin
+						InterLine ;
+						Display SubTotE_residuo ;
+						Reset SubTotE_residuo ;
+						NextLine ;
+					End
+				After 
+					Begin
+					End
+
+		End
+	Dialogs
+		Begin
+			Dialog NoName  
+				Begin
+					Before 
+						Begin
+						End
+					Controls
+						Begin
+							Begin  "Articoli"  
+								DaArticoli Prompt = "Da" LowerLimit HotLink ERP.Items.Dbl.Items ( 2 ) ;
+								AArticoli Prompt = "A" UpperLimit HotLink ERP.Items.Dbl.Items ( 2 ) ;
+							End
+							Begin  "Data"  
+								DaData Prompt = "" ;
+								AData Prompt = "" ;
+							End
+							Begin  "Commessa"  
+								DaCommessa Prompt = "Da Commessa" LowerLimit HotLink ERP.Jobs.Dbl.Jobs ( 2 ) ;
+								ACommessa Prompt = "A Commessa" UpperLimit HotLink ERP.Jobs.Dbl.Jobs ( 2 ) ;
+							End
+						End
+					After 
+						Begin
+						End
+				End
+		End
+End
+
