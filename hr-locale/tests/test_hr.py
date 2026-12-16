@@ -220,6 +220,86 @@ class Assunzione(unittest.TestCase):
         self.assertEqual(r["conta"]["rapportino"], 2)
 
 
+BUSTA = """PAGINE: 2
+--- pagina 1
+CodicesAzienda RagionesSociale
+000638 S.I.C.I.E.T. SRL
+Filiale/Dipendenza
+0000000002
+Centro di costo : ALBINIA - IMP. TECNICI
+PERIODOsDIsRETRIBUZIONE
+Novembre 2026
+0000002 ROSSI MARIO RSSMRA65B22G088G
+DatasdisNascita DatasAssunzione DatasCessazione
+IMP Livello B3
+22-02-1965 03-06-1998
+IMPIEGATO TECNICO
+Part Time 50.00%
+T.Determinato
+Metalmeccanica Industria
+--- pagina 2
+0000002 ROSSI MARIO RSSMRA65B22G088G
+Filiale/Dipendenza
+"""
+
+
+class Profilo(unittest.TestCase):
+    def test_lettura_busta_e_livello_di_una_volta(self):
+        import profilo as P
+        periodo, persone = P.leggi_buste(BUSTA)
+        p = persone[0]
+        self.assertEqual((periodo, len(persone)), ("2026-11", 1))
+        self.assertEqual((p["livello"], p["livello_ex"], p["ccnl"], p["mansione"], p["orario"]), ("B3", "7°", "Metalmeccanica Industria", "IMPIEGATO TECNICO", "Part time 50%"))
+        self.assertEqual((p["contratto"], p["assunzione"], p["centro_costo"]), ("Tempo determinato", "1998-06-03", "ALBINIA - IMP. TECNICI"))
+        self.assertEqual(P.EX_LIVELLO["C2"], "4°")
+        with self.assertRaises(ValueError):
+            P.leggi_buste("PAGINE: 1\n--- pagina 1\nniente")
+
+    def test_nomi_troncati_dal_cedolino(self):
+        import profilo as P
+        self.assertTrue(P.stessa("Tabosa De Albuquerque Ezio Felipe", "TABOSA DE ALBUQUERQU EZIO FELIPE"))
+        self.assertFalse(P.stessa("Rossi Mario", "Rossi Luca"))
+
+    def test_proposto_e_modifica_manuale(self):
+        import profilo as P
+        prima, A.DATI = A.DATI, Path(tempfile.mkdtemp())
+        try:
+            P.salva_buste(*P.leggi_buste(BUSTA), "t", "x")
+            pr = P.profilo("Rossi Mario", dict(tipo="timbra", sede="Albinia"))
+            self.assertEqual((pr["campi"]["ruolo"]["valore"], pr["campi"]["sede_lavoro"]["valore"], pr["campi"]["timbra"]["valore"]), ("Tecnico", "Albinia", "Timbra"))
+            self.assertEqual(pr["campi"]["ruolo"]["origine"], "proposto")
+            P.salva_profilo("Rossi Mario", {"sede_lavoro": "Massa", "timbra": "Non timbra"}, "simone", "x")
+            pr = P.profilo("Rossi Mario", dict(tipo="timbra"))
+            self.assertEqual((pr["campi"]["sede_lavoro"]["valore"], pr["campi"]["sede_lavoro"]["origine"], pr["campi"]["timbra"]["valore"]), ("Massa", "modificato", "Non timbra"))
+            P.salva_profilo("Rossi Mario", {"sede_lavoro": ""}, "simone", "x")                    # vuoto = torna alla proposta
+            self.assertEqual(P.profilo("Rossi Mario")["campi"]["sede_lavoro"]["origine"], "proposto")
+            with self.assertRaises(ValueError):
+                P.salva_profilo("Rossi Mario", {"ruolo": "Pilota"}, "simone", "x")
+            with self.assertRaises(ValueError):
+                P.salva_profilo("Rossi Mario", {"stipendio": "1"}, "simone", "x")
+        finally:
+            A.DATI = prima
+
+
+class Sicurezza(unittest.TestCase):
+    def test_sigle_pos_e_scadenze(self):
+        import sicurezza as S
+        from datetime import date
+        oggi = date(2026, 12, 16)
+        comp = [("ABILITAZIONE PER LAVORI IN QUOTA E DPI 3 CAT", date(2026, 11, 12), date(2031, 11, 12)),
+                ("ABILITAZIONE USO DPI VIE RESPIRATORE - APVR", date(2022, 3, 3), date(2027, 3, 3)),
+                ("NOMINA PES", date(2022, 3, 7), None), ("QUALIFICA PREPOSTO", date(2026, 2, 20), date(2028, 2, 20)),
+                ("ABILITAZIONE PLE", date(2018, 1, 8), date(2023, 1, 8)),            # scaduta: non va tra le sigle
+                ("INFORMATIVA ISO 14001 - Ambiente e Sicurezza", date(2026, 11, 17), date(2027, 11, 17))]
+        self.assertEqual(S.sigle_pos(comp, oggi), ["DPI3(vr+ia)", "PES", "PR"])
+        self.assertEqual(S.stato(date(2026, 12, 1), oggi), "scaduto")
+        self.assertEqual(S.stato(date(2027, 1, 20), oggi), "in scadenza")
+        self.assertEqual(S.stato(date(2027, 6, 1), oggi), "valido")
+        self.assertEqual(S.stato(None, oggi), "")
+        self.assertEqual(S.aggiungi_mesi(date(2026, 1, 31), 1), date(2026, 2, 28))
+        self.assertEqual(S.aggiungi_mesi(date(2025, 5, 25), 24), date(2027, 5, 25))
+
+
 if __name__ == "__main__":
     unittest.main()
 

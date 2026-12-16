@@ -1,0 +1,210 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SICIET POS</title>
+<link rel="icon" type="image/png" href="/design/logo/favicon-32.png">
+<link rel="stylesheet" href="/design/siciet.css">
+<style>
+[hidden]{display:none!important}
+body{margin:0}
+.app{display:grid;grid-template-columns:19rem 1fr;gap:1rem;max-width:90rem;margin:0 auto;padding:1rem}
+@media(max-width:900px){.app{grid-template-columns:1fr}}
+aside{border:1px solid var(--muted);border-radius:.6rem;padding:.6rem;height:calc(100vh - 6rem);overflow:auto;position:sticky;top:1rem}
+aside input{width:100%;box-sizing:border-box;margin-bottom:.5rem}
+.com{display:block;width:100%;text-align:left;border:0;background:none;padding:.4rem .5rem;border-radius:.4rem;cursor:pointer;font:inherit}
+.com:hover,.com.sel{background:var(--neutro-bg,#e9eef5)}
+.com small{display:block;color:var(--muted)}
+.tag{display:inline-block;padding:.02rem .45rem;border-radius:1rem;background:var(--neutro-bg,#e9eef5);font-size:.8rem;margin-left:.3rem}
+.neg{color:var(--att,#b45309);font-weight:650}.crit{color:#b91c1c;font-weight:650}.ok{color:#15803d;font-weight:650}
+nav.tabs{display:flex;gap:.3rem;flex-wrap:wrap;border-bottom:1px solid var(--muted);margin:.6rem 0}
+nav.tabs button{border:0;background:none;padding:.5rem .8rem;cursor:pointer;font:inherit;border-bottom:3px solid transparent}
+nav.tabs button.on{border-bottom-color:var(--accent,#1f4e78);font-weight:650}
+.blocco{border:1px solid var(--muted);border-radius:.6rem;padding:.8rem 1rem;margin:.6rem 0}
+.griglia{display:grid;grid-template-columns:repeat(auto-fill,minmax(16rem,1fr));gap:.6rem 1rem}
+label.c{display:flex;flex-direction:column;gap:.15rem;font-size:.9rem;color:var(--muted)}
+label.c input,label.c select,label.c textarea,td input,td select{font:inherit;padding:.3rem .4rem;max-width:100%;box-sizing:border-box}
+table{border-collapse:collapse;width:100%}th,td{border-bottom:1px solid var(--muted);padding:.3rem .4rem;text-align:left;vertical-align:top}
+.nota{color:var(--muted);font-size:.9rem}
+button.az{font:inherit;padding:.35rem .9rem;cursor:pointer}
+button.pr{background:var(--accent,#1f4e78);color:#fff;border:0;border-radius:.4rem}
+iframe{width:100%;height:70vh;border:1px solid var(--muted);border-radius:.4rem}
+.bar{display:flex;justify-content:space-between;align-items:center;gap:1rem;flex-wrap:wrap}
+details.fase{border:1px solid var(--muted);border-radius:.5rem;padding:.4rem .7rem;margin:.4rem 0}
+details.fase summary{cursor:pointer}
+.mis{font-size:.85rem;margin:.1rem 0 .1rem 1rem}
+.ris{margin-top:.3rem;max-height:14rem;overflow:auto}
+.ris .com{border:1px solid var(--muted);margin:.15rem 0}
+</style>
+</head>
+<body>
+<header style="padding:.7rem 1rem;border-bottom:1px solid var(--muted)"><strong>SICIET POS</strong> <span class="nota">· Piano Operativo di Sicurezza di commessa</span> <span id="chi" class="nota" style="float:right"></span></header>
+<div class="app">
+<aside><input id="cerca" placeholder="Cerca commessa, cliente…"><div id="elenco"></div></aside>
+<main>
+  <p id="vuoto" class="nota">Scegli una commessa a sinistra.</p>
+  <section id="pos" hidden>
+    <div class="bar"><h2 id="titolo" style="margin:0"></h2><div><span id="stato" class="nota"></span> <button class="az pr" id="salva">Salva bozza</button></div></div>
+    <nav class="tabs" id="tabs"></nav>
+    <div id="vista"></div>
+  </section>
+</main>
+</div>
+<script>
+const $=i=>document.getElementById(i);
+const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const dt=s=>s?s.split("-").reverse().join("/"):"";
+const api=async(u,o)=>{const r=await fetch(u,o);const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||"Errore");return j};
+const getP=(o,p)=>p.split(".").reduce((x,k)=>x==null?"":x[k],o);
+const setP=(o,p,v)=>{const k=p.split(".");const u=k.pop();k.reduce((x,y)=>x[y]=x[y]||{},o)[u]=v};
+let ELENCO=[],POSLIST={},LIB=null,MEZZI=null,PERSONE=null,PROFILI=null,SQUADRE=[],S=null,P=null,TAB="cantiere",QX=null,SPORCO=false,RIS=[];
+const TABS=[["cantiere","Cantiere"],["offerta","Offerta"],["fasi","Fasi e rischi"],["lavoratori","Lavoratori"],["mezzi","Mezzi e attrezzature"],["controlli","Controlli"],["documenti","Documenti"]];
+const SIGLE_ALL=["PR","PES","PAV","PEI","DPI3","PLE","AC","TV","GRU","CE"];
+const QUALIFICHE=["Operaio Elettrico","Operaio Elettromeccanico","Operaio Idraulico","Impiegato tecnico","Impiegato amministrativo"];
+
+async function avvia(){
+  const io=await api("api/io");$("chi").textContent=io.chi;
+  const r=await api("api/commesse");ELENCO=r.commesse;POSLIST=r.pos;
+  [LIB,MEZZI,PROFILI,SQUADRE]=await Promise.all([api("api/libreria"),api("api/mezzi"),api("api/profili-sito"),api("api/squadre")]);
+  elenco();
+}
+function elenco(){
+  const q=$("cerca").value.trim().toLowerCase();
+  $("elenco").innerHTML=ELENCO.filter(c=>!q||(c.codice+" "+c.cliente+" "+c.breve+" "+c.capo).toLowerCase().includes(q)).slice(0,300).map(c=>{
+    const p=POSLIST[c.codice];
+    return `<button class="com${S&&S.codice===c.codice?" sel":""}" data-c="${c.codice}"><strong>${c.codice}</strong>${p?`<span class="tag">POS rev ${p.rev}</span>`:""}<small>${esc(c.cliente)} – ${esc(c.breve)}</small></button>`}).join("");
+}
+$("cerca").oninput=elenco;
+$("elenco").onclick=async e=>{const b=e.target.closest(".com");if(!b)return;if(SPORCO&&!confirm("Ci sono modifiche non salvate: continuare?"))return;await apri(b.dataset.c)};
+async function apri(c){
+  const r=await api("api/commessa?c="+c);S=r.scheda;P=r.pos;QX=null;SPORCO=false;TAB="cantiere";RIS=[];
+  $("vuoto").hidden=true;$("pos").hidden=false;
+  $("titolo").innerHTML=`${esc(S.codice)} <span class="nota">${esc(S.dati.cliente)} – ${esc(S.dati.breve)}</span>`;
+  stato();elenco();menu();disegna();
+}
+function stato(){$("stato").textContent=(P.stato==="nuovo"?"Nuovo POS (non ancora salvato)":`Bozza · archivio rev ${P.rev}${P.aggiornato_da?" · "+P.aggiornato_da+" "+(P.aggiornato_il||"").replace("T"," "):""}`)+(SPORCO?" · modifiche non salvate":"")}
+function menu(){$("tabs").innerHTML=TABS.map(([k,t])=>`<button data-t="${k}" class="${k===TAB?"on":""}">${t}</button>`).join("")}
+$("tabs").onclick=async e=>{const b=e.target.closest("button");if(!b)return;TAB=b.dataset.t;menu();if(TAB==="controlli"||TAB==="lavoratori"||TAB==="documenti")await caricaQuartaevo();disegna()};
+function tocca(){SPORCO=true;stato()}
+async function salva(){
+  try{const r=await api("api/pos",{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify({commessa:S.codice,dati:P.dati,rev:P.rev||0})});
+    P.rev=r.rev;P.stato="bozza";SPORCO=false;POSLIST[S.codice]={rev:P.rev,stato:"bozza"};stato();elenco();return true}catch(e){alert(e.message);return false}
+}
+$("salva").onclick=salva;
+async function caricaQuartaevo(){
+  if(P.stato==="nuovo"||SPORCO){if(!await salva())return}
+  try{QX=await api("api/lavoratori?c="+S.codice)}catch(e){QX=null;alert(e.message)}
+}
+const inp=(p,t,ty,extra)=>`<label class="c">${t}<input type="${ty||"text"}" data-p="${p}" value="${esc(getP(P.dati,p))}" ${extra||""}></label>`;
+const area=(p,t,r)=>`<label class="c">${t}<textarea rows="${r||3}" data-p="${p}">${esc(getP(P.dati,p))}</textarea></label>`;
+const parte=(p,t)=>`<div class="blocco"><h3 style="margin-top:0">${t}</h3><div class="griglia">${inp(p+".nome","Nominativo")}${inp(p+".indirizzo","Indirizzo")}${inp(p+".tel","Telefono")}${inp(p+".cf","Codice fiscale / P.IVA")}</div>
+  <div style="margin-top:.6rem"><input data-cerca="${p}" placeholder="Cerca in anagrafica clienti di Mago (almeno 3 lettere)…" style="min-width:22rem;font:inherit;padding:.3rem .4rem"><div class="ris" data-ris="${p}"></div></div></div>`;
+const cap4=()=>{const pr=PROFILI.profili.find(x=>x.id===P.dati.profilo_sito)||{};return pr};
+function disegna(){
+  const d=P.dati,v=$("vista"),c=d.cantiere;
+  if(TAB==="cantiere"){
+    const nomiLav=d.lavoratori.map(l=>l.nome);
+    v.innerHTML=`<div class="blocco"><strong>Chi è il cliente di SICIET per questa commessa?</strong><div style="margin-top:.4rem">
+      <label style="display:block"><input type="radio" name="modo" value="appaltatrice" ${c.modo!=="committente"?"checked":""}> un'<b>impresa appaltatrice</b> (il committente dell'opera è un altro, come per Ing. Ferrari / Nuovo Pignone)</label>
+      <label style="display:block"><input type="radio" name="modo" value="committente" ${c.modo==="committente"?"checked":""}> il <b>committente dell'opera</b> (SICIET è l'impresa affidataria)</label>
+      <p style="margin:.6rem 0 .2rem"><b>Modello del corpo del POS</b></p>
+      <label style="display:block"><input type="radio" name="modcorpo" value="siciet" ${(d.modello_corpo||"siciet")==="siciet"?"checked":""}> <b>Siciet standard</b> (fotovoltaico, manutenzioni, SEAM, RAI…)</label>
+      <label style="display:block"><input type="radio" name="modcorpo" value="cliente" ${d.modello_corpo==="cliente"?"checked":""}> <b>Cliente Nuovo Pignone</b> (con introduzione, segnaletica, schede DPI, elenco documentazione)</label></div>
+      <p class="nota" style="margin:.4rem 0 0">Cliente in Apertura Commessa: <b>${esc(S.dati.cliente)}</b>. Cerca nell'anagrafica per riempire indirizzo, telefono e codice fiscale.</p></div>
+    ${parte("cantiere.committente","1.1 Committente dell'opera")}${c.modo!=="committente"?parte("cantiere.appaltatrice","1.2 Impresa appaltatrice / affidataria"):""}
+    <div class="blocco"><h3 style="margin-top:0">Dati del cantiere</h3><div class="griglia">${inp("cantiere.ubicazione","Ubicazione del cantiere")}${inp("cantiere.oggetto","Oggetto")}${inp("cantiere.lavori","Lavori da eseguire")}${inp("cantiere.data_inizio","Ingresso in cantiere / inizio lavori","date")}${inp("cantiere.documento","Documento")}${inp("cantiere.revisione","Revisione")}${inp("cantiere.data","Data del POS","date")}
+      ${inp("cantiere.responsabile_commessa","Responsabile di commessa")}
+      <label class="c">Capocantiere (tra i lavoratori)<select data-p="cantiere.capocantiere"><option value=""></option>${nomiLav.map(n=>`<option${c.capocantiere===n?" selected":""}>${esc(n)}</option>`).join("")}</select></label>${inp("cantiere.tel_capocantiere","Telefono capocantiere")}
+      ${inp("cantiere.coordinatore_esecuzione","Coordinatore sicurezza in esecuzione")}${inp("cantiere.coordinatore_progettazione","Coordinatore sicurezza in progettazione")}${inp("cantiere.responsabile_procedimento","Responsabile del procedimento")}</div>
+      <p style="margin:.6rem 0 0"><button class="az" id="ubi">Usa l'indirizzo del committente come ubicazione</button></p></div>
+    <div class="blocco"><h3 style="margin-top:0">2.2 Lavorazioni svolte in cantiere</h3><table><thead><tr><th style="width:4rem">Fase</th><th>Descrizione</th><th>Note</th><th></th></tr></thead><tbody>${d.lavorazioni.map((l,i)=>`<tr><td><input style="width:3rem" data-l="${i}" data-k="n" value="${esc(l.n)}"></td><td><textarea style="width:100%" rows="2" data-l="${i}" data-k="descrizione">${esc(l.descrizione)}</textarea></td><td><input data-l="${i}" data-k="note" value="${esc(l.note)}"></td><td><button class="az" data-del="${i}">✕</button></td></tr>`).join("")}</tbody></table><p><button class="az" id="addl">+ Aggiungi fase</button></p></div>
+    <div class="blocco"><h3 style="margin-top:0">4. Attività di cantiere, organizzazione ed emergenza</h3><div class="griglia">${inp("attivita.addetti","Numero massimo di addetti")}${inp("attivita.turni","Turni di lavoro")}${inp("attivita.durata","Durata prevista")}
+      <label class="c">Profilo del sito<select data-p="profilo_sito"><option value="">(scegli)</option>${PROFILI.profili.map(x=>`<option value="${x.id}"${d.profilo_sito===x.id?" selected":""}>${esc(x.nome)}</option>`).join("")}</select></label></div>
+      <p style="margin:.6rem 0"><button class="az" id="appl">Applica il profilo (compila il testo)</button> <span class="nota">sostituisce il testo qui sotto</span></p>
+      ${area("capitolo4.intro","Primo paragrafo",3)}${area("capitolo4.testo","Testo del capitolo (un paragrafo per riga vuota)",12)}</div>`;
+  }else if(TAB==="offerta"){
+    const a=S.allegati,off=a.find(x=>/offert/i.test((x.documento||{}).tipo||x.tipo||""))||a[0];
+    v.innerHTML=`<div class="blocco"><div class="griglia"><div><div class="nota">Cliente in Apertura</div><strong>${esc(S.dati.cliente)}</strong></div><div><div class="nota">Capo commessa</div><strong>${esc(S.dati.capo)}</strong></div></div><p style="margin:.6rem 0 0">${esc(S.dati.lavoro)}</p></div>
+    <div class="blocco"><h3 style="margin-top:0">Documenti della commessa</h3>${(S.dati.doc||[]).length?`<table><thead><tr><th>Tipo</th><th>Numero</th><th>Data</th><th>Note</th></tr></thead><tbody>${S.dati.doc.map(x=>`<tr><td>${esc(x.tipo)}</td><td>${esc(x.num)}</td><td>${dt(x.data)}</td><td>${esc(x.note)}</td></tr>`).join("")}</tbody></table>`:'<p class="nota">Nessun documento registrato in Apertura Commessa.</p>'}</div>
+    ${a.length?`<div class="blocco"><label class="c">Allegato da leggere<select id="allsel">${a.map(x=>`<option value="${x.id}"${off&&x.id===off.id?" selected":""}>${esc(((x.documento||{}).tipo||"Allegato")+" – "+x.nome)}</option>`).join("")}</select></label><div style="margin-top:.6rem"><iframe id="pdf" src="api/offerta?c=${S.codice}&id=${off.id}"></iframe></div></div>`:'<div class="blocco"><p class="nota">Per questa commessa non c\'è un file di offerta in Apertura Commessa (le commesse aperte con il vecchio sistema hanno solo il riferimento).</p></div>'}`;
+    const s=$("allsel");if(s)s.onchange=()=>{$("pdf").src=`api/offerta?c=${S.codice}&id=${s.value}`};
+  }else if(TAB==="fasi"){
+    const nome=id=>(LIB.blocchi.find(b=>b.id===id)||{nome:id}).nome;
+    v.innerHTML=`<p class="nota">Ogni scheda di fase si compone con i blocchi di attività della libreria (e il titolo si scrive per questa commessa, come nei POS). Parti da un modello o da una scheda vuota.</p>
+    <div class="blocco"><label class="c" style="display:inline-flex;flex-direction:row;gap:.5rem;align-items:center">Nuova scheda da modello <select id="mod">${LIB.modelli_fase.map(m=>`<option value="${m.id}">${esc(m.fase)} – ${esc(m.titolo.slice(0,70))}</option>`).join("")}<option value="">(scheda vuota)</option></select></label> <button class="az" id="addscheda">+ Aggiungi scheda</button></div>`+
+    (d.schede.length?d.schede.map((s,i)=>`<div class="blocco"><div class="griglia"><label class="c">Fase<input data-sc="${i}" data-k="fase" value="${esc(s.fase)}"></label><label class="c" style="grid-column:span 2">Titolo della scheda<input data-sc="${i}" data-k="titolo" value="${esc(s.titolo)}"></label></div>
+      <div style="margin:.5rem 0">${LIB.blocchi.map(b=>`<details class="fase" style="margin:.2rem 0"><summary><label><input type="checkbox" data-sb="${i}" value="${b.id}" ${s.blocchi.includes(b.id)?"checked":""}> ${esc(b.nome)} <span class="tag">${b.rischi.length} ${b.rischi.length===1?"rischio":"rischi"}</span></label></summary><table><thead><tr><th>Rischio</th><th>P×D</th><th>Misure impresa</th><th>Misure lavoratori</th></tr></thead><tbody>${b.rischi.map((r,k)=>`<tr><td><label><input type="checkbox" data-sr="${i}" data-b="${b.id}" data-n="${k}" ${(s.rischi_esclusi||[]).includes(b.id+":"+k)?"":"checked"}> ${esc(r.rischio)}</label></td><td>${r.P}×${r.D}=${r.valore}</td><td>${r.misure_impresa.map(m=>`<div class="mis">• ${esc(m)}</div>`).join("")}</td><td>${r.misure_lavoratori.map(m=>`<div class="mis">• ${esc(m)}</div>`).join("")}</td></tr>`).join("")}</tbody></table></details>`).join("")}</div>
+      <button class="az" data-delsc="${i}">Elimina questa scheda</button></div>`).join(""):'<p class="nota">Nessuna scheda di fase ancora.</p>')+
+    `<div class="blocco"><strong>Procedure complementari</strong><p class="nota">Nel modello: ${LIB.procedure.map(p=>esc(p.titolo)).join("; ")}. Si sceglieranno con la generazione del Word.</p></div>`;
+  }else if(TAB==="lavoratori"){
+    const ruolo=(l,n)=>{const r=(l.ruoli||{})[n];return r!=null?r:(QX&&QX.lavoratori[d.lavoratori.indexOf(l)]?.dati?.ruoli_proposti?.[n])};
+    const esclusa=x=>d.sigle_escluse.includes(x.startsWith("DPI3")?"DPI3":x);
+    v.innerHTML=`<div class="blocco"><div class="bar"><div><strong>Squadre</strong> <select id="sqsel"><option value="">(scegli una squadra)</option>${SQUADRE.map(x=>`<option value="${x.id}">${esc(x.nome)} (${x.persone.length})</option>`).join("")}</select> <button class="az" id="sqadd">Aggiungi la squadra</button> <button class="az" id="sqdel">Elimina</button></div><button class="az" id="sqsave">Salva i lavoratori di questo POS come squadra…</button></div></div>
+    <div class="blocco"><div class="bar"><div><strong>Sigle da mostrare nel POS</strong> <span class="nota">(togli quelle non pertinenti ai lavori)</span><div style="margin-top:.3rem">${SIGLE_ALL.map(x=>`<label style="margin-right:.8rem"><input type="checkbox" data-sg="${x}" ${d.sigle_escluse.includes(x)?"":"checked"}> ${x}</label>`).join("")}</div></div><button class="az" id="agg">Aggiorna da Quartaevo</button></div></div>
+    <datalist id="qual">${QUALIFICHE.map(q=>`<option value="${q}">`).join("")}</datalist>
+    <table><thead><tr><th>Lavoratore</th><th>Qualifica</th><th>Assunzione</th><th>Fase</th><th>Visita medica</th><th>Periodicità</th><th>Sigle POS</th><th>Preposto</th><th>Antincendio</th><th>Primo soccorso</th><th></th></tr></thead><tbody>${d.lavoratori.map((l,i)=>{const q=QX&&QX.lavoratori[i],s=q&&q.dati;return `<tr><td>${esc(l.nome)}${q&&!q.trovato?' <span class="neg">non in Quartaevo</span>':""}</td><td><input list="qual" data-w="${i}" data-k="qualifica" value="${esc(l.qualifica||"")}" placeholder="${esc((s&&s.qualifica)||"")}" style="width:11rem"></td><td>${s?dt(s.assunzione):"–"}</td><td><input data-w="${i}" data-k="fase" value="${esc(l.fase)}" style="width:7rem"></td><td>${s?(dt(s.visita)||"–")+(s.visita_prossima?`<div class="nota">scade ${dt(s.visita_prossima)} <span class="${s.visita_stato==="scaduto"?"crit":s.visita_stato==="in scadenza"?"neg":"ok"}">${s.visita_stato}</span></div>`:""):"–"}</td><td><select data-w="${i}" data-k="periodicita"><option value="">(${esc((q&&q.periodicita_effettiva)||"da indicare")})</option>${["Annuale","Biennale","Triennale","Quinquennale"].map(o=>`<option${l.periodicita===o?" selected":""}>${o}</option>`).join("")}</select></td><td>${s?esc(s.sigle.filter(x=>!esclusa(x)).join(", ")):"–"}${s&&s.abilitazioni_scadute.length?`<div class="neg">scadute: ${esc(s.abilitazioni_scadute.join(", "))}</div>`:""}</td>${["preposto","antincendio","primo_soccorso"].map(n=>`<td><input type="checkbox" data-w="${i}" data-r="${n}" ${ruolo(l,n)?"checked":""}></td>`).join("")}<td><button class="az" data-delw="${i}">✕</button></td></tr>`}).join("")}</tbody></table>
+    <div class="blocco"><label class="c">Aggiungi un lavoratore<input id="newp" list="persone" placeholder="Scrivi il cognome…"></label><datalist id="persone"></datalist> <button class="az" id="addp" style="margin-top:.4rem">+ Aggiungi</button></div>`;
+    (async()=>{if(!PERSONE)PERSONE=await api("api/persone").catch(()=>[]);const dl=$("persone");if(dl)dl.innerHTML=PERSONE.map(p=>`<option value="${esc(p.nome)}">`).join("")})();
+  }else if(TAB==="mezzi"){
+    const blocco=(t,l,k)=>`<div class="blocco"><h3 style="margin-top:0">${t}</h3>${l.map(m=>`<label style="display:block;padding:.15rem 0"><input type="checkbox" data-m="${k}" value="${m.id}" ${d[k].includes(m.id)?"checked":""}> ${esc(m.descrizione)}${m.targa?` – <strong>${esc(m.targa)}</strong>`:""}${m.marca?` <span class="nota">${esc(m.marca)}</span>`:""}${m.verificare?` <span class="neg">da verificare</span>`:""}</label>`).join("")}</div>`;
+    v.innerHTML=`<p class="nota">Elenco provvisorio, ricavato dagli Allegati 3 dei POS esistenti: da verificare e completare.</p>`+blocco("Mezzi",MEZZI.mezzi,"mezzi")+blocco("Attrezzature, opere provvisionali, noleggio",MEZZI.attrezzature,"attrezzature");
+  }else if(TAB==="documenti"){
+    const ok=P.stato!=="nuovo"&&!SPORCO,u=n=>`api/word?c=${S.codice}&doc=${n}`;
+    v.innerHTML=`<p class="nota">Documenti Word generati dai dati del POS salvato (formato dei POS esistenti). Se ci sono modifiche non salvate vengono prima salvate.</p>
+    <div class="blocco"><h3 style="margin-top:0">Allegati</h3>${[["0","Corpo del POS – sezioni 1-14 (secondo il modello scelto in Cantiere)"],["1","Allegato 1 – Organigramma sicurezza cantiere (immagine)"],["2","Allegato 2 – Lavoratori, controllo sanitario e formazione"],["3","Allegato 3 – Attrezzature e macchine"]].map(([n,t])=>`<p><button class="az pr" data-doc="${n}">Scarica</button> ${t}</p>`).join("")}<p class="nota">Aprendo il Word, se Word chiede di aggiornare i campi rispondi Sì: aggiorna l'indice e i numeri di pagina.</p></div>
+    <div class="blocco"><h3 style="margin-top:0">Anteprima dell'organigramma</h3>${ok?`<img src="api/organigramma?c=${S.codice}&t=${Date.now()}" style="max-width:100%;border:1px solid var(--muted)">`:'<p class="nota">Salva il POS per vedere l\'anteprima.</p>'}</div>`;
+  }else{
+    const c2=QX&&QX.controlli;
+    v.innerHTML=!QX?'<p class="nota">Salva il POS per leggere visite e abilitazioni da Quartaevo.</p>':(c2.length?`<p class="nota">Da rivedere prima della firma:</p><div class="blocco">${c2.map(x=>`<div class="${x.gravita==="bloccante"?"crit":"neg"}">${x.gravita==="bloccante"?"●":"○"} ${esc(x.testo)}</div>`).join("")}</div>`:'<p class="ok">Nessuna segnalazione.</p>');
+  }
+}
+$("vista").addEventListener("input",async e=>{
+  const t=e.target,d=P.dati;
+  if(t.dataset.p){setP(d,t.dataset.p,t.value);tocca()}
+  else if(t.dataset.l!==undefined){d.lavorazioni[+t.dataset.l][t.dataset.k]=t.value;tocca()}
+  else if(t.dataset.sc!==undefined){d.schede[+t.dataset.sc][t.dataset.k]=t.value;tocca()}
+  else if(t.dataset.w!==undefined&&t.dataset.k){d.lavoratori[+t.dataset.w][t.dataset.k]=t.value;tocca()}
+  else if(t.dataset.cerca){
+    const box=document.querySelector(`[data-ris="${t.dataset.cerca}"]`);if(t.value.trim().length<3){box.innerHTML="";return}
+    try{const r=await api("api/clienti?q="+encodeURIComponent(t.value.trim()));box.innerHTML=r.length?r.map((c,i)=>`<button class="com" data-pick="${t.dataset.cerca}" data-i="${i}"><strong>${esc(c.nome)}</strong><small>${esc(c.indirizzo)} · ${esc(c.cf)}</small></button>`).join(""):'<span class="nota">Nessun cliente trovato.</span>';box._r=r}catch(x){box.textContent=x.message}
+  }
+});
+$("vista").addEventListener("change",e=>{
+  const t=e.target,d=P.dati;
+  if(t.name==="modcorpo"){d.modello_corpo=t.value;tocca()}
+  if(t.name==="modo"){d.cantiere.modo=t.value;tocca();disegna()}
+  else if(t.dataset.p&&t.tagName==="SELECT"){setP(d,t.dataset.p,t.value);tocca()}
+  else if(t.dataset.sb!==undefined){const s=d.schede[+t.dataset.sb],x=new Set(s.blocchi);t.checked?x.add(t.value):x.delete(t.value);s.blocchi=LIB.blocchi.map(b=>b.id).filter(i=>x.has(i));tocca()}
+  else if(t.dataset.sr!==undefined){const s=d.schede[+t.dataset.sr],k=t.dataset.b+":"+t.dataset.n,x=new Set(s.rischi_esclusi||[]);t.checked?x.delete(k):x.add(k);s.rischi_esclusi=[...x];tocca()}
+  else if(t.dataset.m){const s=new Set(d[t.dataset.m]);t.checked?s.add(t.value):s.delete(t.value);d[t.dataset.m]=[...s];tocca()}
+  else if(t.dataset.sg){const s=new Set(d.sigle_escluse);t.checked?s.delete(t.dataset.sg):s.add(t.dataset.sg);d.sigle_escluse=[...s];tocca();disegna()}
+  else if(t.dataset.r){const l=d.lavoratori[+t.dataset.w];l.ruoli=Object.assign({},l.ruoli,{[t.dataset.r]:t.checked});tocca()}
+  else if(t.dataset.w!==undefined&&t.dataset.k==="periodicita"){tocca()}
+});
+$("vista").addEventListener("click",async e=>{
+  const t=e.target.closest("button");if(!t)return;const d=P.dati;
+  if(t.dataset.pick){const box=document.querySelector(`[data-ris="${t.dataset.pick}"]`),c=box._r[+t.dataset.i];["nome","indirizzo","tel","cf"].forEach(k=>setP(d,t.dataset.pick+"."+k,c[k]));tocca();disegna()}
+  else if(t.id==="ubi"){d.cantiere.ubicazione=d.cantiere.committente.indirizzo||"";tocca();disegna()}
+  else if(t.id==="appl"){const pr=PROFILI.profili.find(x=>x.id===d.profilo_sito);if(!pr){alert("Scegli prima il profilo del sito.");return}
+    if((d.capitolo4.testo||d.capitolo4.intro)&&!confirm("Il testo del capitolo 4 verrà sostituito. Continuare?"))return;
+    if(!d.attivita.addetti)d.attivita.addetti=pr.addetti_predefiniti||"";if(!d.attivita.turni)d.attivita.turni=pr.turni_predefiniti||"";
+    d.capitolo4={intro:pr.intro.replace("{addetti}",d.attivita.addetti||"…").replace("{turni}",d.attivita.turni||"…"),testo:pr.testo.join("\n\n")};
+    if(!d.cantiere.ubicazione&&pr.ubicazione)d.cantiere.ubicazione=pr.ubicazione;tocca();disegna()}
+  else if(t.id==="addl"){d.lavorazioni.push({n:String(d.lavorazioni.length+1),descrizione:"",note:""});tocca();disegna()}
+  else if(t.dataset.del!==undefined){d.lavorazioni.splice(+t.dataset.del,1);tocca();disegna()}
+  else if(t.id==="addscheda"){const id=$("mod").value,m=LIB.modelli_fase.find(x=>x.id===id);d.schede.push(m?{id:Math.random().toString(36).slice(2,8),fase:m.fase,titolo:m.titolo,blocchi:[...m.blocchi]}:{id:Math.random().toString(36).slice(2,8),fase:"FASE",titolo:"",blocchi:[]});tocca();disegna()}
+  else if(t.dataset.delsc!==undefined){if(confirm("Eliminare questa scheda di fase?")){d.schede.splice(+t.dataset.delsc,1);tocca();disegna()}}
+  else if(t.id==="addp"){const n=$("newp").value.trim();if(n&&!d.lavoratori.some(l=>l.nome.toLowerCase()===n.toLowerCase())){d.lavoratori.push({nome:n,qualifica:"",fase:"1, 2, 3",periodicita:""});QX=null;tocca();disegna()}}
+  else if(t.dataset.delw!==undefined){d.lavoratori.splice(+t.dataset.delw,1);QX=null;tocca();disegna()}
+  else if(t.id==="agg"){await caricaQuartaevo();disegna()}
+  else if(t.dataset.doc){if(P.stato==="nuovo"||SPORCO){if(!await salva())return}location.href=`api/word?c=${S.codice}&doc=${t.dataset.doc}`}
+  else if(t.id==="sqadd"){const q=SQUADRE.find(x=>x.id===$("sqsel").value);if(!q)return;q.persone.forEach(n=>{if(!d.lavoratori.some(l=>l.nome.toLowerCase()===n.toLowerCase()))d.lavoratori.push({nome:n,qualifica:"",fase:"1, 2, 3",periodicita:""})});QX=null;tocca();await caricaQuartaevo();disegna()}
+  else if(t.id==="sqdel"){const q=SQUADRE.find(x=>x.id===$("sqsel").value);if(!q||!confirm(`Eliminare la squadra «${q.nome}»?`))return;await api("api/squadra?id="+q.id,{method:"DELETE"});SQUADRE=SQUADRE.filter(x=>x!==q);disegna()}
+  else if(t.id==="sqsave"){const n=prompt("Nome della squadra (es. Firenze – Nuovo Pignone):");if(!n)return;try{const s=await api("api/squadra",{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify({nome:n,persone:d.lavoratori.map(l=>l.nome)})});SQUADRE=SQUADRE.filter(x=>x.id!==s.id).concat(s);disegna()}catch(x){alert(x.message)}}
+});
+window.onbeforeunload=()=>SPORCO?"Modifiche non salvate":undefined;
+avvia().catch(e=>{document.body.insertAdjacentHTML("beforeend",`<p class="crit" style="padding:1rem">${esc(e.message)}</p>`)});
+</script>
+</body>
+</html>

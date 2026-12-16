@@ -18,6 +18,9 @@ th,td{border-bottom:1px solid var(--muted);padding:.3rem .5rem;text-align:right;
 th:first-child,td:first-child{text-align:left}
 .nota{color:var(--muted);font-size:.9rem}
 .neg{color:var(--att);font-weight:650}
+.blocco input,.blocco select,.blocco textarea{font:inherit;padding:.25rem .4rem;max-width:100%}
+.tag.mod{background:var(--att-bg,#fde9c9)}
+button.pic{font:inherit;padding:.25rem .7rem;margin-right:.4rem;cursor:pointer}
 .tag{display:inline-block;padding:.05rem .5rem;border-radius:1rem;background:var(--neutro-bg);font-size:.85rem}
 @media print{a,.nopr{display:none}}
 </style>
@@ -28,7 +31,7 @@ th:first-child,td:first-child{text-align:left}
 <h1 id="nome">Scheda dipendente</h1>
 <p id="sotto" class="nota"></p>
 <div id="corpo"><p class="nota">Lettura…</p></div>
-<p class="nota">Dati personali: accesso riservato e registrato. Anagrafica e rapporto da Quartaevo, ferie e permessi dai prospetti del consulente paghe. Retribuzione e dati sanitari non sono inclusi.</p>
+<p class="nota">Dati personali: accesso riservato e registrato. Anagrafica e rapporto da Quartaevo, ferie e permessi dai prospetti del consulente paghe. Livello, CCNL e mansione dalle buste paga (importi esclusi). Retribuzione e dati sanitari non sono inclusi.</p>
 </main>
 <script>
 const $=i=>document.getElementById(i);
@@ -38,6 +41,60 @@ const n=x=>x==null?"–":x.toLocaleString("it-IT",{minimumFractionDigits:2,maxim
 const riga=(k,v)=>v?`<dt>${k}</dt><dd>${esc(v)}</dd>`:"";
 const eta=s=>{if(!s)return"";const a=new Date(s),o=new Date();let e=o.getFullYear()-a.getFullYear();if(o<new Date(o.getFullYear(),a.getMonth(),a.getDate()))e--;return e+" anni"};
 const anzi=s=>{if(!s)return"";const a=new Date(s),o=new Date();let m=(o.getFullYear()-a.getFullYear())*12+o.getMonth()-a.getMonth();if(o.getDate()<a.getDate())m--;return Math.floor(m/12)+" anni e "+(m%12)+" mesi"};
+const CAMPI=[["sede_lavoro","Sede di lavoro","sede"],["ruolo","Ruolo","sel"],["timbra","Presenze (timbra)","sel"],["mansione","Mansione","txt"],["visita_periodicita","Periodicità visita medica","sel"],["nota","Note","area"]];
+const mp=m=>["gennaio","febbraio","marzo","aprile","maggio","giugno","luglio","agosto","settembre","ottobre","novembre","dicembre"][+m.slice(5)-1]+" "+m.slice(0,4);
+const liv=b=>!b?"":b.livello?`<strong>${esc(b.livello)}</strong>${b.livello_ex?` <span class="nota">(una volta ${esc(b.livello_ex)} livello)</span>`:/°/.test(b.livello)?' <span class="nota">livello</span>':""}`:esc(b.qualifica_busta);
+const scad=s=>{
+  if(!s)return'<dt>Scadenza contratto</dt><dd><span class="neg">non indicata in Quartaevo</span></dd>';
+  const g=Math.round((new Date(s+"T12:00")-new Date())/864e5);
+  const t=g<0?`<span class="neg">scaduto da ${-g} giorni</span>`:g<=60?`<span class="neg">scade tra ${g} giorni</span>`:`<span class="nota">tra ${g} giorni</span>`;
+  return `<dt>Scadenza contratto</dt><dd>${dt(s)} ${t}</dd>`};
+function inquadramento(d,p){
+  const pr=d.profilo,b=pr.buste;
+  const val=k=>{const c=pr.campi[k];return c.valore?esc(c.valore)+(c.origine==="modificato"?' <span class="tag mod">modificato</span>':' <span class="tag">proposto</span>'):'<span class="nota">non indicato</span>'};
+  let h=`<h2>Inquadramento</h2><div class="blocco" id="inq"><dl>`;
+  for(const [k,t] of CAMPI)h+=`<dt>${t}</dt><dd>${val(k)}</dd>`;
+  h+=`</dl><p class="nopr" style="margin:.7rem 0 0"><button class="pic" id="mod">Modifica</button><span class="nota">Sede, ruolo, presenze, mansione e note si possono cambiare; il valore «proposto» viene da buste paga e anagrafica.${pr.modificato?` Ultima modifica: ${esc(pr.modificato.da)}, ${dt(pr.modificato.quando.slice(0,10))}.`:""}</span></p></div>`;
+  h+=`<div class="blocco"><dl>${b?`<dt>Livello</dt><dd>${liv(b)}</dd>${riga("Categoria",b.categoria)}${riga("CCNL",b.ccnl)}${riga("Contratto (da busta)",b.contratto)}${riga("Orario",b.orario)}${b.contratto==="Tempo determinato"?scad(d.quartaevo?.rapporto?.scadenza_contratto):""}${riga("Centro di costo (paghe)",b.centro_costo)}${riga("Azienda (paghe)",b.azienda)}`:`<dt>Livello</dt><dd><span class="nota">non trovato nelle buste caricate</span></dd>`}</dl>
+  <p class="nota nopr" style="margin:.6rem 0 0">${b?`Dalle buste paga di ${esc(mp(b.periodo))}. `:""}Dalle buste si leggono solo livello, CCNL, centro di costo e mansione: gli importi non vengono letti né conservati. <label class="nopr" style="cursor:pointer;text-decoration:underline">Carica buste aggiornate (PDF)<input id="pdfb" type="file" accept="application/pdf" multiple hidden></label> <span id="esb"></span></p></div>`;
+  return h;
+}
+const stt=s=>s==="scaduto"?' <span class="neg">scaduto</span>':s==="in scadenza"?' <span class="neg">in scadenza</span>':"";
+function sicurezza(d){
+  const s=d.sicurezza;if(!s)return'<h2>Sicurezza (visite e abilitazioni)</h2><p class="nota">Persona non trovata in Quartaevo.</p>';
+  const v=s.visita;
+  let h=`<h2>Sicurezza (visite e abilitazioni)</h2><div class="blocco"><dl>${riga("Ultima visita medica",v.ultima?dt(v.ultima):"non registrata")}${riga("Periodicità",v.periodicita||"da indicare")}${v.prossima?`<dt>Prossima scadenza</dt><dd>${dt(v.prossima)}${stt(v.stato)}</dd>`:""}${s.sigle_pos.length?riga("Sigle per il POS",s.sigle_pos.join(", ")):""}</dl>
+  <p class="nota">Della visita si legge solo la data (da Quartaevo): giudizio e osservazioni mediche non vengono letti. La periodicità si imposta in «Inquadramento».</p></div>`;
+  if(s.abilitazioni.length)h+=`<div class="blocco"><table><thead><tr><th>Abilitazione / corso</th><th>Sigla POS</th><th>Eseguito</th><th>Scadenza</th></tr></thead><tbody>${s.abilitazioni.map(a=>`<tr><td>${esc(a.competenza)}</td><td>${esc(a.sigla)}</td><td>${dt(a.fatto)}</td><td>${a.scade?dt(a.scade):"–"}${stt(a.stato)}</td></tr>`).join("")}</tbody></table></div>`;
+  return h;
+}
+function attiva(d,p){
+  const pr=d.profilo;
+  $("mod").onclick=()=>{
+    let f='<dl>';
+    for(const [k,t,tipo] of CAMPI){
+      const c=pr.campi[k],v=c.origine==="modificato"?c.valore:"",pp=c.origine==="proposto"?c.valore:"";
+      const campo=tipo==="sel"?`<select name="${k}"><option value="">${pp?"(proposto: "+esc(pp)+")":"(non indicato)"}</option>${pr.opzioni[k].map(o=>`<option${o===v?" selected":""}>${esc(o)}</option>`).join("")}</select>`
+        :tipo==="area"?`<textarea name="${k}" rows="2" cols="40" maxlength="300">${esc(v)}</textarea>`
+        :`<input name="${k}" value="${esc(v)}" placeholder="${esc(pp)}" maxlength="80" ${tipo==="sede"?'list="sedi"':""}>`;
+      f+=`<dt>${t}</dt><dd>${campo}</dd>`;
+    }
+    f+=`</dl><datalist id="sedi">${pr.opzioni.sede_lavoro.map(o=>`<option>${esc(o)}</option>`).join("")}</datalist><p><button class="pic" id="salva">Salva</button><button class="pic" id="annulla">Annulla</button><span class="nota"> Lascia vuoto un campo per tornare al valore proposto.</span> <span id="er" class="neg"></span></p>`;
+    $("inq").innerHTML=f;
+    $("annulla").onclick=()=>location.reload();
+    $("salva").onclick=async()=>{
+      const valori={};for(const [k] of CAMPI)valori[k]=$("inq").querySelector(`[name=${k}]`).value;
+      try{const r=await fetch("api/scheda-profilo",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({persona:p,valori})});const j=await r.json();if(!r.ok)throw new Error(j.error);location.reload()}catch(e){$("er").textContent=e.message}
+    };
+  };
+  $("pdfb").onchange=async e=>{
+    $("esb").textContent="Lettura…";let n=0,per="";
+    try{for(const f of e.target.files){
+      const buf=new Uint8Array(await f.arrayBuffer());let bin="";for(let i=0;i<buf.length;i+=8192)bin+=String.fromCharCode(...buf.subarray(i,i+8192));
+      const r=await fetch("api/scheda-buste",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({pdf:btoa(bin)})});const j=await r.json();if(!r.ok)throw new Error(f.name+": "+j.error);n+=j.persone;per=j.periodo}
+      $("esb").textContent=`Letti ${n} dipendenti (${mp(per)}).`;setTimeout(()=>location.reload(),900)}catch(x){$("esb").innerHTML=`<span class="neg">${esc(x.message)}</span>`}
+  };
+}
 (async()=>{
   const p=new URLSearchParams(location.search).get("persona")||"";
   $("nome").textContent=p;document.title="SICIET HR · "+p;
@@ -45,10 +102,10 @@ const anzi=s=>{if(!s)return"";const a=new Date(s),o=new Date();let m=(o.getFullY
   const q=d.quartaevo,a=q?.anagrafica||{},r=q?.rapporto||{};
   $("nome").textContent=q?.nome||p;
   $("sotto").innerHTML=q?`${r.cessazione?'<span class="tag">cessato il '+dt(r.cessazione)+'</span> ':''}${esc(r.qualifica||"")}${r.esterno?" · esterno":""}`:"";
-  let h="";
+  let h=inquadramento(d,p)+sicurezza(d);
   if(!q)h+='<p class="neg">Persona non trovata in Quartaevo (o Quartaevo non risponde): restano solo i dati delle ferie.</p>';
   else{
-    h+=`<h2>Assunzione e contratto</h2><div class="blocco"><dl>${riga("Data di assunzione",dt(r.assunzione))}${riga("Anzianità",anzi(r.assunzione))}${riga("Contratto",r.contratto)}${riga("Durata",r.durata)}${riga("Qualifica",r.qualifica)}${riga("Scadenza contratto",dt(r.scadenza_contratto))}${riga("Periodo di prova",r.prova)}${riga("Cessazione",dt(r.cessazione))}${riga("Livello / retribuzione","non in Quartaevo (da paghe)")}</dl></div>`;
+    h+=`<h2>Assunzione e contratto</h2><div class="blocco"><dl>${riga("Data di assunzione",dt(r.assunzione))}${riga("Anzianità",anzi(r.assunzione))}${riga("Contratto",r.contratto)}${riga("Durata",r.durata)}${riga("Qualifica",r.qualifica)}${riga("Scadenza contratto",dt(r.scadenza_contratto))}${riga("Periodo di prova",r.prova)}${riga("Cessazione",dt(r.cessazione))}</dl></div>`;
     h+=`<h2>Anagrafica</h2><div class="blocco"><dl>${riga("Data di nascita",dt(a.nascita)+(a.nascita?" ("+eta(a.nascita)+")":""))}${riga("Luogo di nascita",a.luogo_nascita)}${riga("Codice fiscale",a.codice_fiscale)}${riga("Residenza",[a.indirizzo,a.localita].filter(Boolean).join(", "))}${riga("Cellulare",a.cellulare)}${riga("E-mail",a.email)}${riga("Titolo di studio",a.titolo_studio)}</dl></div>`;
   }
   const f=d.ferie||[];
@@ -58,7 +115,7 @@ const anzi=s=>{if(!s)return"";const a=new Date(s),o=new Date();let m=(o.getFullY
     h+=`<h2>Ferie e permessi — prospetto ${esc(u.periodo)}</h2><div class="blocco"><table><thead><tr><th>Voce</th><th>Spettanti/anno</th><th>Maturato/mese</th><th>Residuo</th></tr></thead><tbody>${Object.values(v).map(x=>`<tr><td>${esc(x.descrizione)}</td><td>${n(x.annuo)}</td><td>${n(x.mensile)}</td><td class="${x.residuo<0?"neg":""}">${n(x.residuo)}${g(x.residuo)}</td></tr>`).join("")}</tbody></table>
     ${f.length>1?`<p class="nota">Residuo ferie nei prospetti: ${f.map(x=>esc(x.periodo)+" "+n(x.voci.ferie?.residuo)).join(" · ")}</p>`:""}</div>`;
   }else h+='<h2>Ferie e permessi</h2><p class="nota">Nessun dato nei prospetti caricati.</p>';
-  $("corpo").innerHTML=h;
+  $("corpo").innerHTML=h;attiva(d,p);
 })();
 </script>
 </body>

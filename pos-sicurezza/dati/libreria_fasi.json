@@ -1,0 +1,748 @@
+{
+ "versione": 1,
+ "fasi": [
+  {
+   "id": "trasporto-attrezzature-stoccaggi-depositi-ecc",
+   "fase": "FASE 1 e 4",
+   "descrizione": "Trasporto attrezzature, stoccaggi, depositi, ecc., abbandono del sito",
+   "righe": [
+    {
+     "attivita": "Autocarro o furgone",
+     "rischio": "Investimento",
+     "P": 1,
+     "D": 4,
+     "valore": 4,
+     "misure_impresa": [
+      "Effettuare un sopralluogo dell’area di intervento, progettare adeguati percorsi ed adeguata area di sosta per l’automezzo con relativa segnaletica."
+     ],
+     "misure_lavoratori": [
+      "Tenersi a distanza di sicurezza dai mezzi in movimento.",
+      "Rispettare qualsiasi prescrizione data anche in loco al momento.",
+      "Prima di ogni manovra controllare la presenza di altre persone interferenti.",
+      "Indossare indumenti alta visibilità e i DPI previsti."
+     ]
+    },
+    {
+     "attivita": "Autocarro o furgone",
+     "rischio": "Contatto con gli elementi in movimentazione (carico/scarico) o elementi interferenti",
+     "P": 1,
+     "D": 4,
+     "valore": 4,
+     "misure_impresa": [
+      "Vietare ai non addetti alle manovre l’avvicinamento al mezzo in lavorazione.",
+      "Progettare l’area di lavoro in modo che i carichi non debbano passare sopra i posti di lavoro fissi.",
+      "Prima di compiere l’operazione assicurarsi della corretta imbracatura del carico, verificare l’assenza di linee elettriche aeree interferenti o altri elementi interferenti.",
+      "Fornire guanti, calzature di sicurezza ed elmetto."
+     ],
+     "misure_lavoratori": [
+      "I non addetti alle manovre devono mantenersi a distanza di sicurezza.",
+      "Gli addetti alla movimentazione di rampe manuali devono tenersi lateralmente alle stesse.",
+      "Indossare i DPI previsti."
+     ]
+    },
+    {
+     "attivita": "Autocarro o furgone",
+     "rischio": "Ribaltamento del mezzo",
+     "P": 1,
+     "D": 3,
+     "valore": 3,
+     "misure_impresa": [
+      "Verificare preliminarmente l’area di intervento e la stabilità del terreno.",
+      "I percorsi non devono avere pendenze trasversali eccessive."
+     ],
+     "misure_lavoratori": [
+      "Rispettare i percorsi indicati.",
+      "Assicurarsi della stabilità e robustezza del suolo prima di impiegare l’automezzo con gru o cestello.",
+      "Non compiere l’operazione in presenza o sopraggiunto vento forte.",
+      "Rispettare il diagramma di portata dei mezzi."
+     ]
+    },
+    {
+     "attivita": "Autocarro o furgone",
+     "rischio": "Incidenti stradali",
+     "P": 1,
+     "D": 4,
+     "valore": 4,
+     "misure_impresa": [
+      "Fornire automezzi idonei e revisionati.",
+      "Progettare preventivamente i percorsi migliori per raggiungere la destinazione."
+     ],
+     "misure_lavoratori": [
+      "Rispettare il codice stradale.",
+      "Regolare la velocità in funzione del traffico."
+     ]
+    },
+    {
+     "attivita": "Autocarro o furgone",
+     "rischio": "Investimento",
+     "P": 1,
+     "D": 4,
+     "valore": 4,
+     "misure_impresa": [
+      "Fornire idonei DPI ad alta visibilità, dotare il mezzo di intervento della necessaria segnaletica stradale di avvertimento"
+     ],
+     "misure_lavoratori": [
+      "Prestare sempre attenzione al traffico veicolare circostante, indossare sempre i DPI ad alta visibilità,"
+     ]
+    },
+    {
+     "attivita": "Autocarro o furgone",
+     "rischio": "Errata manutenzione",
+     "P": 1,
+     "D": 2,
+     "valore": 2,
+     "misure_impresa": [
+      "Effettuare tutte le manutenzioni previste prima dell’impiego degli automezzi."
+     ],
+     "misure_lavoratori": [
+      "Controllare che siano state effettuate le manutenzioni previste ai mezzi ed alle attrezzature.",
+      "Non compiere manutenzioni o lubrificazioni agli organi in movimento ed ai mezzi in movimento o in posizioni instabili."
+     ]
+    },
+    {
+     "attivita": "Autocarro o furgone",
+     "rischio": "Folgorazione con linee aeree",
+     "P": 1,
+     "D": 4,
+     "valore": 4,
+     "misure_impresa": [
+      "Fornire idonee indicazioni sulla presenza di linee elettriche aeree non isolate ed interferenti con la lavorazione o le attrezzature (ad. esempio braccio della gru)"
+     ],
+     "misure_lavoratori": [
+      "Prestare la massima attenzione durante le lavorazioni in prossimità di linee elettriche aeree non protette.",
+      "Interrompere le lavorazioni in mancanza di spazi tali da permettere l’esecuzione dei lavori di movimentazione dei carichi con l’uso della gru (o della piattaforma) ad una distanza inferiore a quella di sicurezza (All. IX D.Lgs. 81/08), e mettere in atto soluzioni alternative sentito il responsabile di cantiere."
+     ]
+    },
+    {
+     "attivita": "Spostamento dei materiali.",
+     "rischio": "Movimentazione manuale dei carichi",
+     "P": 2,
+     "D": 2,
+     "valore": 4,
+     "misure_impresa": [
+      "Impartire agli addetti le necessarie informazioni per la corretta movimentazione di carichi pesanti o ingombranti.",
+      "Fornire guanti protettivi e scarpe di sicurezza."
+     ],
+     "misure_lavoratori": [
+      "Rispettare le istruzioni ricevute per la esatta e corretta posizione da assumere nella movimentazione dei carichi.",
+      "Per carichi pesanti o ingombranti la massa va movimentata con l’intervento di più persone al fine di ripartire e diminuire lo sforzo.",
+      "Indossare i DPI previsti.",
+      "Avvertire le altre persone/ditte presenti della necessità di mantenere una adeguata distanza di sicurezza."
+     ]
+    }
+   ],
+   "origine": "Valutazione rischi per fasi di lavoro (Word)"
+  },
+  {
+   "id": "esecuzione-degli-interventi-di-installazione",
+   "fase": "FASE 2 e 3",
+   "descrizione": "Esecuzione degli interventi di installazione previsti: posa canalizzazioni, cavi elettrici, quadri, derivazioni, prove e collaudi",
+   "righe": [
+    {
+     "attivita": "Disattivazione alimentazione",
+     "rischio": "Folgorazione",
+     "P": 1,
+     "D": 4,
+     "valore": 4,
+     "misure_impresa": [
+      "Fornire idonei dispositivi di protezione individuale (guanti, occhiali e calzature antinfortunistiche) con le relative informazioni d’uso, fornire idonee attrezzature di lavoro isolanti"
+     ],
+     "misure_lavoratori": [
+      "Usare i dispositivi di protezione individuale forniti.",
+      "Verificare periodicamente la condizione degli attrezzi.",
+      "Verificare l’assenza di tensione prima di scollegare i cavi.",
+      "E’ obbligatorio lavorare a ‘zero energia’; assicurarsi dell’impossibilità di rialimentazione dell’impianto, mediante la lucchettazione del dispositivo di sezionamento"
+     ]
+    },
+    {
+     "attivita": "Attrezzature manuali.",
+     "rischio": "Contatti con le attrezzature",
+     "P": 2,
+     "D": 2,
+     "valore": 4,
+     "misure_impresa": [
+      "Fornire idonei dispositivi di protezione individuale (guanti e calzature antinfortunistiche) con le relative informazioni d’uso."
+     ],
+     "misure_lavoratori": [
+      "Usare i dispositivi di protezione individuale forniti.",
+      "Verificare periodicamente la condizione degli attrezzi."
+     ]
+    },
+    {
+     "attivita": "Utensili elettrici portatili: trapano, smerigliatrici, ecc.",
+     "rischio": "Elettrico",
+     "P": 2,
+     "D": 2,
+     "valore": 4,
+     "misure_impresa": [
+      "L’alimentazione deve essere fornita tramite quadro elettrico collegato a terra e munito dei dispositivi di protezione. Utilizzare utensili a doppio isolamento (cl. II).",
+      "I cavi devono essere a norma CEI di tipo adatto per posa mobile.",
+      "Verificare lo stato di conservazione dei cavi elettrici."
+     ],
+     "misure_lavoratori": [
+      "Posizionare i cavi in modo da evitare danni per urti e usura meccanica.",
+      "Laddove possibile impiegare gli utensili a batteria.",
+      "Impiegare quadro elettrico mobile ASC solamente se presso il sito sono disponibili idonee prese CEE (verificare sempre prima la presenza di idonea messa a terra), altrimenti impiegare piccolo gruppo elettrogeno monofase direttamente collegato all’utensile (separazione elettrica).",
+      "Indossare i DPI previsti."
+     ]
+    },
+    {
+     "attivita": "Utensili elettrici portatili: trapano, smerigliatrici, ecc.",
+     "rischio": "Proiezione di schegge o materiali fusi",
+     "P": 3,
+     "D": 1,
+     "valore": 3,
+     "misure_impresa": [
+      "Fornire idonei dispositivi di protezione individuale con relative informazioni d’uso."
+     ],
+     "misure_lavoratori": [
+      "Usare i dispositivi di protezione individuale forniti (occhiali).",
+      "Nelle operazioni di saldatura o taglio con cannello, assicurarsi sempre di una sicura via di fuga alle spalle, nonché della presenza di un estintore nelle vicinanze.",
+      "Avvertire tutti gli addetti non occorrenti alla lavorazione di mantenersi a debita distanza di sicurezza."
+     ]
+    },
+    {
+     "attivita": "Utensili elettrici portatili: trapano, smerigliatrici, ecc.",
+     "rischio": "Polvere",
+     "P": 3,
+     "D": 1,
+     "valore": 3,
+     "misure_impresa": [
+      "Fornire idonei dispositivi di protezione individuale con relative informazioni d’uso."
+     ],
+     "misure_lavoratori": [
+      "Usare i dispositivi di protezione individuale forniti (maschera).",
+      "Nei lavori su terreno naturale secco, evitare inutili generazioni di polveri, limitare la velocità dei mezzi, ecc..",
+      "le operazioni di saldatura devono essere compiute all’aria aperta e con i DPI indossati, anche per brevi periodi."
+     ]
+    },
+    {
+     "attivita": "Utensili elettrici portatili: trapano, smerigliatrici, ecc.",
+     "rischio": "Rumore",
+     "P": 2,
+     "D": 2,
+     "valore": 4,
+     "misure_impresa": [
+      "In funzione della valutazione del livello d’esposizione personale fornire dispositivi di protezione individuale con informazioni d’uso."
+     ],
+     "misure_lavoratori": [
+      "All’occorrenza usare i dispositivi di protezione individuale."
+     ]
+    },
+    {
+     "attivita": "Utensili elettrici portatili: trapano, smerigliatrici, ecc.",
+     "rischio": "Contatti con gli organi in movimento",
+     "P": 2,
+     "D": 3,
+     "valore": 6,
+     "misure_impresa": [
+      "Verificare che gli utensili siano dotati delle protezioni regolamentari e che l’avviamento sia del tipo a uomo presente."
+     ],
+     "misure_lavoratori": [
+      "Non usare abiti svolazzanti, non rimuovere le protezioni.",
+      "La zona di lavoro deve essere mantenuta in ordine e liberata da materiali di risulta."
+     ]
+    },
+    {
+     "attivita": "Scale a mano.",
+     "rischio": "Caduta di persone dall’alto",
+     "P": 2,
+     "D": 2,
+     "valore": 4,
+     "misure_impresa": [
+      "Fornire scale semplici con pioli incastrati o saldati ai montanti e con le estremità antisdrucciolevoli. Le scale doppie non devono superare i 5 metri di altezza. Verificare l’efficienza del dispositivo che limita l’apertura della scala."
+     ],
+     "misure_lavoratori": [
+      "Posizionare le scale e verificarne la stabilità prima di salire.",
+      "Usare le scale doppie in posizione completamente aperta.",
+      "Non usare le scale semplici come piani di lavoro senza aver adottato idonei sistemi anticaduta."
+     ]
+    },
+    {
+     "attivita": "Scale a mano.",
+     "rischio": "Contatto con parti taglienti",
+     "P": 2,
+     "D": 2,
+     "valore": 4,
+     "misure_impresa": [
+      "Fornire dispositivi di protezione individuale (guanti) e informazioni d’uso."
+     ],
+     "misure_lavoratori": [
+      "Usare i dispositivi di protezione individuale forniti."
+     ]
+    },
+    {
+     "attivita": "Lavori in quota",
+     "rischio": "Caduta di persone dall’alto",
+     "P": 2,
+     "D": 3,
+     "valore": 6,
+     "misure_impresa": [
+      "Fornire idonee attrezzature per lavorare in completa sicurezza nei posti di lavoro ad altezza maggiore di 2 metri dal piano stabile: scale portatili munite di dispositivi per ancoraggio, ponteggi su ruote o similari"
+     ],
+     "misure_lavoratori": [
+      "Gli operatori dovranno utilizzare le attrezzature messe a loro disposizione in modo corretto e come loro è stato insegnato (addetti formati).",
+      "I lavoratori non dovranno effettuare lavorazioni in quota in caso di condizioni atmosferiche avverse, freddo o nebbia fitta, in tali casi si potrà operare per un tempo limitato (nel caso del freddo) o mettendo in atto soluzioni alternative (protezioni supplementari dalla pioggia, ecc.).",
+      "Indossare la prevista imbracatura anticaduta, come da formazione ricevuta. Effettuare il controllo dell’integrità dei DPI anticaduta.",
+      "Gli addetti dovranno rimanere per tutta la lavorazione in diretto contatto visivo, l’addetto a terra dovrà assicurarsi del funzionamento del telefono cellulare di cui è dotato e della presenza dei primari mezzi antincendio, ecc.."
+     ]
+    },
+    {
+     "attivita": "Impiego della piattaforma elevatrice",
+     "rischio": "Contatto con gli elementi in movimentazione (carico/scarico) o elementi interferenti",
+     "P": 1,
+     "D": 4,
+     "valore": 4,
+     "misure_impresa": [
+      "Vietare ai non addetti alle manovre l’avvicinamento al mezzo in lavorazione.",
+      "Progettare l’area di lavoro in modo che i carichi non debbano passare sopra i posti di lavoro fissi.",
+      "Prima di compiere l’operazione verificare l’assenza di linee elettriche aeree interferenti o altri elementi interferenti.",
+      "Fornire guanti, calzature di sicurezza ed elmetto, oltre agli specifici DPI anticaduta (imbracatura corredata di tutto il materiale necessario).",
+      "Impartire agli addetti le necessarie informazioni per la corretta movimentazione di carichi pesanti o ingombranti."
+     ],
+     "misure_lavoratori": [
+      "I non addetti alle manovre devono mantenersi a distanza di sicurezza.",
+      "Non lasciare mai carichi sulle piattaforme.",
+      "Indossare la prevista imbracatura anticaduta, come da formazione ricevuta. Effettuare il controllo dell’integrità dei DPI anticaduta.",
+      "Rispettare le istruzioni ricevute e assumere la posizione corretta nella movimentazione dei carichi.",
+      "I materiali e le attrezzature impiegate sulla piattaforma, devono essere assicurate mediante cordini alla piattaforma stessa o saldamente fissati alla cintura.",
+      "Indossare i DPI previsti."
+     ]
+    },
+    {
+     "attivita": "Impiego della piattaforma elevatrice",
+     "rischio": "Colpo di calore",
+     "P": 3,
+     "D": 2,
+     "valore": 6,
+     "misure_impresa": [
+      "Organizzare le  attività in modo da evitare lavori isolati per garantire il reciproco controllo.",
+      "Organizzare  le squadre di lavoro così che si possa effettuare una rotazione del turno lavorativo.",
+      "Fornire un vestiario con abiti leggeri e traspiranti.",
+      "Variare , quando possibile, l’orario di lavoro per sfruttare le ore meno calde, programmando i lavori più pesanti nelle ore più fresche."
+     ],
+     "misure_lavoratori": [
+      "Effettuare una rotazione del turno lavorativo con i colleghi.",
+      "Indossare abiti leggeri e traspiranti. Se i lavori sono all’esterno indossare un copricapo e non lavorare mai a pelle nuda per evitare ustioni.",
+      "Idratazione frequente.",
+      "Rinfrescamento frequente bagnandosi con acqua fresca per disperdere il calore."
+     ]
+    }
+   ],
+   "origine": "Valutazione rischi per fasi di lavoro (Word)"
+  },
+  {
+   "id": "esecuzione-degli-interventi-di-manutenzione-riparazione",
+   "fase": "FASE 2",
+   "descrizione": "Esecuzione degli interventi di manutenzione/riparazione previsti",
+   "righe": [
+    {
+     "attivita": "Disattivazione alimentazione",
+     "rischio": "Folgorazione",
+     "P": 1,
+     "D": 4,
+     "valore": 4,
+     "misure_impresa": [
+      "Fornire idonei dispositivi di protezione individuale (guanti, occhiali e calzature antinfortunistiche) con le relative informazioni d’uso, fornire idonee attrezzature di lavoro isolanti"
+     ],
+     "misure_lavoratori": [
+      "Usare i dispositivi di protezione individuale forniti.",
+      "Verificare periodicamente la condizione degli attrezzi.",
+      "Verificare l’assenza di tensione prima di scollegare i cavi.",
+      "E’ obbligatorio lavorare a ‘zero energia’; assicurarsi dell’impossibilità di rialimentazione dell’impianto, mediante la lucchettazione del dispositivo di sezionamento (procedura lock-out/tag-out interna)."
+     ]
+    },
+    {
+     "attivita": "Attrezzature manuali.",
+     "rischio": "Contatti con le attrezzature",
+     "P": 2,
+     "D": 2,
+     "valore": 4,
+     "misure_impresa": [
+      "Fornire idonei dispositivi di protezione individuale (guanti e calzature antinfortunistiche) con le relative informazioni d’uso."
+     ],
+     "misure_lavoratori": [
+      "Usare i dispositivi di protezione individuale forniti.",
+      "Verificare periodicamente la condizione degli attrezzi."
+     ]
+    },
+    {
+     "attivita": "Utensili elettrici portatili: trapano, smerigliatrici, ecc.",
+     "rischio": "Elettrico",
+     "P": 2,
+     "D": 2,
+     "valore": 4,
+     "misure_impresa": [
+      "L’alimentazione deve essere fornita tramite quadro elettrico collegato a terra e munito dei dispositivi di protezione. Utilizzare utensili a doppio isolamento (cl. II).",
+      "I cavi devono essere a norma CEI di tipo adatto per posa mobile.",
+      "Verificare lo stato di conservazione dei cavi elettrici."
+     ],
+     "misure_lavoratori": [
+      "Posizionare i cavi in modo da evitare danni per urti e usura meccanica.",
+      "Laddove possibile impiegare gli utensili a batteria.",
+      "Impiegare quadro elettrico mobile ASC solamente se presso il sito sono disponibili idonee prese CEE (verificare sempre prima la presenza di idonea messa a terra), altrimenti impiegare piccolo gruppo elettrogeno monofase direttamente collegato all’utensile (separazione elettrica).",
+      "Indossare i DPI previsti."
+     ]
+    },
+    {
+     "attivita": "Utensili elettrici portatili: trapano, smerigliatrici, ecc.",
+     "rischio": "Proiezione di schegge o materiali fusi",
+     "P": 3,
+     "D": 1,
+     "valore": 3,
+     "misure_impresa": [
+      "Fornire idonei dispositivi di protezione individuale con relative informazioni d’uso."
+     ],
+     "misure_lavoratori": [
+      "Usare i dispositivi di protezione individuale forniti (occhiali).",
+      "Nelle operazioni di saldatura o taglio con cannello, assicurarsi sempre di una sicura via di fuga alle spalle, nonché della presenza di un estintore nelle vicinanze.",
+      "Avvertire tutti gli addetti non occorrenti alla lavorazione di mantenersi a debita distanza di sicurezza."
+     ]
+    },
+    {
+     "attivita": "Utensili elettrici portatili: trapano, smerigliatrici, ecc.",
+     "rischio": "Polvere",
+     "P": 3,
+     "D": 1,
+     "valore": 3,
+     "misure_impresa": [
+      "Fornire idonei dispositivi di protezione individuale con relative informazioni d’uso."
+     ],
+     "misure_lavoratori": [
+      "Usare i dispositivi di protezione individuale forniti (maschera).",
+      "Nei lavori su terreno naturale secco, evitare inutili generazioni di polveri, limitare la velocità dei mezzi, ecc..",
+      "le operazioni di saldatura devono essere compiute all’aria aperta e con i DPI indossati, anche per brevi periodi."
+     ]
+    },
+    {
+     "attivita": "Utensili elettrici portatili: trapano, smerigliatrici, ecc.",
+     "rischio": "Rumore",
+     "P": 2,
+     "D": 2,
+     "valore": 4,
+     "misure_impresa": [
+      "In funzione della valutazione del livello d’esposizione personale fornire dispositivi di protezione individuale con informazioni d’uso."
+     ],
+     "misure_lavoratori": [
+      "All’occorrenza usare i dispositivi di protezione individuale."
+     ]
+    },
+    {
+     "attivita": "Utensili elettrici portatili: trapano, smerigliatrici, ecc.",
+     "rischio": "Contatti con gli organi in movimento",
+     "P": 2,
+     "D": 3,
+     "valore": 6,
+     "misure_impresa": [
+      "Verificare che gli utensili siano dotati delle protezioni regolamentari e che l’avviamento sia del tipo a uomo presente."
+     ],
+     "misure_lavoratori": [
+      "Non usare abiti svolazzanti, non rimuovere le protezioni.",
+      "La zona di lavoro deve essere mantenuta in ordine e liberata da materiali di risulta."
+     ]
+    },
+    {
+     "attivita": "Scale a mano.",
+     "rischio": "Caduta di persone dall’alto",
+     "P": 2,
+     "D": 2,
+     "valore": 4,
+     "misure_impresa": [
+      "Fornire scale semplici con pioli incastrati o saldati ai montanti e con le estremità antisdrucciolevoli. Le scale doppie non devono superare i 5 metri di altezza. Verificare l’efficienza del dispositivo che limita l’apertura della scala."
+     ],
+     "misure_lavoratori": [
+      "Posizionare le scale e verificarne la stabilità prima di salire.",
+      "Usare le scale doppie in posizione completamente aperta.",
+      "Non usare le scale semplici come piani di lavoro senza aver adottato idonei sistemi anticaduta."
+     ]
+    },
+    {
+     "attivita": "Scale a mano.",
+     "rischio": "Contatto con parti taglienti",
+     "P": 2,
+     "D": 2,
+     "valore": 4,
+     "misure_impresa": [
+      "Fornire dispositivi di protezione individuale (guanti) e informazioni d’uso."
+     ],
+     "misure_lavoratori": [
+      "Usare i dispositivi di protezione individuale forniti."
+     ]
+    },
+    {
+     "attivita": "Lavori in quota",
+     "rischio": "Caduta di persone dall’alto",
+     "P": 2,
+     "D": 3,
+     "valore": 6,
+     "misure_impresa": [
+      "Fornire idonee attrezzature per lavorare in completa sicurezza nei posti di lavoro ad altezza maggiore di 2 metri dal piano stabile: scale portatili munite di dispositivi per ancoraggio, ponteggi su ruote o similari"
+     ],
+     "misure_lavoratori": [
+      "Gli operatori dovranno utilizzare le attrezzature messe a loro disposizione in modo corretto e come loro è stato insegnato (addetti formati).",
+      "I lavoratori non dovranno effettuare lavorazioni in quota in caso di condizioni atmosferiche avverse, freddo o nebbia fitta, in tali casi si potrà operare per un tempo limitato (nel caso del freddo) o mettendo in atto soluzioni alternative (protezioni supplementari dalla pioggia, ecc.).",
+      "Indossare la prevista imbracatura anticaduta, come da formazione ricevuta. Effettuare il controllo dell’integrità dei DPI anticaduta.",
+      "Gli addetti dovranno rimanere per tutta la lavorazione in diretto contatto visivo, l’addetto a terra dovrà assicurarsi del funzionamento del telefono cellulare di cui è dotato e della presenza dei primari mezzi antincendio, ecc.."
+     ]
+    },
+    {
+     "attivita": "Impiego della piattaforma elevatrice",
+     "rischio": "Contatto con gli elementi in movimentazione (carico/scarico) o elementi interferenti",
+     "P": 1,
+     "D": 4,
+     "valore": 4,
+     "misure_impresa": [
+      "Vietare ai non addetti alle manovre l’avvicinamento al mezzo in lavorazione.",
+      "Progettare l’area di lavoro in modo che i carichi non debbano passare sopra i posti di lavoro fissi.",
+      "Prima di compiere l’operazione verificare l’assenza di linee elettriche aeree interferenti o altri elementi interferenti.",
+      "Fornire guanti, calzature di sicurezza ed elmetto, oltre agli specifici DPI anticaduta (imbracatura corredata di tutto il materiale necessario).",
+      "Impartire agli addetti le necessarie informazioni per la corretta movimentazione di carichi pesanti o ingombranti."
+     ],
+     "misure_lavoratori": [
+      "I non addetti alle manovre devono mantenersi a distanza di sicurezza.",
+      "Non lasciare mai carichi sulle piattaforme.",
+      "Indossare la prevista imbracatura anticaduta, come da formazione ricevuta. Effettuare il controllo dell’integrità dei DPI anticaduta.",
+      "Rispettare le istruzioni ricevute e assumere la posizione corretta nella movimentazione dei carichi.",
+      "I materiali e le attrezzature impiegate sulla piattaforma, devono essere assicurate mediante cordini alla piattaforma stessa o saldamente fissati alla cintura.",
+      "Indossare i DPI previsti."
+     ]
+    },
+    {
+     "attivita": "Lavoro in spazio confinato.",
+     "rischio": "Asfissia, soffocamento, intrappolamento e difficoltà di recupero dal luogo confinato",
+     "P": 3,
+     "D": 3,
+     "valore": 9,
+     "misure_impresa": [
+      "Fornire ai lavoratori le necessarie istruzioni e formazione, DPI adeguati, ecc."
+     ],
+     "misure_lavoratori": [
+      "Rispettare la specifica procedura di lavoro seguente."
+     ]
+    }
+   ],
+   "origine": "Valutazione rischi per fasi di lavoro (Word)"
+  },
+  {
+   "id": "esecuzione-degli-interventi-di-costruzione",
+   "fase": "FASE 2, 3, 4, 5 e 6",
+   "descrizione": "Esecuzione degli interventi di costruzione ed installazione previsti",
+   "righe": [
+    {
+     "attivita": "Disattivazione alimentazione",
+     "rischio": "Folgorazione",
+     "P": 1,
+     "D": 4,
+     "valore": 4,
+     "misure_impresa": [
+      "Fornire idonei dispositivi di protezione individuale (guanti, occhiali e calzature antinfortunistiche) con le relative informazioni d’uso, fornire idonee attrezzature di lavoro isolanti"
+     ],
+     "misure_lavoratori": [
+      "Usare i dispositivi di protezione individuale forniti.",
+      "Verificare periodicamente la condizione degli attrezzi.",
+      "Verificare l’assenza di tensione prima di scollegare i cavi.",
+      "E’ obbligatorio lavorare a ‘zero energia’; assicurarsi dell’impossibilità di rialimentazione dell’impianto, mediante la lucchettazione del dispositivo di sezionamento (procedura lock-out/tag-out interna)."
+     ]
+    },
+    {
+     "attivita": "Attrezzature manuali.",
+     "rischio": "Contatti con le attrezzature",
+     "P": 2,
+     "D": 2,
+     "valore": 4,
+     "misure_impresa": [
+      "Fornire idonei dispositivi di protezione individuale (guanti e calzature antinfortunistiche) con le relative informazioni d’uso."
+     ],
+     "misure_lavoratori": [
+      "Usare i dispositivi di protezione individuale forniti.",
+      "Verificare periodicamente la condizione degli attrezzi."
+     ]
+    },
+    {
+     "attivita": "Utensili elettrici portatili: trapano, smerigliatrici, ecc.",
+     "rischio": "Elettrico",
+     "P": 2,
+     "D": 2,
+     "valore": 4,
+     "misure_impresa": [
+      "L’alimentazione deve essere fornita tramite quadro elettrico collegato a terra e munito dei dispositivi di protezione. Utilizzare utensili a doppio isolamento (cl. II).",
+      "I cavi devono essere a norma CEI di tipo adatto per posa mobile.",
+      "Verificare lo stato di conservazione dei cavi elettrici."
+     ],
+     "misure_lavoratori": [
+      "Posizionare i cavi in modo da evitare danni per urti e usura meccanica.",
+      "Laddove possibile impiegare gli utensili a batteria.",
+      "Impiegare quadro elettrico mobile ASC solamente se presso il sito sono disponibili idonee prese CEE (verificare sempre prima la presenza di idonea messa a terra), altrimenti impiegare piccolo gruppo elettrogeno monofase direttamente collegato all’utensile (separazione elettrica).",
+      "Indossare i DPI previsti."
+     ]
+    },
+    {
+     "attivita": "Utensili elettrici portatili: trapano, smerigliatrici, ecc.",
+     "rischio": "Proiezione di schegge o materiali fusi",
+     "P": 3,
+     "D": 1,
+     "valore": 3,
+     "misure_impresa": [
+      "Fornire idonei dispositivi di protezione individuale con relative informazioni d’uso."
+     ],
+     "misure_lavoratori": [
+      "Usare i dispositivi di protezione individuale forniti (occhiali).",
+      "Nelle operazioni di saldatura o taglio con cannello, assicurarsi sempre di una sicura via di fuga alle spalle, nonché della presenza di un estintore nelle vicinanze.",
+      "Avvertire tutti gli addetti non occorrenti alla lavorazione di mantenersi a debita distanza di sicurezza."
+     ]
+    },
+    {
+     "attivita": "Utensili elettrici portatili: trapano, smerigliatrici, ecc.",
+     "rischio": "Polvere",
+     "P": 3,
+     "D": 1,
+     "valore": 3,
+     "misure_impresa": [
+      "Fornire idonei dispositivi di protezione individuale con relative informazioni d’uso."
+     ],
+     "misure_lavoratori": [
+      "Usare i dispositivi di protezione individuale forniti (maschera).",
+      "Nei lavori su terreno naturale secco, evitare inutili generazioni di polveri, limitare la velocità dei mezzi, ecc..",
+      "le operazioni di saldatura devono essere compiute all’aria aperta e con i DPI indossati, anche per brevi periodi."
+     ]
+    },
+    {
+     "attivita": "Utensili elettrici portatili: trapano, smerigliatrici, ecc.",
+     "rischio": "Rumore",
+     "P": 2,
+     "D": 2,
+     "valore": 4,
+     "misure_impresa": [
+      "In funzione della valutazione del livello d’esposizione personale fornire dispositivi di protezione individuale con informazioni d’uso."
+     ],
+     "misure_lavoratori": [
+      "All’occorrenza usare i dispositivi di protezione individuale."
+     ]
+    },
+    {
+     "attivita": "Utensili elettrici portatili: trapano, smerigliatrici, ecc.",
+     "rischio": "Contatti con gli organi in movimento",
+     "P": 2,
+     "D": 3,
+     "valore": 6,
+     "misure_impresa": [
+      "Verificare che gli utensili siano dotati delle protezioni regolamentari e che l’avviamento sia del tipo a uomo presente."
+     ],
+     "misure_lavoratori": [
+      "Non usare abiti svolazzanti, non rimuovere le protezioni.",
+      "La zona di lavoro deve essere mantenuta in ordine e liberata da materiali di risulta."
+     ]
+    },
+    {
+     "attivita": "Scale a mano.",
+     "rischio": "Caduta di persone dall’alto",
+     "P": 2,
+     "D": 2,
+     "valore": 4,
+     "misure_impresa": [
+      "Fornire scale semplici con pioli incastrati o saldati ai montanti e con le estremità antisdrucciolevoli. Le scale doppie non devono superare i 5 metri di altezza. Verificare l’efficienza del dispositivo che limita l’apertura della scala."
+     ],
+     "misure_lavoratori": [
+      "Posizionare le scale e verificarne la stabilità prima di salire.",
+      "Usare le scale doppie in posizione completamente aperta.",
+      "Non usare le scale semplici come piani di lavoro senza aver adottato idonei sistemi anticaduta."
+     ]
+    },
+    {
+     "attivita": "Scale a mano.",
+     "rischio": "Contatto con parti taglienti",
+     "P": 2,
+     "D": 2,
+     "valore": 4,
+     "misure_impresa": [
+      "Fornire dispositivi di protezione individuale (guanti) e informazioni d’uso."
+     ],
+     "misure_lavoratori": [
+      "Usare i dispositivi di protezione individuale forniti."
+     ]
+    },
+    {
+     "attivita": "Lavori in quota",
+     "rischio": "Caduta di persone dall’alto",
+     "P": 2,
+     "D": 3,
+     "valore": 6,
+     "misure_impresa": [
+      "Fornire idonee attrezzature per lavorare in completa sicurezza nei posti di lavoro ad altezza maggiore di 2 metri dal piano stabile: scale portatili munite di dispositivi per ancoraggio, ponteggi su ruote o similari"
+     ],
+     "misure_lavoratori": [
+      "Gli operatori dovranno utilizzare le attrezzature messe a loro disposizione in modo corretto e come loro è stato insegnato (addetti formati).",
+      "I lavoratori non dovranno effettuare lavorazioni in quota in caso di condizioni atmosferiche avverse, freddo o nebbia fitta, in tali casi si potrà operare per un tempo limitato (nel caso del freddo) o mettendo in atto soluzioni alternative (protezioni supplementari dalla pioggia, ecc.).",
+      "Indossare la prevista imbracatura anticaduta, come da formazione ricevuta. Effettuare il controllo dell’integrità dei DPI anticaduta.",
+      "Gli addetti dovranno rimanere per tutta la lavorazione in diretto contatto visivo, l’addetto a terra dovrà assicurarsi del funzionamento del telefono cellulare di cui è dotato e della presenza dei primari mezzi antincendio, ecc.."
+     ]
+    }
+   ],
+   "origine": "Valutazione rischi per fasi di lavoro (Word)"
+  }
+ ],
+ "procedure": [
+  {
+   "id": "procedura-di-emergenza-per-siti-operativi-esterni",
+   "titolo": "Procedura di emergenza per siti operativi esterni",
+   "paragrafi": [
+    "Procedura di emergenza per siti operativi esterni",
+    "La nostra azienda dispone di estintori a polvere e cassette di pronto soccorso a bordo dei propri automezzi, inoltre i dipendenti sono tutti dotati di telefono cellulare.",
+    "Al verificarsi di una qualsiasi emergenza tutti sono tenuti ad attivarsi senza compromettere la propria e altrui incolumità.",
+    "Prima di intervenire su un principio di incendio o su un infortunio, o altro evento, il nostro personale è tenuto ad avvertire il coordinatore interno aziendale, il quale può, contestualmente, avvertire altro personale o personale esterno.",
+    "È importante specificare il luogo, la tipologia di evento, e l'eventuale presenza di infortunati.",
+    "All’interno dei siti Publiacqua comprendenti strutture, ad. esempio depuratori, i nostri addetti prima di iniziare qualsiasi lavorazione, sono tenuti a prendere visione delle misure interne specifiche di emergenza, ad. esempio visionando le planimetrie di emergenza."
+   ]
+  },
+  {
+   "id": "procedura-di-intervento-su-impianti-elettrici",
+   "titolo": "Procedura di intervento su impianti elettrici",
+   "paragrafi": [
+    "Procedura di intervento su impianti elettrici",
+    "Per qualsiasi lavorazione su impianti elettrici inerente il presente appalto, è obbligatorio lavorare a ‘zero energia’.",
+    "L’addetto dovrà per prima cosa porre fuori tensione l’impianto elettrico relativo all’impianto ove si deve intervenire, agendo sul quadro elettrico a monte;",
+    "dopodiché si dovrà assicurare dell’impossibilità di rialimentazione dell’impianto, mediante la lucchettazione del dispositivo di sezionamento e l’applicazione di idonea segnaletica di sicurezza (lock-out/tag-out).",
+    "All’interno dell’automezzo di lavoro, sono sempre disponibili sistemi per la lucchettazione di quadri elettrici e cartellonistica di sicurezza da apporvi sopra mediante laccio o catenella.",
+    "Al termine delle lavorazioni gli addetti ripristinano i circuiti elettrici sezionati."
+   ]
+  },
+  {
+   "id": "procedura-per-il-lavoro-in-spazio-confinato",
+   "titolo": "Procedura per il lavoro in spazio confinato",
+   "paragrafi": [
+    "PROCEDURA:",
+    "PERMESSO DI LAVORO",
+    "Il datore di lavoro committente è tenuto a promuovere la sicurezza all’interno degli ambienti confinati attraverso il sistema del permesso di lavoro, solo dopo averlo ottenuto i ns. lavoratori potranno accedere all’interno dell’ambiente confinato per lo svolgimento delle attività previste.",
+    "OPERAZIONI PRELIMINARI",
+    "Prima ancora dell’inizio della procedura di accesso all’interno dell’ambiente, gli addetti, coordinati dal supervisore, metteranno in sicurezza l’accesso all’area transennando lo spazio immediatamente adiacente, per quanto basta a posizionare in sicurezza tutti i materiali occorrenti alla lavorazione, nonché lo spazio necessario ad intervenire in caso di emergenza.",
+    "Se trattasi di accesso verticale, gli addetti provvedono al posizionamento del tripode e di tutto il sistema di recupero.",
+    "CONTROLLO DELL’EQUIPAGGIAMENTO",
+    "Prima dell’accesso al locale confinato, ogni addetto effettuerà il controllo di tutto l’equipaggiamento necessario per l’esecuzione del lavoro:",
+    "I dispositivi di protezione individuali,",
+    "La strumentazione per le rilevazioni del tasso d’ossigeno nell’ambiente,",
+    "Il tripode per il recupero in emergenza,",
+    "Aeratore elettrico per ambienti confinati:",
+    "Respiratore a presa d’aria esterna con maschera facciale",
+    "Le attrezzature di lavoro necessarie",
+    "Tutto l’occorrente dovrà essere preparato in modo da essere sicuri di non mancare di qualcosa.",
+    "CONTROLLO DELL’ATMOSFERA",
+    "Prima di accedere il responsabile dovrà controllare il tasso d’ossigeno e la presenza di inquinanti tossici all’interno mediante l’apposito strumento in dotazione marca DRAGER XAM2500 matricola ARFF-2000, questo verrà posto all’interno dell’ambiente per il tempo necessario ad accertarsi della bontà dell’atmosfera presente.",
+    "BONIFICA DELL’AMBIENTE",
+    "Qualora il tasso d’ossigeno sia inferiore al 19,5% si dovrà ripetere la misurazione passato un certo periodo di tempo, se l’esito non sarà positivo, non si potrà accedere all’interno dello spazio.",
+    "Nel caso di presenza di inquinanti tossici, si dovrà immediatamente interrompere ogni lavorazione e procedere con la bonifica dell’ambiente.",
+    "PROCEDURA DI ACCESSO",
+    "Dopo aver effettuato tutte le precedenti operazioni si dovrà accedere all’interno dell’ambiente.",
+    "Importante: il primo addetto che scende dovrà agganciarsi agli indumenti di lavoro il misuratore d’ossigeno in maniera permanente per tutta la durata della lavorazione.",
+    "Discesa in luogo verticale: l’operatore che accede al luogo confinato potrà scendere soltanto imbracato e collegato al verricello del recuperatore, oltre che al cordino con anticaduta durante la discesa e fino al raggiungimento di un piano stabile.",
+    "Da questo momento in poi ad intervalli minimi di 15 minuti il responsabile dovrà contattare a voce l’addetto per accertarsi che tutto proceda in sicurezza, questo dovrò sempre rispondere alla richiesta del responsabile, che altrimenti sarà tenuto a mettere in atto le seguenti procedure di emergenza.",
+    "GESTIONE DELL’EMERGENZA",
+    "Il lavoratore responsabile dovrà necessariamente avvertire i preposti interni per la sicurezza sia dell’azienda committente che della nostra azienda.",
+    "In caso di presunto pericolo, ad. Esempio gli addetti non rispondono alla chiamata, il responsabile esterno dovrà immediatamente avvertire l’azienda ed attivare i necessari soccorsi: ambulanza medica e vigili del fuoco per il recupero.",
+    "Da ricordarsi: il responsabile dovrà dare anche notizia di ultimazione delle lavorazioni al servizio di emergenza interno dell’azienda committente.",
+    "Uno dei due operatori che rimangono all’esterno (addetto all’emergenza) dovrà essere dotato degli stessi DPI dell’operatore che accede al luogo confinato e pronto a scendere in caso di (presunto) infortunio dell’operatore all’interno.",
+    "Il terzo operatore (addetto al recupero) rimarrà sempre fuori per girare la manovella del recuperatore per l’ingresso e l’uscita degli altri due dal l.c. e per chiamare i soccorsi in caso di necessità.",
+    "L’addetto all’emergenza dovrà essere dotato di respiratore con presa aria esterna nel caso dovesse accedere al l.c. per soccorrere l’operatore all’interno."
+   ]
+  }
+ ]
+}

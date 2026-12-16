@@ -1,0 +1,4 @@
+dati/pos.db
+*.bak*
+analisi/
+__pycache__/

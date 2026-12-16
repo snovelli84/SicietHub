@@ -1,0 +1,12 @@
+{
+ "porta": 8094,
+ "utenti": ["valeria.capaldi"],
+ "_nota_utenti": "Chi può costruire i POS (login). Gli amministratori dell'HUB entrano sempre. Senza HUB si entra solo dal Mac mini.",
+ "apertura_db": "../commesse-apertura-prototipo/dati-locali/apertura.db",
+ "apertura_allegati": "../commesse-apertura-prototipo/dati-locali/allegati",
+ "azienda": {
+  "ragione_sociale": "S.I.C.I.E.T. S.R.L.", "datore_lavoro": "PICCIOLINI VINCENZO", "indirizzo": "via Puglia, 6 – Zona Artigianale – 58015 Albinia (GR)",
+  "telefono": "0564.870512", "rspp": "P.I. Marcello Mancini", "medico_competente": "Dott. Dino Andriani", "rls": "Daniele Morini"
+ },
+ "preavviso_giorni": 60
+}

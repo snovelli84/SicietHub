@@ -1,0 +1,254 @@
+{
+ "versione": 1,
+ "nota": "Primo elenco ricavato dagli Allegati 3 dei POS Zona Costa, S2033, S2051, S2060 (16/12/2026). Da verificare e completare con l'elenco ufficiale dei mezzi.",
+ "mezzi": [
+  {
+   "id": "M001",
+   "tipo": "Autocarro trasporto cose e persone",
+   "descrizione": "Opel Combo",
+   "targa": "EW997XG",
+   "ce": true,
+   "attivo": true,
+   "visto_in": "Zona Costa",
+   "verificare": ""
+  },
+  {
+   "id": "M002",
+   "tipo": "Autocarro trasporto cose e persone",
+   "descrizione": "VW Caddy",
+   "targa": "EY262ZL",
+   "ce": true,
+   "attivo": true,
+   "visto_in": "Zona Costa",
+   "verificare": ""
+  },
+  {
+   "id": "M003",
+   "tipo": "Autocarro trasporto cose e persone",
+   "descrizione": "Fiat Panda 4x4",
+   "targa": "ET365DP",
+   "ce": true,
+   "attivo": true,
+   "visto_in": "Zona Costa",
+   "verificare": ""
+  },
+  {
+   "id": "M004",
+   "tipo": "Autocarro trasporto cose e persone",
+   "descrizione": "Opel Movano",
+   "targa": "FC874DT",
+   "ce": true,
+   "attivo": true,
+   "visto_in": "Zona Costa, S2033",
+   "verificare": ""
+  },
+  {
+   "id": "M005",
+   "tipo": "Autocarro trasporto cose e persone",
+   "descrizione": "Opel Movano cassonato",
+   "targa": "FS061MN",
+   "ce": true,
+   "attivo": true,
+   "visto_in": "Zona Costa",
+   "verificare": ""
+  },
+  {
+   "id": "M006",
+   "tipo": "Autocarro trasporto cose e persone",
+   "descrizione": "Opel Vivaro",
+   "targa": "FS796MN",
+   "ce": true,
+   "attivo": true,
+   "visto_in": "Zona Costa, S2033",
+   "verificare": ""
+  },
+  {
+   "id": "M007",
+   "tipo": "Autocarro trasporto cose e persone",
+   "descrizione": "Fiat Ducato",
+   "targa": "DF608GC",
+   "ce": true,
+   "attivo": true,
+   "visto_in": "Zona Costa, S2033",
+   "verificare": ""
+  },
+  {
+   "id": "M008",
+   "tipo": "Camion gru",
+   "descrizione": "Iveco (camion gru)",
+   "targa": "BY524YV",
+   "ce": true,
+   "attivo": true,
+   "visto_in": "Zona Costa, S2033",
+   "verificare": ""
+  },
+  {
+   "id": "M009",
+   "tipo": "Autocarro trasporto cose e persone",
+   "descrizione": "Citroen Jumpy",
+   "targa": "GR065EA",
+   "ce": true,
+   "attivo": true,
+   "visto_in": "Zona Costa",
+   "verificare": ""
+  },
+  {
+   "id": "M010",
+   "tipo": "Autocarro trasporto cose e persone",
+   "descrizione": "Peugeot Expert",
+   "targa": "GJ093TL",
+   "ce": true,
+   "attivo": true,
+   "visto_in": "Zona Costa (in S2033: CJ093TL)",
+   "verificare": "Targa diversa tra POS (GJ093TL / CJ093TL): controllare sul libretto"
+  },
+  {
+   "id": "M011",
+   "tipo": "Autocarro trasporto cose e persone",
+   "descrizione": "VW Caddy",
+   "targa": "GG014PE",
+   "ce": true,
+   "attivo": true,
+   "visto_in": "Zona Costa (elencato due volte)",
+   "verificare": ""
+  },
+  {
+   "id": "M012",
+   "tipo": "Autocarro trasporto cose e persone",
+   "descrizione": "Peugeot Partner",
+   "targa": "GX453MC",
+   "ce": true,
+   "attivo": true,
+   "visto_in": "S2033",
+   "verificare": ""
+  },
+  {
+   "id": "M013",
+   "tipo": "Autocarro trasporto cose e persone",
+   "descrizione": "Opel Movano",
+   "targa": "GR118EA",
+   "ce": true,
+   "attivo": true,
+   "visto_in": "S2033",
+   "verificare": ""
+  },
+  {
+   "id": "M014",
+   "tipo": "Autocarro trasporto cose e persone",
+   "descrizione": "Opel Combo",
+   "targa": "EY258HZ",
+   "ce": true,
+   "attivo": true,
+   "visto_in": "S2051, S2060",
+   "verificare": ""
+  },
+  {
+   "id": "M015",
+   "tipo": "Autocarro trasporto cose e persone",
+   "descrizione": "Opel Combo",
+   "targa": "FH427CF",
+   "ce": true,
+   "attivo": true,
+   "visto_in": "S2051, S2060",
+   "verificare": ""
+  },
+  {
+   "id": "M016",
+   "tipo": "Autocarro trasporto cose e persone",
+   "descrizione": "Fiat Doblò",
+   "targa": "EP258EN",
+   "ce": true,
+   "attivo": true,
+   "visto_in": "S2051, S2060",
+   "verificare": ""
+  },
+  {
+   "id": "M017",
+   "tipo": "Autocarro trasporto cose e persone",
+   "descrizione": "Opel Combo",
+   "targa": "FZ144YZ",
+   "ce": true,
+   "attivo": true,
+   "visto_in": "S2051, S2060",
+   "verificare": ""
+  },
+  {
+   "id": "M018",
+   "tipo": "Autocarro trasporto cose e persone",
+   "descrizione": "Opel Combo",
+   "targa": "GR784EA",
+   "ce": true,
+   "attivo": true,
+   "visto_in": "S2051, S2060",
+   "verificare": ""
+  },
+  {
+   "id": "M019",
+   "tipo": "Piattaforma elevabile",
+   "descrizione": "Piattaforma elevabile Nissan",
+   "targa": "FX021GW",
+   "ce": true,
+   "attivo": true,
+   "visto_in": "Zona Costa",
+   "verificare": ""
+  }
+ ],
+ "attrezzature": [
+  {
+   "id": "A001",
+   "tipo": "Attrezzatura",
+   "descrizione": "Avvitatori a batteria",
+   "marca": "Hilti",
+   "ce": true
+  },
+  {
+   "id": "A002",
+   "tipo": "Attrezzatura",
+   "descrizione": "Smerigliatrici angolari disco 230 e 125",
+   "marca": "Hilti, Wurth, Bosch",
+   "ce": true
+  },
+  {
+   "id": "A003",
+   "tipo": "Attrezzatura",
+   "descrizione": "Tassellatori a batteria",
+   "marca": "Hilti",
+   "ce": true
+  },
+  {
+   "id": "A004",
+   "tipo": "Attrezzatura",
+   "descrizione": "Attrezzature manuali da elettricista",
+   "marca": "Varie",
+   "ce": true
+  },
+  {
+   "id": "O001",
+   "tipo": "Opera provvisionale",
+   "descrizione": "Scale portatili",
+   "marca": "Facal, Marchetti",
+   "ce": true
+  },
+  {
+   "id": "O002",
+   "tipo": "Opera provvisionale",
+   "descrizione": "Ponte su ruote",
+   "marca": "Wurth",
+   "ce": true
+  },
+  {
+   "id": "O003",
+   "tipo": "Opera provvisionale",
+   "descrizione": "Trabattello",
+   "marca": "Wurth",
+   "ce": true
+  },
+  {
+   "id": "N001",
+   "tipo": "A noleggio",
+   "descrizione": "Piattaforma di lavoro elevabile (PLE)",
+   "marca": "",
+   "ce": true
+  }
+ ]
+}

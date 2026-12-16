@@ -22,11 +22,12 @@ import ferie as FER
 import da_mago as M
 import incrocio as I
 import paghe as P
+import profilo as PRO
 import quartaevo as Q
 import riepilogo as R
 import scheda as SCH
 
-VERSIONE = "3.3 (14/12/2026)"
+VERSIONE = "3.4 (16/12/2026)"
 QUI = Path(__file__).resolve().parent
 DESIGN = QUI.parent / "design"
 _spec = importlib.util.spec_from_file_location("veste", DESIGN / "aziende.py")      # selettore SICIET / ICEM
@@ -181,7 +182,13 @@ def data_assunzione(persona, in_q):
     return in_q[trovati[0]]["assunto"] if len(trovati) == 1 else ""
 
 
-def anagrafica(azienda, con_costi):
+def scadenza_contratto(persona, in_q):
+    """Fine del contratto a termine da Quartaevo (solo se il nome corrisponde a una persona sola), '' se manca."""
+    trovati = I.abbina(persona, {k: k for k in in_q})
+    return in_q[trovati[0]].get("contratto_fino", "") if len(trovati) == 1 else ""
+
+
+def anagrafica(azienda, con_costi, con_livelli=False):
     persone, _, _, _, cfg = organico(date.today().isoformat()[:7])
     schede, ultimi = M.dipendenti(), M.ultimi_rapportini()
     in_q, q_letto = assunzioni()
@@ -197,11 +204,32 @@ def anagrafica(azienda, con_costi):
                     tipo="esente" if p.get("esente") else "non timbra" if p.get("senza_cartellino") else "amministrativo" if c.get("amministrativo") else "timbra",
                     qualifica=qualifica, categoria=categoria, ultimo=ultimo, disabilitato=disabilitato)
         riga["assunto"] = data_assunzione(dict(cognome=nome, nome=""), in_q)
+        pr = PRO.profilo(nome, riga)
+        riga.update(sede_lavoro=pr["campi"]["sede_lavoro"]["valore"], ruolo=pr["campi"]["ruolo"]["valore"], timbra=pr["campi"]["timbra"]["valore"])
+        if pr["buste"] and pr["buste"]["contratto"] == "Tempo determinato":
+            riga["determinato"] = True
+            riga["scadenza"] = scadenza_contratto(dict(cognome=nome, nome=""), in_q)
+        if con_livelli and pr["buste"]:
+            riga.update(livello=pr["buste"]["livello"], livello_ex=pr["buste"]["livello_ex"], ccnl=pr["buste"]["ccnl"])
         if con_costi:
             riga["costi"] = costi
         righe.append(riga)
     return dict(persone=sorted(righe, key=lambda r: r["nome"].upper()), costi_visibili=con_costi, quartaevo=q_letto,
                 mago_letto_il=datetime.now().isoformat(timespec="seconds"))
+
+
+_ana = {}
+
+
+def riga_anagrafica(nome, azienda):
+    """La riga di Anagrafica della persona (da qui si propone se timbra). Letta da Mago, quindi si tiene un minuto."""
+    try:
+        if time.time() - _ana.get(azienda, (0, None))[0] > 60:
+            _ana[azienda] = (time.time(), anagrafica(azienda, False)["persone"])
+        return next((r for r in _ana[azienda][1] if PRO.stessa(nome, r["nome"])), None)
+    except Exception as e:                                      # noqa: BLE001
+        print("ERRORE anagrafica per la scheda", type(e).__name__, e)
+        return None
 
 
 def esporta(d):
@@ -356,7 +384,8 @@ class Gestore(BaseHTTPRequestHandler):
                 nome = parse_qs(u.query).get("persona", [""])[0].strip()[:80]
                 if not nome:
                     return self._invia(400, {"error": "Manca la persona."})
-                return self._invia(200, SCH.scheda(nome, login_hub(self) or chi_hub(self) or "mac mini", self.client_address[0]))
+                return self._invia(200, SCH.scheda(nome, login_hub(self) or chi_hub(self) or "mac mini", self.client_address[0],
+                                                   riga_anagrafica(nome, azienda)))
             if u.path in ("/documenti", "/api/documenti"):
                 if not puo_documenti(self):
                     return self._invia(403, {"error": "Documenti delle persone: accesso non abilitato."})
@@ -367,7 +396,7 @@ class Gestore(BaseHTTPRequestHandler):
             if u.path == "/api/mese":
                 return self._invia(200, mese_completo(mese))
             if u.path == "/api/anagrafica":
-                return self._invia(200, anagrafica(azienda, vede_costi(self.client_address[0], login_hub(self), funzioni_hub(self))))
+                return self._invia(200, anagrafica(azienda, vede_costi(self.client_address[0], login_hub(self), funzioni_hub(self)), puo_scheda(self)))
             if u.path == "/api/commesse":
                 q = parse_qs(u.query)
                 persona, giorno = q.get("persona", [""])[0], q.get("giorno", [""])[0]
@@ -399,7 +428,7 @@ class Gestore(BaseHTTPRequestHandler):
             return self._invia(403, {"error": "Pagina non abilitata per te."})
         if solo_documenti(self) and not percorso_consentito(percorso):
             return self._invia(403, {"error": "Accesso limitato ai documenti."})
-        if percorso not in ("/api/cartellini", "/api/riepilogo", "/api/persona", "/api/causale", "/api/paghe", "/api/documenti-zip", "/api/ferie"):
+        if percorso not in ("/api/cartellini", "/api/riepilogo", "/api/persona", "/api/causale", "/api/paghe", "/api/documenti-zip", "/api/ferie", "/api/scheda-profilo", "/api/scheda-buste"):
             return self._invia(404, {"error": "Richiesta sconosciuta."})
         # solo JSON: così un sito esterno aperto nel browser di un collega non può scrivere qui
         if not (self.headers.get("Content-Type") or "").startswith("application/json"):
@@ -410,6 +439,19 @@ class Gestore(BaseHTTPRequestHandler):
                 return self._invia(413, {"error": "File vuoto o troppo grande."})
             d = json.loads(self.rfile.read(n).decode("utf-8"))
             chi, da = chi_hub(self) or str(d.get("operatore") or "")[:60], self.client_address[0]
+            if percorso in ("/api/scheda-profilo", "/api/scheda-buste"):
+                if not puo_scheda(self):
+                    return self._invia(403, {"error": "Scheda dipendente: accesso non abilitato."})
+                if percorso == "/api/scheda-profilo":
+                    PRO.salva_profilo(str(d.get("persona") or ""), d.get("valori") or {}, chi, da)
+                    _ana.clear()
+                    return self._invia(200, {"ok": True})
+                pdf = base64.b64decode(d.get("pdf") or "", validate=True)
+                if not pdf.startswith(b"%PDF"):
+                    raise ValueError("Serve il PDF delle buste paga.")
+                periodo, persone = PRO.da_pdf(pdf)
+                _ana.clear()
+                return self._invia(200, {"periodo": periodo, "persone": PRO.salva_buste(periodo, persone, chi, da)})
             if percorso == "/api/ferie":
                 if not puo_ferie(self):
                     return self._invia(403, {"error": "Stato ferie e permessi: accesso non abilitato."})

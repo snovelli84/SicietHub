@@ -7,6 +7,8 @@ import archivio as A
 import documenti as DOC
 import ferie as FER
 import incrocio as I
+import profilo as PRO
+import sicurezza as SIC
 
 LOG = A.DATI / "log_scheda.jsonl"
 CONTRATTO = {"EMPCNT1": "Indeterminato a tempo pieno", "EMPCNT2": "Determinato a tempo pieno",
@@ -69,7 +71,7 @@ def _ferie(nome):
     return out
 
 
-def scheda(nome, chi, da):
+def scheda(nome, chi, da, riga=None):
     q = None
     try:
         q = _quartaevo(nome)
@@ -78,4 +80,11 @@ def scheda(nome, chi, da):
     fe = _ferie(nome)
     with LOG.open("a", encoding="utf-8") as f:
         f.write(json.dumps(dict(quando=datetime.now().isoformat(timespec="seconds"), chi=chi, da=da, persona=nome), ensure_ascii=False) + "\n")
-    return dict(nome=nome, quartaevo=q, ferie=fe, oggi=date.today().isoformat())
+    cf = ((q or {}).get("anagrafica") or {}).get("codice_fiscale", "")
+    pr = PRO.profilo(nome, riga, cf)
+    try:
+        sic = SIC.persona(nome, pr["campi"]["visita_periodicita"]["valore"])
+    except Exception as e:                                       # noqa: BLE001
+        print("ERRORE scheda/sicurezza", type(e).__name__, e)
+        sic = None
+    return dict(nome=nome, quartaevo=q, ferie=fe, profilo=pr, sicurezza=sic, oggi=date.today().isoformat())
