@@ -103,7 +103,7 @@ Report
 			String       UoM [6] Alias 24  Column ;
 			Quantity     Qty [13] Alias 25  Column ;
 			String       Job [10] Alias 26  Column ;
-			Long         PurchaseOrdId [12] Alias 29  Hidden ;
+			Long         PurchaseOrdId [12] Alias 29  Column ;
 			String       ExternalOrdNo [21] Alias 30  Hidden ;
 			String       InternalOrdNo [10] Alias 31  Column ;
 			Long         PurchaseOrdId_MA_PurchaseOrd [12] Alias 32  Hidden ;
