@@ -80,10 +80,10 @@ PageLayout "default"
 	End
 Links
 	Begin
-		LinkReport "Report.erp.purchaseorders.purchaseordersreview.wrm" 
+		LinkForm "Document.ERP.PurchaseOrders.Documents.PurchaseOrd" 
 			On InternalOrdNo 
 			Begin
-				String w_InternalPurchOrdNo = InternalOrdNo ;
+				Long PurchaseOrdId = PurchaseOrdId ;
 			End
 
 	End
