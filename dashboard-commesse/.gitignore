@@ -10,3 +10,6 @@ package-lock.json
 config/sql.json
 config/verifica_sql.local.json
 config/note_verifiche.local.md
+
+.venv/
+venv/
