@@ -13,14 +13,38 @@ let SESS = memo.leggi("sess"), DATI = memo.leggi("odl", { commesse: [], odl: [],
 
 /* ---------- coda sul telefono ---------- */
 const db = new Promise((ok, no) => {
-  const r = indexedDB.open("adf", 1);
-  r.onupgradeneeded = () => r.result.createObjectStore("coda", { keyPath: "uid" });
+  const r = indexedDB.open("adf", 2);
+  r.onupgradeneeded = () => { const d = r.result; if(!d.objectStoreNames.contains("coda")) d.createObjectStore("coda", { keyPath: "uid" }); if(!d.objectStoreNames.contains("pdf")) d.createObjectStore("pdf", { keyPath: "uid" }); };
   r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error);
 });
 async function coda(modo, fn){ const d = await db; return new Promise((ok, no) => { const t = d.transaction("coda", modo), s = t.objectStore("coda"); const r = fn(s); t.oncomplete = () => ok(r && r.result); t.onerror = () => no(t.error); }); }
 const tutti = () => coda("readonly", s => s.getAll());
 const salva = x => coda("readwrite", s => s.put(x));
 const togli = uid => coda("readwrite", s => s.delete(uid));
+/* i PDF dei rapporti compilati restano sul telefono (gli ultimi 15), per riscaricarli o condividerli */
+async function pdfOp(modo, fn){ const d = await db; return new Promise((ok, no) => { const t = d.transaction("pdf", modo), s = t.objectStore("pdf"); const r = fn(s); t.oncomplete = () => ok(r && r.result); t.onerror = () => no(t.error); }); }
+async function salvaPdf(x){
+  await pdfOp("readwrite", s => s.put(x));
+  const tutti = (await pdfOp("readonly", s => s.getAll())).sort((p, q) => q.creato - p.creato);
+  for(const v of tutti.slice(15)) await pdfOp("readwrite", s => s.delete(v.uid));
+}
+async function consegna(nome, blob, condividi){
+  const file = new File([blob], nome, { type: "application/pdf" });
+  if(condividi && navigator.canShare && navigator.canShare({ files: [file] })){
+    try { await navigator.share({ files: [file], title: nome }); return; } catch(e){ if(e.name === "AbortError") return; }
+  }
+  const u = URL.createObjectURL(blob), a = document.createElement("a"); a.href = u; a.download = nome; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(u), 60000);
+}
+function bottoniPdf(el, nome, blob){
+  el.innerHTML = `<button type="button" class="btn g" data-az="salva">⬇ Salva il PDF sul tablet</button><button type="button" class="btn v" data-az="condividi" style="margin-top:.5rem">Condividi / apri in un'altra app</button>`;
+  el.onclick = e => { const b = e.target.closest("[data-az]"); if(b) consegna(nome, blob, b.dataset.az === "condividi"); };
+}
+async function elencoPdf(){
+  const l = (await pdfOp("readonly", s => s.getAll()).catch(() => [])).sort((p, q) => q.creato - p.creato);
+  $("#pdf-elenco").innerHTML = l.length ? `<h3 style="margin:1rem 0 .3rem">Ultimi rapporti compilati (PDF)</h3>` + l.map(x => `<div class="card" style="display:flex;justify-content:space-between;align-items:center;gap:.5rem"><span style="font-size:.9rem">${esc(x.nome.replace(/\.pdf$/, ""))}</span><span><button class="btn v" data-u="${esc(x.uid)}" data-m="salva" style="min-height:2.4rem;padding:.4rem .7rem">Salva</button> <button class="btn v" data-u="${esc(x.uid)}" data-m="condividi" style="min-height:2.4rem;padding:.4rem .7rem">Condividi</button></span></div>`).join("") : "";
+  $("#pdf-elenco").onclick = async e => { const b = e.target.closest("[data-u]"); if(!b) return; const x = l.find(v => v.uid === b.dataset.u); if(x) consegna(x.nome, x.blob, b.dataset.m === "condividi"); };
+}
 const uuid = () => (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(16).slice(2, 10)).replace(/[^\w-]/g, "");
 
 /* ---------- rete ---------- */
@@ -80,7 +104,7 @@ function listaCommesse(){
 function scegli(c){
   COM = c; const x = DATI.commesse.find(k => k.codice === c) || {};
   $("#tit").innerHTML = `<b>${esc(c)}</b> <small class="sub">${esc(x.nome)}</small>`; $("#cambia").hidden = DATI.commesse.length < 2;
-  disegna(); vista("elenco");
+  disegna(); elencoPdf(); vista("elenco");
 }
 const dh = s => s ? s.slice(8, 10) + "/" + s.slice(5, 7) + " " + s.slice(11, 16) : "";
 function disegna(){
@@ -131,8 +155,20 @@ function riduci(file){
 function anteprime(){
   $("#anteprime").innerHTML = FOTO.map((f, i) => `<div>${f.blob.type.startsWith("image/") ? `<img src="${URL.createObjectURL(f.blob)}" alt="">` : '<span style="padding:.3rem;font-size:.8rem">PDF</span>'}<button type="button" data-x="${i}" aria-label="Togli">✕</button></div>`).join("");
 }
+/* posizione del tablet nel momento in cui la foto viene aggiunta (di solito è il luogo dell'intervento) */
+function posizioneOra(){
+  return new Promise(ris => {
+    if(!navigator.geolocation) return ris(null);
+    navigator.geolocation.getCurrentPosition(p => ris({ lat: +p.coords.latitude.toFixed(5), lon: +p.coords.longitude.toFixed(5) }), () => ris(null), { enableHighAccuracy: true, timeout: 8000, maximumAge: 60000 });
+  });
+}
 $("#file").onchange = async e => {
-  for(const f of e.target.files){ const b = await riduci(f); if(!b){ $("#err").textContent = f.name + ": troppo pesante, non aggiunta."; continue; } FOTO.push({ fid: uuid(), nome: (f.name.replace(/\.\w+$/, "") || "foto") + (b.type === "application/pdf" ? ".pdf" : ".jpg"), blob: b }); }
+  const files = [...e.target.files], pos = posizioneOra();
+  for(const f of files){
+    const b = await riduci(f); if(!b){ $("#err").textContent = f.name + ": troppo pesante, non aggiunta."; continue; }
+    const p = await pos;
+    FOTO.push({ fid: uuid(), nome: (f.name.replace(/\.\w+$/, "") || "foto") + (b.type === "application/pdf" ? ".pdf" : ".jpg"), blob: b, lat: p ? p.lat : null, lon: p ? p.lon : null, quando: f.lastModified || Date.now() });
+  }
   e.target.value = ""; anteprime();
 };
 $("#anteprime").onclick = e => { const b = e.target.closest("[data-x]"); if(b){ FOTO.splice(+b.dataset.x, 1); anteprime(); } };
@@ -142,11 +178,18 @@ $("#f").onsubmit = async e => {
   const f = e.target, d = Object.fromEntries(new FormData(f)); d.inviato = new Date().toISOString();
   if(!firmato){ $("#err").textContent = "Serve la firma dell'operatore."; $("#invia").disabled = false; return; }
   d.firma = $("#firma").toDataURL("image/png"); d.misto = f.misto.checked ? 1 : 0; if(LAT != null){ d.lat = LAT; d.lon = LON; }
-  await salva({ uid: uuid(), odl_chiave: O.chiave, dati: d, foto: FOTO.map(x => ({ fid: x.fid, nome: x.nome, blob: x.blob })), fotoInviate: [], rapportoInviato: false, creato: Date.now() });
+  const uid = uuid(), foto = FOTO.slice(), odl = O;
+  await salva({ uid, odl_chiave: O.chiave, dati: d, foto: foto.map(x => ({ fid: x.fid, nome: x.nome, blob: x.blob })), fotoInviate: [], rapportoInviato: false, creato: Date.now() });
   $("#fatto-txt").textContent = navigator.onLine ? "Rapporto salvato: parte subito all'ufficio." : "Rapporto salvato sul telefono: parte da solo appena c'è la rete.";
+  $("#pdf-az").innerHTML = '<p class="sub">Preparo il PDF del rapporto…</p>';
   vista("fatto"); inviaCoda();
+  try {
+    const r = await costruisciPdf(odl, d, foto, SESS && SESS.nome);
+    await salvaPdf({ uid, nome: r.nome, blob: r.blob, creato: Date.now() }).catch(() => {});
+    bottoniPdf($("#pdf-az"), r.nome, r.blob);
+  } catch(x){ $("#pdf-az").innerHTML = '<p class="sub">Il PDF non si è potuto preparare, ma il rapporto è partito lo stesso.</p>'; }
 };
-$("#altro").onclick = async () => { await caricaOdl(); disegna(); vista("elenco"); };
+$("#altro").onclick = async () => { await caricaOdl(); disegna(); elencoPdf(); vista("elenco"); };
 
 /* ---------- accesso ---------- */
 $("#f-login").onsubmit = async e => {
