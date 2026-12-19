@@ -1,5 +1,7 @@
 # SICIET Energia
 
+> **Non più pubblicata su internet.** La dashboard online è stata ritirata: SICIET Energia gira in locale sul Mac Mini e si raggiunge solo dalla rete aziendale (dalla pagina Direzione di SICIET HUB). `index.html` è ora solo un avviso, senza dati. Resta qui il codice del servizio dati su Cloudflare (`api/worker.js`); il testo che segue descrive la vecchia versione online.
+
 Il logo (`icons/logo.png`, `icons/lockup.png`, monogramma «SE» per le icone dell'app) segue lo stile di SICIET ShareDocs: marchio SICIET e scritta ENERGIA in Oxanium ExtraBold con sfumatura blu → verde (`#1472B8 → #3C8F8C → #82BA3A`).
 
 Dashboard dei consumi energetici aziendali (elettricità, gas, carburanti, fotovoltaico, flotta) con la scheda di monitoraggio degli indicatori **All. MGE**. È pubblicata all'indirizzo `https://hub.siciet.it/energia/`, non compare nel portale e non è indicizzata dai motori di ricerca.
