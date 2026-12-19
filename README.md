@@ -117,7 +117,7 @@ La cartella [`inventrack/`](inventrack/) contiene **SICIET InvenTrack** (inventa
 
 La cartella [`pdr/`](pdr/) contiene **SICIET PDR 125** (stato ed evidenze degli indicatori dell'audit UNI/PdR 125:2022 sulla parità di genere, punteggio stimato e scheda stampabile), raggiungibile solo all'indirizzo `https://hub.siciet.it/pdr/`. Non compare nel portale: vedi [`pdr/README.md`](pdr/README.md).
 
-La cartella [`energia/`](energia/) contiene **SICIET Energia** (dashboard dei consumi di elettricità, gas, carburanti, fotovoltaico e flotta, con la scheda di monitoraggio degli indicatori e l'inserimento mese per mese), all'indirizzo `https://hub.siciet.it/energia/`. Non compare nel portale. I dati **non sono nel repository**: stanno nel database di un servizio Cloudflare protetto da password, oppure (finché il servizio non è attivato) solo nel browser del dispositivo: vedi [`energia/README.md`](energia/README.md).
+La cartella [`energia/`](energia/) conteneva la versione online di **SICIET Energia**, ora **ritirata**: il servizio gira in locale sul Mac Mini ed è raggiungibile solo dalla rete aziendale (dalla pagina Direzione). `https://hub.siciet.it/energia/` mostra solo un avviso, senza dati. Restano nella cartella il codice del servizio dati su Cloudflare (`api/worker.js`) e il vecchio README: vedi [`energia/README.md`](energia/README.md).
 
 ## Webapp installata sui PC (NinjaOne)
 
