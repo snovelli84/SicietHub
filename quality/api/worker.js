@@ -38,6 +38,9 @@
  *   PUT /file?path=…[&rename=1]    carica il corpo della richiesta (If-Match: etag facoltativo)
  *   GET /aggiorna?path=C/J/T       aggiorna i riepiloghi Excel per una scheda
  *   GET /aggiorna?azzera=1         svuota l'indice (prima di ricostruire tutti i riepiloghi)
+ *   PUT /rinomina?path=C/J/T&nuovo=T2   cambia il TAG di una scheda: rinomina la sua
+ *                                  cartella su Teams e quella dei dati (la pagina poi
+ *                                  salva la scheda con il TAG nuovo e l'etichetta)
  *   GET /schede                    elenco sintetico di tutte le schede (ricerca nella pagina)
  *   GET /verifica?livello=lettura|modifica   controlla la password dei tecnici
  *                                  (intestazione X-Password); { protetto: false } se non impostata
@@ -195,12 +198,14 @@ function inDati(parti){
   return (parti.length === 4 && parti[3] === "scheda.json") || (parti.length === 1 && parti[0] === "indice.json");
 }
 async function urlItem(env, parti, suffisso){
-  const r = await radice(env);
-  if(inDati(parti)){
-    const tutto = (env.FOLDER_DATI || "SICIET Quality - dati (non modificare)").split("/").concat(parti);
-    return "/drives/" + r.drive + "/root:/" + tutto.map(encodeURIComponent).join("/") + ":" + (suffisso || "");
-  }
+  if(inDati(parti)) return urlDati(env, parti, suffisso);
   return urlVecchio(env, parti, suffisso);
+}
+// Indirizzo dentro FOLDER_DATI.
+async function urlDati(env, parti, suffisso){
+  const r = await radice(env);
+  const tutto = (env.FOLDER_DATI || "SICIET Quality - dati (non modificare)").split("/").concat(parti);
+  return "/drives/" + r.drive + "/root:/" + tutto.map(encodeURIComponent).join("/") + ":" + (suffisso || "");
 }
 // Indirizzo relativo alla cartella delle schede (dove stavano anche i dati).
 async function urlVecchio(env, parti, suffisso){
@@ -422,6 +427,7 @@ function rigaDa(s, vecchia){
     aggiornataIl: (s.aggiornata && s.aggiornata.il) || (s.creata && s.creata.il),
     aggiornataDa: (s.aggiornata && s.aggiornata.da) || (s.creata && s.creata.da),
     note: (s.note || []).filter(n => n.testo).length,
+    tagPrecedenti: s.tagPrecedenti || [],
     // Passaggi di stato (il primo è lo stato alla creazione).
     storicoStati: (s.note || []).filter(n => n.stato).map(n => ({ stato: n.stato, il: n.il })),
     ultimaNota: ultima ? (ultima.testo || (ultima.stato ? "Stato: " + ultima.stato : "")) : ""
@@ -435,7 +441,7 @@ function colonneRiepilogo(righe){
   for(const r of righe) for(const k of Object.keys(r.campi || {})) if(!campi.includes(k)) campi.push(k);
   return [
     { titolo: "Commessa SICIET", larghezza: 16 }, { titolo: "JOB", larghezza: 14 }, { titolo: "TAG", larghezza: 16 },
-    { titolo: "TAG scritto come", larghezza: 16 }
+    { titolo: "TAG scritto come", larghezza: 16 }, { titolo: "TAG precedenti", larghezza: 16 }
   ].concat(campi.map(k => ({ campo: k, titolo: NOMI_CAMPI[k] || k.charAt(0).toUpperCase() + k.slice(1), larghezza: 24 })), [
     { titolo: "Stato", larghezza: 14 },
     { titolo: "Variazioni di stato", larghezza: 11, tipo: "numero" },
@@ -470,7 +476,7 @@ function nonConformita(storico){
 function valoriRiga(env, colonne, r){
   const app = env.APP_URL || (env.ORIGIN || "https://hub.siciet.it") + "/quality/";
   const storico = r.storicoStati || [], nc = nonConformita(storico);
-  return [r.commessa, r.job, r.tag, r.tagOriginale]
+  return [r.commessa, r.job, r.tag, r.tagOriginale, (r.tagPrecedenti || []).join(", ")]
     .concat(colonne.filter(c => c.campo).map(c => (r.campi || {})[c.campo] || ""), [
       r.stato, Math.max(0, storico.length - 1), storico.length ? nc.si : "", nc.il, nc.risolta,
       r.foto || 0, r.documenti || 0, r.note || 0, r.ultimaNota,
@@ -545,6 +551,28 @@ async function aggiornaRiepiloghi(env, dir){
   }
 }
 
+/*
+ * Cambio del TAG di una scheda: si rinominano la cartella su Teams (con foto,
+ * documenti, Scheda.txt, etichetta) e quella dei dati (scheda.json). La riga
+ * vecchia esce dai riepiloghi; quella nuova entra quando la pagina salva la
+ * scheda con il TAG nuovo.
+ */
+async function rinominaScheda(env, parti, nuovo){
+  const [c, j, vecchio] = parti;
+  if(nuovo === vecchio) throw new Errore(400, "Il TAG nuovo è uguale a quello attuale.");
+  if(nuovo.toUpperCase() === "GENERICO") throw new Errore(400, "Il TAG non può chiamarsi Generico.");
+  const cartella = await graphJson(env, "GET", await urlItem(env, parti));
+  if(!cartella || !cartella.folder) throw new Errore(404, "Scheda non trovata.");
+  // SharePoint non distingue maiuscole e minuscole: "p-1" e "P-1" sono lo stesso nome.
+  if(nuovo.toUpperCase() !== vecchio.toUpperCase() &&
+     (await graphJson(env, "GET", await urlItem(env, [c, j, nuovo])) || await graphJson(env, "GET", await urlDati(env, [c, j, nuovo])))){
+    throw new Errore(409, "Nel JOB " + j + " c'è già un componente con TAG " + nuovo + ".");
+  }
+  await graphJson(env, "PATCH", await urlItem(env, parti), { name: nuovo });
+  if(await graphJson(env, "GET", await urlDati(env, parti))) await graphJson(env, "PATCH", await urlDati(env, parti), { name: nuovo });
+  await aggiornaRiepiloghi(env, parti).catch(e => console.warn("Riepiloghi:", e.message));
+}
+
 export async function handle(request, env, ctx){
   if(request.method === "OPTIONS") return new Response(null, { status: 204, headers: cors(env) });
   try{
@@ -597,8 +625,16 @@ export async function handle(request, env, ctx){
       const righe = r ? Object.values(r.data.schede) : [];
       return json(env, 200, righe.map(x => ({
         commessa: x.commessa, job: x.job, tag: x.tag, descrizione: (x.campi || {}).descrizione || "",
-        stato: x.stato, aggiornataIl: x.aggiornataIl, aggiornataDa: x.aggiornataDa
+        stato: x.stato, aggiornataIl: x.aggiornataIl, aggiornataDa: x.aggiornataDa, tagPrecedenti: x.tagPrecedenti || []
       })));
+    }
+
+    if(request.method === "PUT" && azione === "rinomina"){
+      if(parti.length !== 3) throw new Errore(400, "Indicare commessa/JOB/TAG.");
+      const nuovo = percorsoValido(url.searchParams.get("nuovo"));
+      if(nuovo.length !== 1) throw new Errore(400, "TAG nuovo non valido.");
+      await rinominaScheda(env, parti, nuovo[0]);
+      return json(env, 200, { ok: true });
     }
 
     if(request.method === "PUT" && azione === "file"){

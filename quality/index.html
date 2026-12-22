@@ -534,7 +534,13 @@ footer{text-align:center;padding:24px 16px 88px;color:var(--muted);font-size:12p
         <a class="btn" id="cartellaBtn" target="_blank" rel="noopener" hidden title="Per l'ufficio: apre la cartella su SharePoint (serve l'account Microsoft)">📁 Apri in SharePoint</a>
       </div>
       <form id="modificaForm" hidden>
+        <div class="field">
+          <label for="mTag">TAG del componente</label>
+          <input type="text" class="big" id="mTag" autocomplete="off" autocapitalize="characters" maxlength="80">
+          <span class="hint">Se lo cambi, la cartella su Teams prende il nuovo nome e l'etichetta QR va ristampata; il vecchio TAG resta nello storico.</span>
+        </div>
         <div class="row" id="campiModifica"></div>
+        <p class="msg error" id="modificaErr" role="alert"></p>
         <div class="btns">
           <button class="btn" type="button" id="modificaAnnulla">Annulla</button>
           <button class="btn primary" type="submit">Salva dati</button>
@@ -594,7 +600,7 @@ footer{text-align:center;padding:24px 16px 88px;color:var(--muted);font-size:12p
   </section>
 </main>
 
-<footer>SICIET Quality · versione 25</footer>
+<footer>SICIET Quality · versione 26</footer>
 
 <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
@@ -647,6 +653,6 @@ footer{text-align:center;padding:24px 16px 88px;color:var(--muted);font-size:12p
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@2.0.4/dist/qrcode.js"></script>
 <!-- Aumentare ?v= a ogni modifica di quality.js, altrimenti i telefoni usano la versione in cache. -->
 <script src="commesse.js?v=1"></script>
-<script src="quality.js?v=25"></script>
+<script src="quality.js?v=26"></script>
 </body>
 </html>

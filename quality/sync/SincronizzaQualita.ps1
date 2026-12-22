@@ -238,6 +238,43 @@ function Percorso-Locale([string]$rel){
   return [IO.Path]::Combine([string[]](@($dir) + $resto))
 }
 
+# Cartella rinominata o spostata su Teams (es. cambio del TAG di un componente):
+# SharePoint segnala solo la cartella, non i file che contiene, quindi si
+# spostano qui i file già copiati e si toglie la cartella vecchia se è rimasta vuota.
+function Sposta-Cartella([string]$da, [string]$a){
+  $dirVecchia = $null
+  foreach($k in @($voci.Keys)){
+    $v = $voci[$k]
+    if(-not $v.rel -or -not $v.rel.StartsWith($da + "/")){ continue }
+    $nuovoRel = $a + $v.rel.Substring($da.Length)
+    if($v.tipo -eq "file"){
+      $nuovo = Percorso-Locale $nuovoRel
+      foreach($campo in @("locale", "annullato")){
+        $vecchio = $v[$campo]
+        if(-not $vecchio -or -not $nuovo -or -not (Test-Path -LiteralPath $vecchio)){ continue }
+        if(-not $dirVecchia){ $dirVecchia = Percorso-Locale ($da + "/_") }
+        $dest = $nuovo
+        if($campo -eq "annullato"){ $dest = [IO.Path]::Combine([IO.Path]::GetDirectoryName($nuovo), [IO.Path]::GetFileName($vecchio)) }
+        if(Test-Path -LiteralPath $dest){ continue }
+        $d = [IO.Path]::GetDirectoryName($dest)
+        if(-not (Test-Path -LiteralPath $d)){ New-Item -ItemType Directory -Path $d -Force | Out-Null }
+        Move-Item -LiteralPath $vecchio -Destination $dest
+        $v[$campo] = $dest
+        if($campo -eq "locale"){ $conta.spostati++ }
+      }
+      if(-not $v.locale -or -not (Test-Path -LiteralPath $v.locale)){ $v.locale = $nuovo }
+    }
+    $v.rel = $nuovoRel
+  }
+  if($dirVecchia){
+    $dirVecchia = [IO.Path]::GetDirectoryName($dirVecchia)
+    if((Test-Path -LiteralPath $dirVecchia) -and -not (Get-ChildItem -LiteralPath $dirVecchia -Recurse -File)){
+      Remove-Item -LiteralPath $dirVecchia -Recurse
+    }
+  }
+  Scrivi "Cartella rinominata su Teams: '$da' → '$a'."
+}
+
 # Rinomina un file in "CANCELLED_<nome>" (con (2), (3)… se esiste già).
 function Annulla($voce){
   if(-not $voce.locale -or -not (Test-Path -LiteralPath $voce.locale)){ return $false }
@@ -351,6 +388,9 @@ try{
       if($item.folder){
         $v = $voci[$item.id]
         if(-not $v){ $v = @{ tipo = "cartella" }; $voci[$item.id] = $v }
+        elseif($v.rel -and $v.rel -ne $rel){
+          try{ Sposta-Cartella $v.rel $rel }catch{ Scrivi "ERRORE spostando $($v.rel) in $rel : $($_.Exception.Message)" }
+        }
         $v.rel = $rel
         continue
       }
