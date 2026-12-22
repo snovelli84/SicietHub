@@ -242,6 +242,8 @@ var QUALITA_CONFIG = {
     schede: async function(){ return (await this.api("GET", "schede", "")) || []; },
     info: function(path){ return this.api("GET", "item", path); },
     readJson: function(path){ return this.api("GET", "json", path); },
+    // Cambia il TAG: rinomina la cartella della scheda (path = C/J/TAG) su Teams e nei dati.
+    rinomina: function(path, nuovo){ return this.api("PUT", "rinomina", path, { query: "&nuovo=" + encodeURIComponent(nuovo) }); },
     // opts: { etag (sovrascrive solo se invariato), rename (non sovrascrive file esistenti) }
     put: function(path, blob, opts){
       opts = opts || {};
@@ -286,9 +288,20 @@ var QUALITA_CONFIG = {
         if(!/^[^\/]+\/[^\/]+\/[^\/]+\/scheda\.json$/.test(keys[i])) continue;
         var d = (await this.readJson(keys[i])).data;
         out.push({ commessa: d.commessa, job: d.job, tag: d.tag, descrizione: (d.campi || {}).descrizione || "", stato: d.stato,
-          aggiornataIl: (d.aggiornata || d.creata).il, aggiornataDa: (d.aggiornata || d.creata).da });
+          aggiornataIl: (d.aggiornata || d.creata).il, aggiornataDa: (d.aggiornata || d.creata).da, tagPrecedenti: d.tagPrecedenti || [] });
       }
       return out;
+    },
+    rinomina: async function(path, nuovo){
+      var dir = path.split("/"), da = path + "/";
+      dir[dir.length - 1] = nuovo;
+      var a = dir.join("/") + "/", keys = await idb("prova", "readonly", function(s){ return s.getAllKeys(); });
+      if(keys.some(function(k){ return k.indexOf(a) === 0; })) throw errore("Nel JOB c'è già un componente con TAG " + nuovo + ".", 409);
+      for(var i = 0; i < keys.length; i++){
+        if(keys[i].indexOf(da) !== 0) continue;
+        var k = keys[i], v = await idb("prova", "readonly", function(s){ return s.get(k); });
+        await idb("prova", "readwrite", function(s){ s.delete(k); return s.put(v, a + k.slice(da.length)); });
+      }
     },
     put: async function(path, blob, opts){
       opts = opts || {};
@@ -320,7 +333,8 @@ var QUALITA_CONFIG = {
       "",
       "Commessa SICIET: " + (s.commessa || "—"),
       "JOB:    " + s.job,
-      "TAG:    " + s.tag + (s.tagOriginale ? " (scritto come " + s.tagOriginale + ")" : "")
+      "TAG:    " + s.tag + (s.tagOriginale ? " (scritto come " + s.tagOriginale + ")" : "") +
+        (s.tagPrecedenti && s.tagPrecedenti.length ? "  [TAG precedenti: " + s.tagPrecedenti.join(", ") + "]" : "")
     ];
     cfg.campi.forEach(function(c){ if(s.campi && s.campi[c.id]) r.push(c.nome + ": " + s.campi[c.id]); });
     r.push("Stato:  " + s.stato);
@@ -388,6 +402,17 @@ var QUALITA_CONFIG = {
     }catch(e){
       console.warn("Coda non disponibile, invio diretto", e);
       await B.put(percorso([dir, cartella, nome]), new Blob([buf], { type: blob.type }), { rename: true });
+    }
+  }
+
+  // Dopo un cambio di TAG le foto ancora in coda vanno nella cartella nuova.
+  async function spostaCoda(da, a){
+    var items = await elementiInCoda();
+    for(var i = 0; i < items.length; i++){
+      var it = items[i];
+      if(dirCoda(it) !== da) continue;
+      it.dir = a; delete it.job; delete it.tag;
+      await idb("coda", "readwrite", function(s){ return s.put(it); }).catch(function(){});
     }
   }
 
@@ -1705,6 +1730,16 @@ var QUALITA_CONFIG = {
       var r = await B.readJson(percorso([dir, "scheda.json"]));
       if(stato.vista !== "scheda" || stato.tag !== tag || stato.job !== job || stato.c !== c) return;
       if(!r){
+        // Etichetta stampata prima di un cambio di TAG: si va alla scheda con il TAG nuovo.
+        var ora = (await B.schede().catch(function(){ return []; })).filter(function(x){
+          return x.commessa === c && x.job === job && (x.tagPrecedenti || []).indexOf(tag) >= 0;
+        })[0];
+        if(ora && stato.vista === "scheda" && stato.tag === tag){
+          history.replaceState(null, "", location.pathname + qs(c, job, ora.tag));
+          await mostraScheda(c, job, ora.tag);
+          conferma("Il TAG " + tag + " è stato cambiato in " + ora.tag + ": ecco la scheda. L'etichetta va ristampata.");
+          return;
+        }
         mostraErrore(new Error("Nessuna scheda per il TAG " + tag + " nel JOB " + job + " (commessa " + c + ")."));
         return;
       }
@@ -1727,6 +1762,7 @@ var QUALITA_CONFIG = {
     riga("Commessa SICIET", s.commessa);
     riga("JOB", s.job);
     riga("TAG scritto come", s.tagOriginale);
+    riga("TAG precedenti", (s.tagPrecedenti || []).join(", "));
     cfg.campi.forEach(function(c){ riga(c.nome, s.campi && s.campi[c.id]); });
     riga("Creata", fmtData(s.creata.il) + " – " + s.creata.da);
     if(s.aggiornata) riga("Aggiornata", fmtData(s.aggiornata.il) + " – " + s.aggiornata.da);
@@ -1952,18 +1988,52 @@ var QUALITA_CONFIG = {
 
   $("modificaBtn").addEventListener("click", function(){
     campiForm($("campiModifica"), "m-", stato.scheda && stato.scheda.campi);
+    $("mTag").value = stato.scheda ? stato.scheda.tag : "";
+    $("mTag").classList.remove("invalid");
+    $("modificaErr").textContent = "";
     $("modificaForm").hidden = false;
   });
   $("modificaAnnulla").addEventListener("click", function(){ $("modificaForm").hidden = true; });
   $("modificaForm").addEventListener("submit", async function(ev){
     ev.preventDefault();
-    var s = stato.scheda, campi = leggiCampi("m-");
+    var s = stato.scheda, campi = leggiCampi("m-"), scritto = $("mTag").value.trim(), nuovo = nomeCartella(scritto), err = $("modificaErr");
     if(!s || solaLettura()) return;
+    err.textContent = "";
+    if(!nuovo){ $("mTag").classList.add("invalid"); err.textContent = "Il TAG non può essere vuoto."; return; }
+    if(eGenerico(nuovo)){ $("mTag").classList.add("invalid"); err.textContent = "Il TAG non può chiamarsi \"" + nuovo + "\"."; return; }
+    var cambia = nuovo !== s.tag;
+    if(cambia && !confirm("Cambiare il TAG da " + s.tag + " a " + nuovo + "?\n\nLa cartella del componente su Teams prende il nuovo nome. L'etichetta QR va ristampata (quella vecchia porterà comunque alla scheda).")) return;
+    var btn = this.querySelector("button[type=submit]");
+    btn.disabled = true;
     try{
-      stato.scheda = await aggiornaScheda(s, function(d){ d.campi = campi; });
-      $("modificaForm").hidden = true;
-      disegnaScheda();
-    }catch(e){ mostraErrore(e); }
+      if(cambia){
+        var vecchio = s.tag, dirVecchia = cartellaScheda(s);
+        await B.rinomina(dirVecchia, nuovo);
+        var sNuova = Object.assign({}, s, { tag: nuovo });
+        stato.scheda = await aggiornaScheda(sNuova, function(d){
+          d.tag = nuovo;
+          if(scritto.toUpperCase() !== nuovo) d.tagOriginale = scritto; else delete d.tagOriginale;
+          d.tagPrecedenti = (d.tagPrecedenti || []).filter(function(t){ return t !== nuovo; }).concat(vecchio);
+          d.campi = campi;
+          d.note.push({ il: new Date().toISOString(), da: autore(), testo: "TAG modificato da " + vecchio + " a " + nuovo + "." });
+        });
+        await spostaCoda(dirVecchia, cartellaScheda(stato.scheda));
+        await B.put(percorso([cartellaScheda(stato.scheda), "Etichetta QR.png"]), await canvasBlob(disegnaEtichetta(stato.scheda), "image/png"));
+        $("modificaForm").hidden = true;
+        history.replaceState(null, "", location.pathname + qs(s.commessa, s.job, nuovo));
+        await mostraScheda(s.commessa, s.job, nuovo);
+        conferma("TAG cambiato da " + vecchio + " a " + nuovo + ". Ristampa l'etichetta QR (🏷️ Etichetta QR).");
+      }else{
+        stato.scheda = await aggiornaScheda(s, function(d){ d.campi = campi; });
+        $("modificaForm").hidden = true;
+        disegnaScheda();
+        conferma("Dati salvati.");
+      }
+    }catch(e){
+      err.textContent = "Non salvato: " + (e.message || e);
+    }finally{
+      btn.disabled = false;
+    }
   });
 
   /* ---------- Avvio ---------- */
