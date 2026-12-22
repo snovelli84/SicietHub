@@ -67,6 +67,8 @@ var QUALITA_CONFIG = {
   var ORE_ACCESSO = 12;
   // Indirizzo dell'app senza "index.html", scritto nei QR code.
   var BASE_URL = location.origin + location.pathname.replace(/index\.html$/, "");
+  // Versione di questa pagina: va aumentata insieme a version.json (e a ?v= in index.html).
+  var VERSIONE = 27;
 
   var $ = function(id){ return document.getElementById(id); };
 
@@ -2069,8 +2071,54 @@ var QUALITA_CONFIG = {
   window.addEventListener("online", svuotaCoda);
   setInterval(svuotaCoda, 60000);
 
+  /* ---------- Aggiornamenti automatici ----------
+   * L'app installata sulla schermata Home e i browser tengono la pagina in
+   * memoria. All'apertura e ogni volta che la pagina torna in primo piano si
+   * legge version.json (senza cache): se c'è una versione nuova la pagina si
+   * ricarica da sola con un indirizzo nuovo, che obbliga a scaricarla. Se c'è
+   * un lavoro in corso (modulo compilato, foto scelte, nota scritta) chiede
+   * prima, con il pulsante "Aggiorna ora".
+   */
+  function lavoroInCorso(){
+    return (stato.vista === "nuovo" && !!($("tag").value.trim() || fotoNuovo.sel.length || stato.fotoTarghetta || $("notaNuovo").value.trim())) ||
+      fotoScheda.sel.length > 0 || fotoStato.sel.length > 0 || fotoGeneriche.sel.length > 0 ||
+      !!$("notaTesto").value.trim() || !$("modificaForm").hidden || inviando;
+  }
+  function aggiornaPagina(v){
+    storage(function(){ sessionStorage.setItem("siciet-qualita-aggiornamento", String(v)); });
+    var q = new URLSearchParams(location.search);
+    q.set("aggiornamento", v);
+    location.replace(location.pathname + "?" + q.toString());
+  }
+  async function controllaVersione(){
+    try{
+      var r = await fetch("version.json?t=" + Date.now(), { cache: "no-store" });
+      if(!r.ok) return;
+      var v = +(await r.json()).versione;
+      if(!(v > VERSIONE)) return;
+      // Già provato in questa sessione senza riuscirci: niente ricariche a ripetizione, solo il pulsante.
+      var tentato = storage(function(){ return sessionStorage.getItem("siciet-qualita-aggiornamento"); }) === String(v);
+      if(!lavoroInCorso() && !tentato){ aggiornaPagina(v); return; }
+      $("aggiornaTesto").textContent = "È disponibile la versione " + v + " di SICIET Quality.";
+      $("aggiornaBtn").onclick = function(){ aggiornaPagina(v); };
+      $("aggiornaBar").hidden = false;
+    }catch(e){}
+  }
+  // Dopo l'aggiornamento il segno sparisce dall'indirizzo.
+  (function(){
+    var q = new URLSearchParams(location.search);
+    if(q.has("aggiornamento")){
+      q.delete("aggiornamento");
+      var resto = q.toString();
+      history.replaceState(null, "", location.pathname + (resto ? "?" + resto : ""));
+    }
+  })();
+  document.addEventListener("visibilitychange", function(){ if(document.visibilityState === "visible") controllaVersione(); });
+  $("versione").textContent = "versione " + VERSIONE;
+
   (async function(){
     $("demo").hidden = configured;
+    controllaVersione();
     try{
       await B.init();
     }catch(e){

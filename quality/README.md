@@ -100,7 +100,7 @@ Nella stessa configurazione si cambiano i dati aggiuntivi (`campi`), gli stati (
 - Le librerie (Tesseract.js, generatore di QR) sono caricate da `cdn.jsdelivr.net`: deve essere raggiungibile dalla rete aziendale e dai telefoni.
 - Le foto in attesa di invio restano nel browser in cui sono state scattate: se si cancellano i dati del browser prima dell'invio vanno perse.
 
-**Aggiornamenti** – A ogni modifica di `quality.js` aumentare il numero in `quality.js?v=…` in fondo a `index.html`: altrimenti i telefoni possono continuare a usare per qualche tempo lo script vecchio insieme alla pagina nuova, con errori come "null is not an object".
+**Aggiornamenti** – A ogni modifica della pagina aumentare insieme `VERSIONE` in `quality.js`, il numero in `version.json` e `?v=` di quality.js in `index.html`. La pagina legge `version.json` (senza cache) all'apertura e ogni volta che torna in primo piano: se c'è una versione più nuova si ricarica da sola, anche come app installata sulla schermata Home; se c'è un lavoro in corso (componente a metà, foto scelte, nota scritta) mostra invece la striscia **"Aggiorna ora"**. Il numero della versione è in fondo alla pagina.
 
 **Logo e icone** – In [`icons/`](icons/): marchio SICIET con la scritta QUALITY (font Orbitron, gradiente blu → verde come in SICIET HUB). `logo.png` è usato nell'intestazione, le altre sono le icone per la schermata Home e il browser.
 
